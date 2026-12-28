@@ -41,7 +41,7 @@ void CRenderTarget::phase_scene_begin(CBackend& cmd_list)
         const bool pip_mrt_trim = RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_opt_mrt_trim;
         const bool pip_skip_heat = pip_mrt_trim && ps_pnv_mode != 2 && ps_pnv_mode != 3;
 
-        u_setrt(cmd_list, rt_Position, rt_Color, pip_mrt_trim ? ref_rt{} : rt_Velocity, pip_skip_heat ? ref_rt{} : rt_heat, rt_Base_Depth->pZRT[cmd_list.context_id]);
+        u_setrt(cmd_list, rt_Position, rt_Color, pip_mrt_trim && !pipAA.active ? ref_rt{} : rt_Velocity, pip_skip_heat ? ref_rt{} : rt_heat, rt_Base_Depth->pZRT[cmd_list.context_id]);
     }
 
     // Stencil - write 0x1 at pixel pos

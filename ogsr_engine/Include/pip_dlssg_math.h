@@ -98,6 +98,42 @@ inline PipAdsRaster PipAdsWindow(float baseTan, float zoom, float scale, float a
 
 // Use a copy of the material for the current ordinary ADS pass only.
 // Preserve the script's original tint, dust and settings for other modes.
+struct PipTemporalAxis
+{
+    unsigned origin;
+    float ratio;       // input texels per output pixel
+    float centre;      // projection centre in output pixels
+};
+inline PipTemporalAxis PipTemporalCrop(unsigned raster, unsigned input, unsigned output)
+{
+    if (!input || input > raster || !output) return {};
+    const unsigned origin = (raster-input+1u)/2u;
+    const float ratio = float(input)/float(output);
+    // Round origin up so the symmetric clamp remains inside odd inputs.
+    return {origin, ratio, (.5f*float(raster)-float(origin))/ratio};
+}
+
+inline void PipTemporalProjection(float& tanY, float& aspect, float sx, float sy)
+{
+    tanY /= sy;
+    aspect *= sx/sy;
+}
+
+struct PipTemporalStamp
+{
+    unsigned frame{};
+    float owner{}, session{}, projX{}, projY{}, scale{};
+    bool fireView{};
+    bool Continues(const PipTemporalStamp& last, float distanceSq, float forwardDot) const
+    {
+        return session > 0 && session == last.session && owner == last.owner &&
+            frame == last.frame+1u && fireView == last.fireView && scale == last.scale &&
+            distanceSq <= 25.f && forwardDot >= .25f &&
+            std::abs(projX-last.projX) < .001f*projX &&
+            std::abs(projY-last.projY) < .001f*projY;
+    }
+};
+
 enum class PipLensSlot { Other, Projection, Surface, Tint };
 
 inline void PipAdsMaterial(PipLensSlot slot, bool nativeAds, float& x, float& y, float& z)

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/pip_dlssg_math.h"
 #include "FidelityFX/host/ffx_fsr3.h"
 #include "FidelityFX/host/backends/dx11/ffx_dx11.h"
 
@@ -438,6 +439,167 @@ public:
     ~NGXWrapper() { Destroy(); }
 } NGXWrapper;
 
+// Share the NGX runtime, never the main view's parameters, handle or history.
+namespace
+{
+struct PipNgx
+{
+    NVSDK_NGX_Parameter* params{};
+    NVSDK_NGX_Handle* handle{};
+    u32 mode{}, preset{}, rasterW{}, rasterH{}, side{}, iw{}, ih{};
+    bool attempted{}, reset{true};
+    pipdlssg::PipTemporalStamp last{}, pending{};
+    Fmatrix view{}, projection{};
+    Fvector position{}, direction{};
+
+    void Release()
+    {
+        if (handle) NVSDK_NGX_D3D11_ReleaseFeature(handle);
+        if (params) NVSDK_NGX_D3D11_DestroyParameters(params);
+        handle = nullptr;
+        params = nullptr;
+        last = {};
+        attempted = false;
+    }
+
+    void Fail(const char* operation, unsigned result)
+    {
+        Release();
+        attempted = true; // do not retry an unsupported configuration every frame
+        Msg("! [pip_aa] %s failed (%u), mode=%u, fallback=%s", operation, result, mode,
+            rasterW == Device.dwWidth && rasterH == Device.dwHeight ? "smaa" : "off");
+    }
+
+    void Create(u32 w, u32 h, u32 size)
+    {
+        if (attempted && mode == ps_r_3dss_pip_aa && preset == ps_r_dlss_preset &&
+            rasterW == w && rasterH == h && side == size)
+            return;
+        Release();
+        mode = ps_r_3dss_pip_aa;
+        preset = ps_r_dlss_preset;
+        rasterW = w;
+        rasterH = h;
+        side = size;
+        if (!side || !NGXWrapper.Initialize(20082024151405ull))
+            return Fail("initialize", 0);
+        auto result = NVSDK_NGX_D3D11_GetCapabilityParameters(&params);
+        if (result != NVSDK_NGX_Result_Success || !params)
+            return Fail("parameters", unsigned(result));
+
+        const auto quality = mode == PIP_AA_DLSS_Q ? NVSDK_NGX_PerfQuality_Value_MaxQuality :
+            mode == PIP_AA_DLSS_B ? NVSDK_NGX_PerfQuality_Value_Balanced :
+            mode == PIP_AA_DLSS_P ? NVSDK_NGX_PerfQuality_Value_MaxPerf : NVSDK_NGX_PerfQuality_Value_DLAA;
+        iw = ih = side;
+        if (mode != PIP_AA_DLAA)
+        {
+            DlssResolutionInfo opt{};
+            result = NGX_DLSS_GET_OPTIMAL_SETTINGS(params, side, side, quality, &opt.renderWidth, &opt.renderHeight,
+                &opt.maxRenderWidth, &opt.maxRenderHeight, &opt.minRenderWidth, &opt.minRenderHeight, &opt.sharpness);
+            if (result != NVSDK_NGX_Result_Success || !opt.renderWidth || !opt.renderHeight ||
+                opt.renderWidth > w || opt.renderHeight > h || opt.renderWidth > side || opt.renderHeight > side)
+                return Fail("optimal resolution", unsigned(result));
+            iw = opt.renderWidth;
+            ih = opt.renderHeight;
+        }
+
+        NVSDK_NGX_Parameter_SetUI(params, GetDlssPresetParameterName(quality), preset);
+        NVSDK_NGX_DLSS_Create_Params create{};
+        create.Feature.InWidth = iw;
+        create.Feature.InHeight = ih;
+        create.Feature.InTargetWidth = side;
+        create.Feature.InTargetHeight = side;
+        create.Feature.InPerfQualityValue = quality;
+        create.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes | NVSDK_NGX_DLSS_Feature_Flags_IsHDR;
+        create.InEnableOutputSubrects = true;
+        result = NGX_D3D11_CREATE_DLSS_EXT(HW.get_context(CHW::IMM_CTX_ID), &handle, params, &create);
+        if (result != NVSDK_NGX_Result_Success || !handle)
+            return Fail("create", unsigned(result));
+        attempted = true;
+        Msg("--[pip_aa] %s preset=%u input=%ux%u output=%ux%u raster=%ux%u",
+            mode == PIP_AA_DLAA ? "dlaa" : mode == PIP_AA_DLSS_Q ? "dlss_q" : mode == PIP_AA_DLSS_B ? "dlss_b" : "dlss_p",
+            preset, iw, ih, side, side, w, h);
+    }
+
+    ~PipNgx() { Release(); }
+};
+PipNgx pipNgx;
+}
+
+void CRenderTarget::PreparePipAA(bool nativeAds)
+{
+    pipAA = {};
+    const u32 mode = nativeAds ? ps_r_3dss_pip_aa : u32(PIP_AA_LEGACY);
+    const u32 w = GetRenderWidth(), h = GetRenderHeight();
+    if (mode >= PIP_AA_DLSS_Q)
+    {
+        // Keep a full-height field around the axis for eye travel, lens warp
+        // and walking. The crop changes field coverage, never pixel pitch.
+        const u32 size = std::min({w,h,GetDisplayWidth(),GetDisplayHeight()});
+        pipNgx.Create(w,h,size);
+        if (pipNgx.handle)
+        {
+            pipAA = {true,false,pipNgx.iw,pipNgx.ih,size,size};
+            return;
+        }
+    }
+    else if (nativeAds && pipNgx.attempted)
+        pipNgx.Release();
+
+    pipAA.smaa = (mode == PIP_AA_LEGACY ? ps_r_3dss_pip_smaa != 0 : mode != PIP_AA_OFF) &&
+        w == Device.dwWidth && h == Device.dwHeight;
+}
+
+void CRenderTarget::PipPreviousCamera(float owner, float session, float scale, bool fireView, Fmatrix& view, Fmatrix& projection)
+{
+    auto& p = pipNgx;
+    p.pending = {Device.dwFrame,owner,session,Device.mProject._11,Device.mProject._22,scale,fireView};
+    p.reset = !p.last.session || !p.pending.Continues(p.last,Device.vCameraPosition.distance_to_sqr(p.position),
+        Device.vCameraDirection.dotproduct(p.direction));
+    view = p.reset ? Device.mView : p.view;
+    projection = p.reset ? Device.mProject : p.projection;
+    p.view = Device.mView;
+    p.projection = Device.mProject;
+    p.position = Device.vCameraPosition;
+    p.direction = Device.vCameraDirection;
+}
+
+bool CRenderTarget::ProcessPipDLSS()
+{
+    PIX_EVENT(PiP_DLSS);
+    auto& p = pipNgx;
+    const auto x = pipdlssg::PipTemporalCrop(p.rasterW,p.iw,p.side);
+    const auto y = pipdlssg::PipTemporalCrop(p.rasterH,p.ih,p.side);
+    NVSDK_NGX_D3D11_DLSS_Eval_Params eval{};
+    eval.Feature.pInColor = rt_Generic_0->pSurface;
+    eval.Feature.pInOutput = rt_Generic_combine_scope->pSurface;
+    eval.pInDepth = rt_zbuffer->pSurface;
+    eval.pInMotionVectors = rt_Velocity->pSurface;
+    eval.InColorSubrectBase.X = x.origin;
+    eval.InColorSubrectBase.Y = y.origin;
+    eval.InDepthSubrectBase = eval.InMVSubrectBase = eval.InColorSubrectBase;
+    eval.InRenderSubrectDimensions = {p.iw,p.ih};
+    eval.InJitterOffsetX = ps_r_taa_jitter_full.x;
+    eval.InJitterOffsetY = ps_r_taa_jitter_full.y;
+    // Velocity is in NDC of the original viewport even inside a subrect.
+    eval.InMVScaleX = -.5f*float(p.rasterW);
+    eval.InMVScaleY =  .5f*float(p.rasterH);
+    eval.InReset = p.reset ? 1 : 0;
+    auto* context = HW.get_context(CHW::IMM_CTX_ID);
+    context->OMSetRenderTargets(0,nullptr,nullptr);
+    const auto result = NGX_D3D11_EVALUATE_DLSS_EXT(context,p.handle,p.params,&eval);
+    if (result != NVSDK_NGX_Result_Success)
+    {
+        p.Fail("evaluate", unsigned(result));
+        return false;
+    }
+    p.last = p.pending;
+    pipAdsSource.x = x.centre/float(rt_Generic_combine_scope->dwWidth);
+    pipAdsSource.y = y.centre/float(rt_Generic_combine_scope->dwHeight);
+    return true;
+}
+
+
 bool R_dlss_is_preset_available(const u32 preset) { return NGXWrapper.IsPresetAvailable(preset); }
 
 void R_dlss_refresh_available_presets() { NGXWrapper.RefreshAvailablePresets(); }
@@ -548,6 +710,7 @@ void CRenderTarget::InitDLSS()
 
 void CRenderTarget::DestroyDLSS()
 {
+    pipNgx.Release();
     NGXWrapper.Destroy();
 }
 

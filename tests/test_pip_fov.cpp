@@ -88,6 +88,55 @@ TEST(PipFov, NativeSamplePitchSurvivesPrimaryUpscaling)
                 }
 }
 
+TEST(PipFov, TemporalScopeKeepsCentreAndPitch)
+{
+    for (const unsigned input : {2160u,1440u,1253u,1080u})
+        for (const unsigned width : {3840u,3841u})
+            for (const float res : {.35f,1.f})
+            {
+                const auto x = PipTemporalCrop(width,input,2160);
+                const auto y = PipTemporalCrop(2160,input,2160);
+                CHECK_NEAR(float(x.origin)+x.centre*x.ratio,.5f*width,.0002f);
+                CHECK_NEAR(float(y.origin)+y.centre*y.ratio,1080.f,.0002f);
+                CHECK(x.centre <= 1080.f && y.centre <= 1080.f);
+                CHECK(x.origin+input <= width && y.origin+input <= 2160u);
+                auto w = PipAdsWindow(.2f,1.6f,res,9.f/16,float(width),2160,3840,2160,4800,2700);
+                PipTemporalProjection(w.tanY,w.aspect,x.ratio,y.ratio);
+                CHECK_NEAR(w.tanY*y.ratio*res/2160,.2f/(2160*1.6f),1e-9f);
+                CHECK_NEAR(w.tanY*x.ratio*res/(w.aspect*width),.2f/(2160*1.6f),1e-9f);
+            }
+    CHECK_EQ(PipTemporalCrop(1280,1281,1920).ratio,0.f);
+    CHECK_EQ(PipTemporalCrop(1280,0,1920).ratio,0.f);
+    CHECK_EQ(PipTemporalCrop(1280,1080,0).ratio,0.f);
+}
+
+TEST(PipFov, TemporalScopeRejectsHistoryFromAnotherView)
+{
+    const PipTemporalStamp last{42,3,7,5,8,1,true};
+    const PipTemporalStamp next{43,3,7,5,8,1,true};
+    CHECK(next.Continues(last,.001f,.99f));
+    CHECK(!next.Continues(last,26,1));
+    CHECK(!next.Continues(last,0,.2f));
+    auto other = last;
+    --other.frame;
+    CHECK(!next.Continues(other,0,1));
+    other = last;
+    other.owner = 2;
+    CHECK(!next.Continues(other,0,1));
+    other = last;
+    other.session = 4;
+    CHECK(!next.Continues(other,0,1));
+    other = last;
+    other.fireView = false;
+    CHECK(!next.Continues(other,0,1));
+    other = last;
+    other.projY *= 2;
+    CHECK(!next.Continues(other,0,1));
+    other = last;
+    other.scale = .625f;
+    CHECK(!next.Continues(other,0,1));
+}
+
 TEST(PipFov, OnlyTheCurrentAdsPassOverridesTheMaterial)
 {
     for (auto slot : {PipLensSlot::Other, PipLensSlot::Projection, PipLensSlot::Surface, PipLensSlot::Tint})

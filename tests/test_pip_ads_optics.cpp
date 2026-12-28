@@ -30,9 +30,9 @@ struct Pixel { float r, g, b, a; };
 struct Packet
 {
     Pixel eye, axis, track, meta, stage;
-    Pixel warp{0,0,0,3}, motion{1,0,0,0}, capture{.5f,.5f,1,1};
+    Pixel warp{0,0,0,3}, motion{1,0,0,0}, capture{.5f,.5f,1,1}, objective{};
 };
-static_assert(sizeof(Packet)==128);
+static_assert(sizeof(Packet)==144);
 using Frame = std::vector<Pixel>;
 
 void RequireHR(HRESULT hr)
@@ -184,12 +184,12 @@ public:
         return Draw();
     }
 
-    Frame Objective(float lensX,float lensY,float scale,float power,float front,float stage,float slope=0.f,bool missingPlane=false)
+    Frame Objective(float lensX,float lensY,float scale,float power,float front,float stage,float slope=0.f,bool missingPlane=false,Pixel fitted={})
     {
         // Deliberately offset the fallback axis. A valid fit must override it.
         const Packet c{{lensX,lensY,slope,stage>2.5f ? 1.f : .55f},
             {.5f/128.f,-.5f/128.f,0,0},{0,0,0,.012f},{0,1,scale,4},
-            {missingPlane ? 4.f : (slope==0.f ? 2.f : 3.f),stage,power,front}};
+            {missingPlane ? 4.f : (slope==0.f ? 2.f : 3.f),stage,power,front},{},{1,0,0,0},{.5f,.5f,1,1},fitted};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -333,6 +333,7 @@ Out main(uint id : SV_VertexID)
             put("pip_ads_stage",direct ? Pixel{0,3,6,.18f} : Pixel{0,1,walkX,0});
             put("pip_ads_eye",{0,0,0,phase});
             put("pip_ads_track",{decentre,0,0,.01f});
+            put("pip_ads_objective",direct ? Pixel{.5f,.5f,.105f,1} : Pixel{});
             if (std::strcmp(name,"3dss_reticle.ps")!=0)
             {
                 put("pip_eyecup_c",{0,0,0,1.5f});
@@ -414,7 +415,9 @@ TEST(PipOptics, RenderLensWithWarp)
     const auto at = [](const Frame& data,unsigned x,unsigned y=64u){ return data[y*side+x]; };
     const auto clear = probe.Render(0);
     const auto middle = at(clear,64);
-    CHECK(middle.g > middle.r && middle.g > middle.b);
+    CHECK_NEAR(middle.g,.9f*64.5f/side,.0001f);
+    CHECK_NEAR(middle.r,middle.g,.00001f);
+    CHECK_NEAR(middle.b,middle.g,.00001f);
     CHECK_NEAR(middle.a,1.f,.00001f);
     CHECK(at(clear,123).g < at(clear,118).g);
     const auto native1 = probe.Render(0,0,0,1,1);
@@ -708,6 +711,23 @@ TEST(PipOptics, DirectStopsAndSensitivity)
             CHECK_NEAR(at(right,x).a,at(left,127-x).a,.001f);
             CHECK_NEAR(at(right,x).a,at(fallback,x).a,.001f);
         }
+    }
+}
+
+TEST(PipOptics, FittedPlaneKeepsOneProjectionForAllFragments)
+{
+    OpticsProbe probe;
+    const Pixel mark{.513f,.494f,.105f,1.f};
+    for (float slope : {-.024f,.024f})
+    {
+        const auto frame = probe.Objective(0,0,1,1,.18f,3.f,slope,false,mark);
+        for (unsigned y=16; y<112; ++y)
+            for (unsigned x=16; x<112; ++x)
+            {
+                const auto p = frame[y*side+x];
+                CHECK_NEAR(p.b,mark.r,.000001f);
+                CHECK_NEAR(p.a,mark.g,.000001f);
+            }
     }
 }
 

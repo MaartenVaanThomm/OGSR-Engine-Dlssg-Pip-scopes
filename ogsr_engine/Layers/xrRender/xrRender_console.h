@@ -28,6 +28,8 @@ extern float ps_r_dlss_3dss_scale_factor;
 extern int ps_r_3dss_pip;
 extern int ps_r_3dss_pip_3d_body;
 extern int ps_r_3dss_pip_smaa;
+enum : u32 { PIP_AA_LEGACY, PIP_AA_OFF, PIP_AA_SMAA, PIP_AA_DLSS_Q, PIP_AA_DLSS_B, PIP_AA_DLSS_P, PIP_AA_DLAA };
+extern u32 ps_r_3dss_pip_aa;
 extern int ps_r_3dss_pip_details;
 extern int ps_r_3dss_pip_scissor;
 extern int ps_r_3dss_pip_share_sun;

@@ -317,11 +317,15 @@ void CRender::Render()
         Target->ResetTemporalHistory();
     }
 
-    if (!m_bRenderingPipScope && (ps_r_pp_aa_mode == DLSS || ps_r_pp_aa_mode == FSR3 || ps_r_pp_aa_mode == TAA || ps_r2_ls_flags.test(R2FLAG_DBG_TAA_JITTER_ENABLE)))
+    const auto& scopeAA = Target->pipAA;
+    if (m_bRenderingPipScope ? scopeAA.active :
+        (ps_r_pp_aa_mode == DLSS || ps_r_pp_aa_mode == FSR3 || ps_r_pp_aa_mode == TAA || ps_r2_ls_flags.test(R2FLAG_DBG_TAA_JITTER_ENABLE)))
     {
         const u32 renderWidth = Target->GetRenderWidth();
         const u32 renderHeight = Target->GetRenderHeight();
-        auto jitterPhaseCount = ffxFsr3UpscalerGetJitterPhaseCount(static_cast<int32_t>(renderWidth), static_cast<int32_t>(Target->GetDisplayWidth()));
+        const int32_t jitterPhaseCount = ffxFsr3UpscalerGetJitterPhaseCount(
+            static_cast<int32_t>(scopeAA.active ? scopeAA.inputW : renderWidth),
+            static_cast<int32_t>(scopeAA.active ? scopeAA.outputW : Target->GetDisplayWidth()));
         ffxFsr3UpscalerGetJitterOffset(&ps_r_taa_jitter_full.x, &ps_r_taa_jitter_full.y, Device.dwFrame, jitterPhaseCount);
 
         ps_r_taa_jitter.x = 2.0f * ps_r_taa_jitter_full.x / renderWidth;
@@ -346,7 +350,7 @@ void CRender::Render()
         // DLSS-G, which never run in the scope pass, and the main pass clears and rewrites
         // rt_Velocity itself. Leave the slot unbound and skip the clear (unbound MRT slots
         // discard pixel shader writes).
-        const bool pip_mrt_trim = m_bRenderingPipScope && ps_r_3dss_pip_opt_mrt_trim;
+        const bool pip_mrt_trim = m_bRenderingPipScope && !scopeAA.active && ps_r_3dss_pip_opt_mrt_trim;
 
         cmd_list.ClearRT(Target->rt_Generic_0->pRT, color);
         if (!pip_mrt_trim)
@@ -460,7 +464,7 @@ void CRender::Render()
         // (SSLR, wet weather). Skip when no puddle can draw this pass - same conditions as
         // the puddle loop in render_forward(). The main pass always needs the copy (TAA /
         // DLSS / FSR3 input depth, DLSS-G capture), so it is untouched.
-        bool copy_zbuffer_needed = !m_bRenderingPipScope || !ps_r_3dss_pip_opt_skip_dead;
+        bool copy_zbuffer_needed = !m_bRenderingPipScope || scopeAA.active || !ps_r_3dss_pip_opt_skip_dead;
         if (!copy_zbuffer_needed && ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) && !fis_zero(g_pGamePersistent->Environment().wetness_factor))
         {
             const Fvector& cam_pos = Device.vCameraPositionSaved;

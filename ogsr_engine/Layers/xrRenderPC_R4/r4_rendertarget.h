@@ -58,6 +58,14 @@ public:
     ref_rt rt_Generic_combine_scope;
     // Centre of the initialized rectangle and display UV -> target UV for ordinary ADS.
     Fvector4 pipAdsSource{0.f,0.f,0.f,0.f};
+    struct PipTemporalPass
+    {
+        bool active{}, smaa{};
+        u32 inputW{}, inputH{}, outputW{}, outputH{};
+    } pipAA;
+    void PreparePipAA(bool nativeAds);
+    void PipPreviousCamera(float owner, float session, float scale, bool fireView, Fmatrix& view, Fmatrix& projection);
+    bool ProcessPipDLSS();
 
     //  Second viewport
     ref_rt rt_second_vp; // 32bit		(r,g,b,a) 

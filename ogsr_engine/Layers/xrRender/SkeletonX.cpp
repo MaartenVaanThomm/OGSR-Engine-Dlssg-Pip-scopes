@@ -2182,8 +2182,9 @@ bool PipAds_CurrentLens(IKinematics* model, const Fmatrix& item, u32 session,
     return _valid(normal);
 }
 
-Fvector4 PipAds_GetTrackedEye()
+Fvector4 PipAds_GetTrackedEye(Fvector4* objective)
 {
+    if (objective) objective->set(0.f,0.f,0.f,0.f);
     const Fvector4 packet = shader_exports.get_custom_params("pip_ads_eye");
     if (packet.w <= .0001f) return {};
     const Fvector4 meta = shader_exports.get_custom_params("pip_ads_meta");
@@ -2194,7 +2195,7 @@ Fvector4 PipAds_GetTrackedEye()
     static pipads::PupilTracker state{};
     static pipads::FitHistory history{};
     static const dxRender_Visual* lastLens{};
-    static Fvector4 cache{};
+    static Fvector4 cache{}, cachedObjective{};
     static Fvector lastMotion{}, localU{}, localV{}, localN{};
     const u32 now = Device.dwTimeGlobal;
     const bool recent = history.Recent(frame,now,meta.x,meta.z,true);
@@ -2239,7 +2240,11 @@ Fvector4 PipAds_GetTrackedEye()
     }
 
     const bool same = recent && lens == lastLens;
-    if (same && history.frame == frame) return cache;
+    if (same && history.frame == frame)
+    {
+        if (objective) *objective = cachedObjective;
+        return cache;
+    }
     if (!same)
     {
         history = {};
@@ -2253,6 +2258,25 @@ Fvector4 PipAds_GetTrackedEye()
     n.crossproduct(u,v);
     if (n.square_magnitude() < .9f) return {};
     if (n.dotproduct(Device.vCameraDirection) < 0.f) n.invert();
+
+    // Project the fitted plane once per lens, never once per 2x2 pixel quad.
+    // A missing fit must not reuse a projection from an earlier frame.
+    cachedObjective.set(0.f,0.f,0.f,0.f);
+    if (stage.y > 1.5f && stage.w > .001f && meta.z > 0.f)
+    {
+        Fvector front, projected;
+        front.mad(centre,n,stage.w);
+        Device.mView_hud.transform_tiny(projected,front);
+        const float depth = centre.dotproduct(n);
+        if (_valid(projected) && projected.z > .001f && depth > .001f)
+        {
+            const auto mark = pipads::Project(projected.x,projected.y,projected.z,
+                Device.mProject_hud._11,Device.mProject_hud._22);
+            if (std::isfinite(mark.x) && std::isfinite(mark.y))
+                cachedObjective.set(.5f+mark.x,.5f+mark.y,depth,1.f);
+        }
+    }
+    if (objective) *objective = cachedObjective;
 
     if (stage.x > .5f)
     {
@@ -2281,14 +2305,11 @@ Fvector4 PipAds_GetTrackedEye()
             if (stage.y > 1.5f)
             {
                 const auto fallback = shader_exports.get_custom_params("pip_ads_axis");
-                Fvector front, projected;
-                front.mad(centre,n,stage.w);
-                Device.mView_hud.transform_tiny(projected,front);
-                const auto expected = stage.w > .001f && projected.z > .001f ?
-                    pipads::Project(projected.x,projected.y,projected.z,sx,sy) : pipads::Projection{fallback.x,fallback.y};
+                const float markX = cachedObjective.w > .5f ? cachedObjective.x : .5f+fallback.x;
+                const float markY = cachedObjective.w > .5f ? cachedObjective.y : .5f+fallback.y;
                 Msg("[pip_mark] f=%u id=%u session=%u model=%.4f rear_mm=%.3f mark_before_stride_px=%.3f,%.3f",
                     frame,unsigned(meta.x),unsigned(meta.z),stage.z,1000.f*centre.dotproduct(n),
-                    (.5f+expected.x)*w,(.5f+expected.y)*h);
+                    markX*w,markY*h);
             }
         }
     }

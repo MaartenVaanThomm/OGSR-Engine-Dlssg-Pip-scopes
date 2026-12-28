@@ -699,6 +699,8 @@ void CRender::RenderPipScopePass()
         scope && scope->fmt == Target->rt_Generic_0->fmt && scope->dwWidth >= rw && scope->dwHeight >= rh &&
         rw == Target->rt_Generic_0->dwWidth && rh == Target->rt_Generic_0->dwHeight;
     Target->pipAdsSource.set(0.f,0.f,0.f,0.f);
+    Target->PreparePipAA(nativeAds);
+    const auto& aa = Target->pipAA;
     float pipAspect = Device.fASPECT;
     float imageZoom = 1.f;
     // Resolution scale inside the scope via FOV-scaling + matching UV zoom in 3dss_reticle.ps
@@ -717,6 +719,12 @@ void CRender::RenderPipScopePass()
             float(scope->dwWidth), float(scope->dwHeight));
         pipTan = window.tanY;
         pipAspect = window.aspect;
+        if (aa.active)
+        {
+            const float sx = float(aa.inputW)/float(aa.outputW);
+            const float sy = float(aa.inputH)/float(aa.outputH);
+            pipdlssg::PipTemporalProjection(pipTan,pipAspect,sx,sy);
+        }
         Target->pipAdsSource.set(window.sourceU,window.sourceV,window.stepU,window.stepV);
     }
     float pip_fov = 2.f * atanf(pipTan) * (180.f / PI);
@@ -755,6 +763,12 @@ void CRender::RenderPipScopePass()
         sc_hx = sc_hy = .5f;
         cull_tan_y = pipTan;
         cull_tan_x = cull_tan_y / _max(pipAspect,.1f);
+        if (aa.active && ps_r_3dss_pip_scissor)
+        {
+            // Centre crop plus guard texels for the raster passes before DLSS.
+            sc_hx = _min(.5f,(.5f*float(aa.inputW)+16.f)/float(rw));
+            sc_hy = _min(.5f,(.5f*float(aa.inputH)+16.f)/float(rh));
+        }
     }
 
     // r_3dss_pip_opt_lens_bounds: scissor + cull from the projected lens disc instead of the
@@ -818,6 +832,7 @@ void CRender::RenderPipScopePass()
 
     // The reticle samples the centre texel. Render it from the exact full-ADS
     // g_fireParams ray. A mesh normal or displaced lens would bias every shot.
+    bool fireView = false;
     const auto adsStage = shader_exports.get_custom_params("pip_ads_stage");
     if (ads_rig && adsStage.y > 1.5f)
     {
@@ -831,6 +846,7 @@ void CRender::RenderPipScopePass()
             _valid(dir) && _valid(pos) && _abs(dir.square_magnitude()-1.f) < .001f &&
             side.square_magnitude() > .001f && saved_pos.distance_to_sqr(pos) < 1.f)
         {
+            fireView = true;
             Device.vCameraPosition.set(pos);
             Device.vCameraDirection.set(dir);
             Device.vCameraRight.set(side).normalize_safe();
@@ -888,7 +904,17 @@ void CRender::RenderPipScopePass()
     }
 
     SetCacheXform(Device.mView, Device.mProject);
-    SetCacheXformOld(saved_v_old, saved_p_old);
+    if (aa.active)
+    {
+        const auto meta = shader_exports.get_custom_params("pip_ads_meta");
+        Fmatrix previousView, previousProjection;
+        Target->PipPreviousCamera(meta.x,meta.z,rs,fireView,previousView,previousProjection);
+        SetCacheXformOld(previousView,previousProjection);
+    }
+    else
+        SetCacheXformOld(saved_v_old, saved_p_old);
+    const auto savedJitter = ps_r_taa_jitter;
+    const auto savedJitterFull = ps_r_taa_jitter_full;
     for (auto& ctx : contexts_pool)
     {
         ctx.cmd_list.set_xform_world(Fidentity);
@@ -917,6 +943,9 @@ void CRender::RenderPipScopePass()
         r_sun.o.active = true;
 
     m_bRenderingPipScope = false;
+    Target->pipAA = {};
+    ps_r_taa_jitter = savedJitter;
+    ps_r_taa_jitter_full = savedJitterFull;
     m_bPipLightFrustum = false;
     // J3: publish the clamp rect and the readiness only after the scope target has
     // actually been written this frame (flag set in phase_combine at the copy / direct

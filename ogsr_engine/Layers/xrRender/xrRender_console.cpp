@@ -92,6 +92,12 @@ float ps_r_dlss_3dss_scale_factor{1.0f};
 int ps_r_3dss_pip{0};
 int ps_r_3dss_pip_3d_body{1};
 int ps_r_3dss_pip_smaa{0};
+u32 ps_r_3dss_pip_aa = PIP_AA_DLAA;
+constexpr xr_token pip_aa_token[]{
+    {"legacy", PIP_AA_LEGACY}, {"off", PIP_AA_OFF}, {"smaa", PIP_AA_SMAA},
+    {"dlss_q", PIP_AA_DLSS_Q}, {"dlss_b", PIP_AA_DLSS_B}, {"dlss_p", PIP_AA_DLSS_P},
+    {"dlaa", PIP_AA_DLAA}, {nullptr, 0},
+};
 int ps_r_3dss_pip_details{1};
 int ps_r_3dss_pip_scissor{1};
 int ps_r_3dss_pip_share_sun{0};
@@ -1015,6 +1021,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_scale_factor", &ps_r_dlss_3dss_scale_factor, 1.f, 2.5f);
     CMD4(CCC_Integer, "r_3dss_pip", &ps_r_3dss_pip, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_3d_body", &ps_r_3dss_pip_3d_body, 0, 1);
+    CMD3(CCC_Token, "r_3dss_pip_aa", &ps_r_3dss_pip_aa, pip_aa_token);
     CMD4(CCC_Integer, "r_3dss_pip_smaa", &ps_r_3dss_pip_smaa, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_details", &ps_r_3dss_pip_details, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_scissor", &ps_r_3dss_pip_scissor, 0, 1);

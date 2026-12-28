@@ -15,6 +15,7 @@ uniform float4 pip_ads_stage;
 uniform float4 pip_ads_warp;   // fisheye, outer field, start radius, exponent
 uniform float4 pip_ads_motion; // master warp, shared image and ink throw in radii, reserved
 uniform float4 pip_ads_capture; // valid rectangle centre, display / target dimensions
+uniform float4 pip_ads_objective; // projected HUD position, plane depth and fit flag
 
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
@@ -141,7 +142,10 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
         bool geometry = viewPos.z > .001 && c.z > .001 && depth > .001 &&
             abs(projectDet) > 1e-14 && abs(rayDet) > 1e-14 && dot(N,N) > .9;
         float front = pip_ads_stage.w;
-        if (geometry && front > .001)
+        bool fittedPlane = pip_ads_objective.w > .5 && pip_ads_track.w > .0001;
+        if (fittedPlane)
+            o.screen = pip_ads_objective.xy;
+        else if (geometry && front > .001)
         {
             float3 objective = origin+front*N;
             float2 slope = objective.xy/max(objective.z,.001)-c.xy;
@@ -171,7 +175,8 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
         float2 localEye = tracked ? pip_ads_track.xy : -off;
         float dzDirect = tracked ? pip_ads_track.z : relief;
         float aaDirect = clamp(2*(length(a)+length(b)),.003,.045);
-        ads_direct_stops(o,uv,localEye,dzDirect,geometry ? depth : .08425+dzDirect,aaDirect);
+        float distanceToGlass = fittedPlane ? pip_ads_objective.z : (geometry ? depth : .08425+dzDirect);
+        ads_direct_stops(o,uv,localEye,dzDirect,distanceToGlass,aaDirect);
         return o;
     }
     float2 residual = a*(pixel.x-fromCentre.x-control.x*screen_res.x)
@@ -334,16 +339,13 @@ float3 ads_dispersion(float2 tc, float2 chart, float scale, float2 a, float2 b, 
 // reference material map. No fixed-colour ring or reflection of the player.
 float3 ads_transmitted(float3 image, float3 scattered, float r, float3 throughput)
 {
-    float3 diffuse = pow(max(scattered,0),2.2);
-    float key = saturate(pow(dot(diffuse,ads_luma),.35));
-    float amount = (.15+.85*key)*(1+.6*smoothstep(.35,.55,r));
-    float3 tint = lerp(float3(.429351,.576471,.548740),float3(.342630,.577581,.566085),smoothstep(0,.6,r));
-    float3 gain = lerp(1,tint,amount)*throughput;
-    float3 direct = pow(max(image,0),2.2)*gain;
-    float3 veil = pow(max(.4*diffuse*gain,0),.75);
-    veil = lerp(dot(veil,ads_luma).xxx,veil,.5);
-    float3 coating = lerp(1,float3(.613459,.909573,1),.85)*tint;
-    float3 halo = 4*ads_skirt(r,2,2.25)*coating*float3(.00319,.00337,.00344)*veil;
+    // Neutral transmission in the post-tonemap signal. Keep the spectral
+    // cut-off and local light on the inner rim out of the flat central field.
+    float3 direct = pow(.90*max(image,0),2.2)*throughput;
+    float rim = smoothstep(.30,.46,r)*ads_skirt(r,2,2.25);
+    float light = dot(pow(max(scattered,0),2.2),ads_luma);
+    float3 veil = pow(max(.4*light*throughput,0),.75);
+    float3 halo = 4*rim*float3(.00076,.00165,.00195)*veil;
     return pow(max(0,direct+(1-saturate(direct))*saturate(halo)),1./2.2);
 }
 

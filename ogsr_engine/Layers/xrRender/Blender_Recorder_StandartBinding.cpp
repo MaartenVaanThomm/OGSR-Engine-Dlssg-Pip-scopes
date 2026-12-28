@@ -445,6 +445,16 @@ static class cl_ads_tracking final : public R_constant_setup
     void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, PipAds_GetTrackedEye()); }
 } binder_ads_tracking;
 
+static class cl_ads_objective final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override
+    {
+        Fvector4 objective{};
+        PipAds_GetTrackedEye(&objective);
+        cmd_list.set_c(C,objective);
+    }
+} binder_ads_objective;
+
 class cl_ads_packet final : public R_constant_setup
 {
     const char* key;
@@ -935,6 +945,7 @@ void CBlender_Compile::SetMapping() const
     r_Constant("pip_ads_warp", &binder_ads_warp);
     r_Constant("pip_ads_motion", &binder_ads_motion);
     r_Constant("pip_ads_track", &binder_ads_tracking);
+    r_Constant("pip_ads_objective", &binder_ads_objective);
     r_Constant("pip_ads_capture", &binder_ads_capture);
     r_Constant("pip_lens_clamp_rect", &binder_pip_lens_clamp); // [PiP lens_bounds S1] clamp rect for PiP samples
 

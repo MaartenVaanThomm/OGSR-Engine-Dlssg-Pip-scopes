@@ -236,7 +236,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         const bool pip_combine_direct = RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_opt_combine_direct
             && RImplementation.IsPipTightLensBounds()
             && ps_pnv_mode != 2 && ps_pnv_mode != 3
-            && !(ps_r_3dss_pip_smaa && GetRenderWidth() == Device.dwWidth && GetRenderHeight() == Device.dwHeight)
+            && !pipAA.smaa && !pipAA.active
             && rt_Generic_combine_scope && rt_Generic_combine_scope->fmt == rt_Generic_0->fmt
             && rt_Generic_combine_scope->dwWidth == rt_Generic_0->dwWidth && rt_Generic_combine_scope->dwHeight == rt_Generic_0->dwHeight;
 
@@ -283,14 +283,20 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 RenderPipBullets();
             }
 
-            if (!pip_combine_direct && ps_r_3dss_pip_smaa && GetRenderWidth() == Device.dwWidth && GetRenderHeight() == Device.dwHeight)
+            if (!pip_combine_direct && pipAA.smaa)
             {
                 ProcessSMAA(cmd_list);
             }
 
             RImplementation.ApplyPipScissor(cmd_list, false);
 
-            if (!pip_combine_direct && rt_Generic_combine_scope)
+            if (pipAA.active)
+            {
+                // Never publish the jittered input or a stale lens on failure.
+                if (ProcessPipDLSS())
+                    RImplementation.MarkPipScopeTargetWritten();
+            }
+            else if (!pip_combine_direct && rt_Generic_combine_scope)
             {
                 if (rt_Generic_combine_scope->dwWidth == rt_Generic_0->dwWidth && rt_Generic_combine_scope->dwHeight == rt_Generic_0->dwHeight)
                 {

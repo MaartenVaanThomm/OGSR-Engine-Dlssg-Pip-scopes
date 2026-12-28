@@ -4,6 +4,30 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Wygładzanie i kolor po [buildzie 516](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/d04e2831cbbc864c46c263b3a07ec5afa76ac130)
+
+Autor zmian i testów — GPT-6 (Codex).
+
+Z tej samej paczki wgraj `bin_x64` oraz `gamedata/shaders/r3`. W konsoli wybierz jeden tryb dla zwykłej lunety ADS. Wystarczy wpisać jedno z poniższych poleceń. Przy pierwszym włączeniu danego trybu może pojawić się krótka przerwa, gdy sterownik tworzy zasoby.
+
+| Polecenie | Działanie |
+| --- | --- |
+| `r_3dss_pip_aa dlaa` | Domyślnie. Natywne wejście i wygładzanie czasowe. Zostaw `r_3dss_pip_res_scale 1` dla 100%. |
+| `r_3dss_pip_aa dlss_q` | DLSS Quality. Od tego trybu zacznij, jeśli DLAA zbyt mocno obniża wydajność. |
+| `r_3dss_pip_aa dlss_b` | DLSS Balanced. |
+| `r_3dss_pip_aa dlss_p` | DLSS Performance. |
+| `r_3dss_pip_aa smaa` | Wygładzanie przestrzenne. Działa, gdy główny render ma wymiary ekranu. |
+| `r_3dss_pip_aa off` | Wyłączenie AA lunety do porównania. |
+| `r_3dss_pip_aa legacy` | Wybór według starej opcji `r_3dss_pip_smaa 0` lub `1`. |
+
+Polecenia i wartości domyślne są w `ogsr_engine/Layers/xrRender/xrRender_console.cpp:94–100,112,1024–1025,1037`. Samo `r_3dss_pip_aa` pokazuje wybór użytkownika. Przy tworzeniu DLAA lub DLSS wpis `[pip_aa]` w logu podaje tryb oraz wielkość wejścia i wyjścia. Po błędzie NGX wpis zawiera `fallback=smaa` lub `fallback=off` w zależności od wymiarów głównego renderu. By ponowić próbę, przełącz na `off`, wyświetl lunetę i ponownie wybierz tryb. Ekrany i specjalne tryby obrazu zachowują wcześniejsze działanie.
+
+DLAA i DLSS lunety używają własnej historii, poprzedniej kamery, głębi i wektorów ruchu z przebiegu PiP. Zmiana broni, sesji, skali, trybu lub skok kamery unieważnia historię. Rekonstrukcja poprzedza zniekształcenia i rysowanie siatki. Przy głównym renderze 3840 × 2160 wyjście NGX lunety ma 2160 × 2160 pikseli. Przy mniejszym buforze bok ogranicza jego krótszy wymiar. Zmniejsza to zakres widoku wokół osi. Przy bardzo dużej soczewce i małym buforze sprawdź brzeg podczas chodu. DLSS pobiera rozmiar wejścia ze sterownika. Koszt drugiego przebiegu NGX wymaga pomiaru na GPU. Zobacz `ogsr_engine/Layers/xrRender/RenderTargetPhaseAA.cpp:445–604` oraz `ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:702–728,907–948`.
+
+Jedna projekcja obiektywu na klatkę zastępuje lokalne szacunki z fragmentów szkła, jeśli pomiar jest poprawny. Przy braku pomiaru działa dotychczasowe obliczenie. Środek zachowuje 90% sygnału każdego kanału po mapowaniu tonów. Poświata na obwodzie zależy od światła. Zobacz `ogsr_engine/Layers/xrRender/SkeletonX.cpp:2264–2279` i `Game/Resources_SoC_1.0006/gamedata/shaders/r3/pip_ads_rig.h:145–178,340–350`.
+
+Do porównania wybierz cienki przewód na tle nieba. Bez zmiany zapisu, zoomu ani ustawień głównej kamery porównaj postój i powolne przesunięcie w trybach `off`, `smaa`, `dlaa` i `dlss_q`. Po zmianie odczekaj chwilę, aż historia się wypełni. Sprawdź również ponowne wejście w ADS i zmianę broni pod kątem śladu poprzedniego widoku.
+
 ## Soczewka po [buildzie 511](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/6e62a13206f77f4adddb55b8a8b72563b24a4ae6)
 
 Autor zmian i testów — GPT-6 (Codex).
