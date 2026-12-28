@@ -19,7 +19,9 @@ view is dropped on purpose the menu over it is the presented frame); no error li
 exactly one "N7OPT done" with no N7OPT line after it, and exit 0.
 --owner: the automatic part of an owner session's verdict. FAIL (exit 1): no line of the renderer, an unclean
 exit, an error line. OPEN (exit 3, neither pass nor failure: the lead rules before the session counts): no fault,
-but a NOT DRAWN name that is not in v6_owner_allowed.txt. PASS (exit 0).
+but a NOT DRAWN name that is not in v6_owner_allowed.txt. PASS (exit 0). The session runs without
+-vk_validation: a Vulkan log must say validation=0, "R5VK frame log off" and "upload verify=on", with one
+clean teardown line; a missing line or a validation message fails.
 --pins: exit 0 only if every file's SHA-256 stands in the list ("hash *path" lines) under its own path.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker B
 """
@@ -355,17 +357,29 @@ ALLOWED_NAMES = Path(__file__).with_name('v6_owner_allowed.txt')
 OWNER_CODES = {'PASS': 0, 'FAIL': 1, 'OPEN': 3}
 
 
+OWNER_PROOFS = (('device ready ... validation=0', re.compile(r'R5VK game device ready .*\bvalidation=0\b')),
+                ('R5VK frame log off', re.compile(r'R5VK frame log off\b')),
+                ('upload verify=on', re.compile(r'R5VK light image upload verify=on\b')))
+
+
 def check_owner(log_text, exit_text, renderer):
     """(report lines, PASS|FAIL|OPEN) of one start of the owner session."""
     lines, faults = log_text.splitlines(), []
     if exit_text != '0':
         faults.append(f'exit={exit_text}')
     if renderer == 'Vulkan':
-        for proof in ('R5VK game device ready ', WORLD):
-            if not any(proof in line for line in lines):
-                faults.append(f'no "{proof.strip()}" line')
-        failures, others, _ = check_validation.check_log(log_text)
-        faults += [f'validation: {line}' for line in failures + others]
+        if not any(WORLD in line for line in lines):
+            faults.append(f'no "{WORLD.strip()}" line')
+        # The owner session runs without the layer, without the frame log and with the upload read-back:
+        # each must be in the log (Claude Sonnet 5.6).
+        for what, proof in OWNER_PROOFS:
+            if not any(proof.search(line) for line in lines):
+                faults.append(f'no "{what}" line')
+        teardown = [line for line in lines if check_validation.TEARDOWN in line]
+        if len(teardown) != 1 or not all(re.search(rf'\b{name}=0\b', teardown[0])
+                                         for name in ('validationErrors', 'validationWarnings')):
+            faults.append(f'no single clean teardown line ({len(teardown)} teardown lines)')
+        faults += [f'validation message: {line}' for line in check_validation.check_log(log_text)[1]]
     else:
         if not any(R4_PROOF in line for line in lines):
             faults.append(f'no "{R4_PROOF}" line')
@@ -376,6 +390,8 @@ def check_owner(log_text, exit_text, renderer):
     names = sorted({m[1] for line in lines if (m := re.search(r'R5VK .*NOT DRAWN (\S+)', line))} - allowed)
     out = [f'OPEN NOT DRAWN {name}' for name in names] + [f'FAULT {line}' for line in faults]
     result = 'FAIL' if faults else 'OPEN' if names else 'PASS'
+    if renderer == 'Vulkan':
+        out.append('validation not used')
     out.append(f'{renderer} automatic check: {result}')
     return out, result
 

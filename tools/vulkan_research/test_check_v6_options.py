@@ -34,6 +34,8 @@ HEAD = ['CommandLine: ["xrEngine.exe" -vk_validation ]',
         'R5VK game validation layer VK_LAYER_KHRONOS_validation spec 1.4 impl 1',
         'R5VK game device ready extent=1 validation=1']
 TAIL = 'R5VK game teardown begun validationErrors=0 validationWarnings=0'
+OWNER_HEAD = ['CommandLine: ["xrEngine.exe" -renderer_r5_vk]', 'R5VK game device ready extent=1 validation=0',
+              'R5VK frame log off', 'R5VK light image upload verify=on']
 FRAME = ('R5VK world presented generation=1', 1)
 QUIET = ('R5VK other', 1)
 SECTIONS = 'R5VK sections recorded wallmarks=1 emissive=0 equipment=1 grass=%d lods=1'
@@ -310,7 +312,7 @@ class Checker(unittest.TestCase):
             self.assertEqual(check.main(['', str(game), str(code), 'A']), 1)
 
     def test_owner_session_needs_the_renderer_line_and_a_clean_end(self):
-        vulkan = '\n'.join(HEAD + [FRAME[0], 'R5VK collect NOT DRAWN scope_lens', TAIL])
+        vulkan = '\n'.join(OWNER_HEAD + [FRAME[0], 'R5VK collect NOT DRAWN scope_lens', TAIL])
         r4 = f'CommandLine: ["xrEngine.exe" -nodlssg]\n* [DLSS-G Bridge] Disabled ({check.R4_PROOF}).'
 
         def result(text, renderer, code='0'):
@@ -353,9 +355,29 @@ class Checker(unittest.TestCase):
             self.assertEqual(check.main(['', '--pins', str(listing), str(exe)]), 1)
             self.assertEqual(check.main(['', '--pins', str(listing)]), 1)
 
+    def test_owner_session_needs_every_line(self):
+        lines = OWNER_HEAD + [check.WORLD + 'generation=1', TAIL]
+
+        def report(body):
+            out, verdict = check.check_owner('\n'.join(body), '0', 'Vulkan')
+            return verdict, '\n'.join(out)
+        verdict, text = report(lines)
+        self.assertEqual(verdict, 'PASS', text)
+        self.assertIn('validation not used', text)
+        self.assertNotIn('0 validation errors', text)
+        for drop in range(len(lines)):
+            if lines[drop].startswith('CommandLine'):
+                continue
+            self.assertEqual(report(lines[:drop] + lines[drop + 1:])[0], 'FAIL', lines[drop])
+        for old, new in (('validation=0', 'validation=1'), ('verify=on', 'verify=off'), ('log off', 'log on'),
+                         ('validationErrors=0', 'validationErrors=1')):
+            self.assertEqual(report([line.replace(old, new) for line in lines])[0], 'FAIL', new)
+        self.assertEqual(report(lines + ['R5VK game validation error: VUID-x bad'])[0], 'FAIL')
+        self.assertEqual(report(lines + ['LEVELIVE error x'])[0], 'FAIL')
+
     def test_owner_has_three_results(self):
         def result(*extra, code='0'):
-            lines = HEAD + [check.WORLD + 'generation=1'] + list(extra) + [TAIL]
+            lines = OWNER_HEAD + [check.WORLD + 'generation=1'] + list(extra) + [TAIL]
             return check.check_owner('\n'.join(lines), code, 'Vulkan')[1]
         self.assertEqual(result('R5VK collect NOT DRAWN scope_lens', 'R5VK collect NOT DRAWN rain'), 'PASS')
         self.assertEqual(result('R5VK collect NOT DRAWN height_fog_off'), 'OPEN')
