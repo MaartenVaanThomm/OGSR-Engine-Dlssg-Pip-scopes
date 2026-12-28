@@ -637,49 +637,6 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
         }
     }
 
-    // .seq textures of static materials: R4 animates them, so load every frame now and give
-    // each its own material row. A frame without a .dds is left out (Claude Sonnet 5.6).
-    if (surface && Sink::nativePath) {
-        const uint32_t rows = static_cast<uint32_t>(surf.materials.size());
-        for (uint32_t material = 1; material < rows; ++material) {
-            const uint32_t image = surf.materials[material].images[0];
-            if (image >= cat.names.size())
-                continue;
-            const std::string base = cat.names[image];
-            string_path path{};
-            if (!vk_ui_seq::usesSequence([&](const char* extension) {
-                    return !!FS.exist(path, "$game_textures$", base.c_str(), extension);
-                }))
-                continue;
-            vk_ui_seq::Sequence sequence;
-            if (IReader* reader = FS.r_open(path)) {
-                vk_ui_seq::parse({static_cast<const char*>(reader->pointer()), static_cast<size_t>(reader->length())},
-                    sequence);
-                FS.r_close(reader);
-            }
-            std::vector<std::string> frames;
-            std::vector<uint32_t> ids;
-            for (const std::string& frame : sequence.frames) {
-                const std::string name = vk_ui_seq::textureName(frame);
-                if (!FS.exist(path, "$level$", name.c_str(), ".dds") &&
-                    !FS.exist(path, "$game_saves$", name.c_str(), ".dds") &&
-                    !FS.exist(path, "$game_textures$", name.c_str(), ".dds"))
-                    continue;
-                uint32_t id = 0;
-                while (id < cat.names.size() && cat.names[id] != name)
-                    ++id;
-                if (id == cat.names.size())
-                    cat.names.push_back(name);
-                frames.push_back(frame);
-                ids.push_back(id);
-            }
-            sequence.frames = std::move(frames);
-            if (level_surface_anim::add(surf.materials, surf.animated, material, image, sequence, ids))
-                Msg("LEVELTEX sequence material=%u name=[%s] frames=%u ms=%u cycled=%u", material, base.c_str(),
-                    static_cast<unsigned>(ids.size()), sequence.msPerFrame, sequence.cycled ? 1u : 0u);
-        }
-    }
-
     // smp_base: fixed wrap xyz aniso min/mag/mip, driven by the console filter
     // parameters like dx10SamplerStateCache.
     level_texture::Sampler sampler{};

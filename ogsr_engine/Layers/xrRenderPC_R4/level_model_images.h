@@ -51,7 +51,7 @@
 #include <DirectXTex.h>
 
 #include "../../Include/level_model_assets.h"
-#include "../../Include/level_texture_choice.h"
+#include "level_sequence_files.h"
 
 namespace level_model_images {
 
@@ -60,13 +60,6 @@ constexpr std::uint32_t maxLevels = 15;
 // 4 B magic, the 124 B DDS header and the 20 B DX10 extension.
 constexpr std::size_t maxRawBytes =
     static_cast<std::size_t>(level_model_surface::maxImageBytes) + 148;
-
-struct State {
-    std::unordered_map<std::string, std::shared_ptr<const level_model_surface::Image>> cache;
-    // Missing names bound to R4's placeholder; they take no cache slot or bytes.
-    std::unordered_map<std::string, std::shared_ptr<const level_model_surface::Image>> placeholders;
-    std::uint64_t bytes = 0;
-};
 
 inline State& state() {
     static State s;
@@ -260,12 +253,34 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
     return level_model_surface::validateImage(out, true) || refuse("validate" + shape);
 }
 
+inline bool readImage(const char* path, const std::string& key, level_model_surface::Image& image,
+    std::string* why, bool expand565) {
+    IReader* file = FS.r_open(path);
+    if (!file) {
+        if (why)
+            *why = std::string("open_failed path=") + path;
+        return false;
+    }
+
+    // Close the reader even if allocating the decoded pixels throws.
+    struct ReaderGuard {
+        IReader* reader = nullptr;
+        ~ReaderGuard() {
+            if (reader)
+                FS.r_close(reader);
+        }
+    };
+    const ReaderGuard guard{file};
+
+    return decodeDds(reinterpret_cast<const std::uint8_t*>(file->pointer()),
+        static_cast<std::size_t>(file->length()), key, image, why, expand565);
+}
+
 // Resolve a logical model texture to a shared immutable image. A missing file
-// takes R4's placeholder, logged once per name. Anything else that is
-// malformed, over a limit or over the cache bounds returns nullptr
-// with no state change and no substitute. why, when given, names the refusal.
+// takes R4's placeholder. A sequence exceeding name or cache limits tries
+// the still DDS. why, when given, names the final refusal.
 inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name, std::string* why = nullptr,
-    bool expand565 = false, bool still = false) {
+    bool expand565 = false) {
     const auto refuse = [why](const std::string& reason) {
         if (why)
             *why = reason;
@@ -278,117 +293,53 @@ inline std::shared_ptr<const level_model_surface::Image> resolve(const char* nam
         return refuse("bad_name");
 
     State& s = state();
-    const auto cached = s.cache.find(key);
-    if (cached != s.cache.end())
-        return cached->second;
-    const auto substituted = s.placeholders.find(key);
-    if (substituted != s.placeholders.end())
-        return substituted->second;
-
     string_path path{};
-    // R4 takes a .seq before a same-named .dds (CTexture::Load); every frame is loaded and
-    // kept now. A frame that cannot be loaded is left out, as R4 leaves a null surface out;
-    // a missing frame file takes R4's placeholder. An unusable .seq (no rate, no frames)
-    // keeps the still image: R4 would divide by zero there (Claude Sonnet 5.6).
-    if (!still && vk_ui_seq::usesSequence([&](const char* extension) {
-            return !!FS.exist(path, "$game_textures$", key.c_str(), extension);
-        })) {
-        vk_ui_seq::Sequence sequence;
-        if (IReader* reader = FS.r_open(path)) {
-            vk_ui_seq::parse({static_cast<const char*>(reader->pointer()), static_cast<std::size_t>(reader->length())},
-                sequence);
-            FS.r_close(reader);
-        }
-        auto animation = std::make_shared<level_model_surface::Animation>();
-        animation->sequence = sequence;
-        animation->sequence.frames.clear();
-        std::uint64_t bytes = 0;
-        std::unordered_map<std::string, std::shared_ptr<const level_model_surface::Image>> loaded; // a file may repeat
-        for (const std::string& frame : sequence.frames) {
-            const std::string frameKey = vk_ui_seq::textureName(frame);
-            auto& kept = loaded[frameKey];
-            if (!kept) {
-                const auto image = resolve(frameKey.c_str(), why, expand565, true);
+    const auto before = s.frames;
+    auto result = resolveLogical(s, key, level_sequence_files::read,
+        [&](const std::string& frame, level_model_surface::Image& out) {
+            return level_sequence_files::framePath(frame, path) && readImage(path, frame, out, nullptr, expand565);
+        },
+        [&](const char* reason) {
+            Msg("LEVELMODELIMAGE sequence fallback name=[%s] reason=%s", key.c_str(), reason);
+        },
+        [&]() -> ImagePtr {
+            const auto choice = level_sequence_files::locate(key, path, false);
+            if (choice.source == level_texture_choice::Source::NotDds)
+                return refuse("not_a_dds_texture");
+            if (choice.source == level_texture_choice::Source::PlaceholderMissing)
+                return refuse("placeholder_missing");
+            if (choice.source == level_texture_choice::Source::Placeholder) {
+                const std::string placeholder = choice.placeholder;
+                std::shared_ptr<const level_model_surface::Image> image = resolve(placeholder.c_str(), why);
                 if (!image)
-                    continue;
-                level_model_surface::Image copy = *image;
-                copy.animation.reset();
-                copy.name = frameKey + std::string(level_model_surface::kSequenceMark) + key;
-                bytes += copy.bytes.size();
-                kept = std::make_shared<const level_model_surface::Image>(std::move(copy));
+                    return image;
+                s.placeholders.emplace(key, image);
+                Msg("LEVELMODELIMAGE missing name=[%s] placeholder=[%s]", key.c_str(), placeholder.c_str());
+                return image;
             }
-            animation->sequence.frames.push_back(frame);
-            animation->images.push_back(kept);
-        }
-        if (!animation->images.empty()) {
-            if (s.bytes + bytes > level_model_surface::maxTextureBytes)
-                return refuse("cache_byte_limit sequence bytes=" + std::to_string(bytes));
-            level_model_surface::Image base = *animation->images.front();
-            base.name = key;
-            bytes += base.bytes.size();
-            Msg("LEVELMODELIMAGE sequence name=[%s] frames=%u ms=%u cycled=%u", key.c_str(),
-                static_cast<unsigned>(animation->images.size()), animation->sequence.msPerFrame,
-                animation->sequence.cycled ? 1u : 0u);
-            base.animation = std::move(animation);
-            auto shared = std::make_shared<const level_model_surface::Image>(std::move(base));
-            s.cache.insert_or_assign(key, shared);
-            s.bytes += bytes;
+            level_model_surface::Image image{};
+            if (!readImage(path, key, image, why, expand565))
+                return nullptr;
+            if (s.count() >= level_model_surface::maxImages)
+                return refuse("cache_image_count held=" + std::to_string(s.count()) + " max=" +
+                    std::to_string(level_model_surface::maxImages) + " held_bytes=" + std::to_string(s.bytes));
+            if (s.bytes + image.bytes.size() > level_model_surface::maxTextureBytes)
+                return refuse("cache_byte_limit held=" + std::to_string(s.bytes) + " image=" +
+                    std::to_string(image.bytes.size()) + " max=" + std::to_string(level_model_surface::maxTextureBytes) +
+                    " images=" + std::to_string(s.count()));
+            auto shared = std::make_shared<const level_model_surface::Image>(std::move(image));
+            s.cache.emplace(key, shared);
+            // Counted only after the insert commits, so a throwing emplace leaves
+            // the budget untouched.
+            s.bytes += shared->bytes.size();
             return shared;
-        }
+        });
+    if (s.frames != before && result && result->animation && result->name == key) {
+        const auto& anim = *result->animation;
+        Msg("LEVELMODELIMAGE sequence name=[%s] frames=%u ms=%u cycled=%u", key.c_str(),
+            static_cast<unsigned>(anim.images.size()), anim.sequence.msPerFrame, anim.sequence.cycled ? 1u : 0u);
     }
-
-    // Missing files follow R4 (level_texture_choice.h; Claude Sonnet 5.6).
-    const auto choice = level_texture_choice::choose(key, [&](level_texture_choice::Root root, const char* extension) {
-        const char* folder = root == level_texture_choice::Root::Level ? "$level$"
-            : root == level_texture_choice::Root::Saves ? "$game_saves$" : "$game_textures$";
-        return !!FS.exist(path, folder, key.c_str(), extension);
-    });
-    if (choice.source == level_texture_choice::Source::NotDds)
-        return refuse("not_a_dds_texture");
-    if (choice.source == level_texture_choice::Source::PlaceholderMissing)
-        return refuse("placeholder_missing");
-    if (choice.source == level_texture_choice::Source::Placeholder) {
-        const std::string placeholder = choice.placeholder;
-        std::shared_ptr<const level_model_surface::Image> image = resolve(placeholder.c_str(), why);
-        if (!image)
-            return image;
-        s.placeholders.emplace(key, image);
-        Msg("LEVELMODELIMAGE missing name=[%s] placeholder=[%s]", key.c_str(), placeholder.c_str());
-        return image;
-    }
-    IReader* file = FS.r_open(path);
-    if (!file)
-        return refuse(std::string("open_failed path=") + path);
-
-    // RAII: the FS reader closes on every path below, including an
-    // exception from the decode allocation or the cache insert.
-    struct ReaderGuard {
-        IReader* reader = nullptr;
-        ~ReaderGuard() {
-            if (reader)
-                FS.r_close(reader);
-        }
-    };
-    const ReaderGuard guard{file};
-
-    level_model_surface::Image image{};
-    if (!decodeDds(reinterpret_cast<const std::uint8_t*>(file->pointer()),
-            static_cast<std::size_t>(file->length()), key, image, why, expand565))
-        return nullptr;
-
-    if (s.cache.size() >= level_model_surface::maxImages)
-        return refuse("cache_image_count held=" + std::to_string(s.cache.size()) + " max=" +
-            std::to_string(level_model_surface::maxImages) + " held_bytes=" + std::to_string(s.bytes));
-    if (s.bytes + image.bytes.size() > level_model_surface::maxTextureBytes)
-        return refuse("cache_byte_limit held=" + std::to_string(s.bytes) + " image=" +
-            std::to_string(image.bytes.size()) + " max=" + std::to_string(level_model_surface::maxTextureBytes) +
-            " images=" + std::to_string(s.cache.size()));
-    auto shared = std::make_shared<const level_model_surface::Image>(std::move(image));
-    s.cache.emplace(key, shared);
-    // Counted only after the insert commits, so a throwing emplace leaves
-    // the budget untouched.
-    s.bytes += shared->bytes.size();
-    return shared;
+    return result;
 }
 
 // Called at level unload and on poisoned runs: images never cross a level.

@@ -24,7 +24,7 @@ struct Choice
 // exists(root, extension) says whether the name has such a file. The call order is
 // R4's and matters: the caller opens the path of the last successful call.
 template <class Exists>
-Choice choose(const std::string& key, Exists&& exists)
+Choice choose(const std::string& key, Exists&& exists, bool rawFrame = false)
 {
     // A "_bump" name absent from $game_textures$, wherever else it may be, takes the
     // dummy bump; any other name absent from all three roots the missing texture.
@@ -33,8 +33,8 @@ Choice choose(const std::string& key, Exists&& exists)
     if (!(bump && !found) &&
         (exists(Root::Level, ".dds") || exists(Root::Saves, ".dds") || exists(Root::Textures, ".dds")))
         return {Source::File};
-    if (key[0] == '$' || exists(Root::Textures, ".ogm") || exists(Root::Textures, ".avi") ||
-        exists(Root::Textures, ".seq"))
+    if (!rawFrame && (key[0] == '$' || exists(Root::Textures, ".ogm") || exists(Root::Textures, ".avi") ||
+        exists(Root::Textures, ".seq")))
         return {Source::NotDds};
     const char* placeholder = !bump ? "ed\\ed_not_existing_texture"
         : key.find("_bump#") != std::string::npos ? "ed\\ed_dummy_bump#" : "ed\\ed_dummy_bump";
