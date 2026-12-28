@@ -168,3 +168,13 @@ Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 | Point and spot lights | the rule comes from R4's source; no scored view exercises it |
 | Volume edges | R4's volumes are faceted meshes; Vulkan uses exact spheres and cones |
 | Faces without casters | R4 also drops a face with no casters; Vulkan checks that for the surface point's face, not for the near-plane point's face |
+
+Added after GPT-6.3 Astra's review:
+
+| Difference | State |
+|---|---|
+| The surface point P and the near-plane point Q on different faces of a six-face light: R4 samples the shadow map of Q's face, Vulkan that of P's face | seen only on the held weapon near a shadowed six-face light; the offscreen test does not cover it; accepted for N7 |
+
+## Level unload during a tutorial video (28 December 2026)
+
+Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D, after GPT-6.3 Astra's review. A level unload while a tutorial video plays leaves a frozen picture until the video's sound ends.
