@@ -167,3 +167,19 @@ TEST(VkRefusedSettings, FilterWarningRearmsAtTheLevelsValue)
     CHECK_EQ(warnings, 2);
     CHECK(line.find("NOT DRAWN texture_filter_change aniso=4") != std::string::npos);
 }
+
+// Claude Sonnet 5.6. The order in the engine (levelBegin() clears the mark, then the load asks) needs the
+// engine; here the two steps are made by hand.
+TEST(VkRefused, HighTerrainPassIsSkippedAndMarksTheLevel)
+{
+    vk_refused::terrainHighLoaded = true;
+    vk_refused::terrainHighLoaded = false; // levelBegin()
+    CHECK(!vk_refused::skipHighTerrain("deffer_terrain_high_flat", false));
+    CHECK(!vk_refused::skipHighTerrain("deffer_impl_flat", true));
+    CHECK(!vk_refused::skipHighTerrain("deffer_terrain_hig", true));
+    CHECK(!vk_refused::terrainHighLoaded);
+    CHECK(vk_refused::skipHighTerrain("deffer_terrain_high_flat", true));
+    CHECK(vk_refused::terrainHighLoaded);
+    CHECK(vk_refused::skipHighTerrain("deffer_terrain_high_lmh_bump-hq", true));
+    vk_refused::terrainHighLoaded = false;
+}

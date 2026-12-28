@@ -649,10 +649,7 @@ void R_dsgraph_structure::collect_graph_static()
                         // name (vk_refused_settings.h), so a replay's missing binding is not the error.
                         const SPass* terrain = it->first;
                         const bool parallaxTerrain = terrain && terrain->ps._get() &&
-                            std::string_view(terrain->ps->cName.c_str()).starts_with("deffer_terrain_high") &&
-                            level_backend::collecting();
-                        if (parallaxTerrain)
-                            vk_refused::terrainHighLoaded = true;
+                            vk_refused::skipHighTerrain(terrain->ps->cName.c_str(), level_backend::collecting());
                         if (!level_gloss_loader::bind(it->first, gloss) && !parallaxTerrain)
                         {
                             // Include the actual failed variant in the tester log.

@@ -63,8 +63,10 @@
 #include <string>
 #include <unordered_map>
 
+#include "../../Include/level_backend.h"
 #include "../../Include/level_gloss.h"
 #include "../../Include/level_texture.h"
+#include "../../Include/vk_refused_settings.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/xrRender_console.h"
 #include "level_lighting_bridge.h"
@@ -289,6 +291,8 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             const SPass* pass = passHolder._get();
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
+            if (vk_refused::skipHighTerrain(pass->ps->cName.c_str(), level_backend::collecting()))
+                continue;
             const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
             if (!variant)
                 continue;
@@ -347,6 +351,8 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             const SPass* pass = passHolder._get();
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
+            if (vk_refused::skipHighTerrain(pass->ps->cName.c_str(), level_backend::collecting()))
+                continue;
             const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
             if (!variant)
                 continue;
@@ -397,6 +403,8 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
                 continue;
             const SPass* pass = passHolder._get();
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
+                continue;
+            if (vk_refused::skipHighTerrain(pass->ps->cName.c_str(), level_backend::collecting()))
                 continue;
             const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
             if (!variant)

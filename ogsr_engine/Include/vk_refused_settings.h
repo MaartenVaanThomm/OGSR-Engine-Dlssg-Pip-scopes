@@ -5,6 +5,7 @@
 
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace vk_refused
@@ -12,6 +13,17 @@ namespace vk_refused
 // Set while the loaded level has the near-terrain shaders built for parallax ("deffer_terrain_high*").
 // A settings change does not rebuild them; loading a level does.
 inline bool terrainHighLoaded = false;
+
+// A collected pass with a near-terrain parallax shader: the load and the frame ask for none of its
+// stages (the view is refused by name instead), and the level is marked as holding high terrain.
+// levelBegin() clears the mark before the load reaches its passes. Claude Sonnet 5.6 (Claude Code).
+inline bool skipHighTerrain(std::string_view ps, bool collecting)
+{
+    if (!collecting || !ps.starts_with("deffer_terrain_high"))
+        return false;
+    terrainHighLoaded = true;
+    return true;
+}
 
 // r_terrain_parallax_enable (VF-4): near terrain then needs four height maps and a parallax loop
 // the Vulkan route lacks, so the frame would be drawn flat with the wrong depth. Tested every frame,
