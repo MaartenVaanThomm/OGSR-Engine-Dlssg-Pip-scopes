@@ -45,6 +45,9 @@ public:
     virtual void IR_OnActivate(void);
 };
 
+// Vulkan flat UI path only: the active sequencers, in seqRender order.
+void RenderFlatSequencers();
+
 class CUISequenceItem
 {
     xr_vector<int> m_disabled_actions;
