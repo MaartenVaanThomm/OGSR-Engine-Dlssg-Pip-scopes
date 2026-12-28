@@ -10,7 +10,7 @@ Branch `cop-ee-look`. The game never showed the helmet the actor wears: a helmet
 
 ## Helmets
 
-`configs\helmet_visual.ltx` says how each helmet is worn. Without this file nothing changes. `CActor::UpdateHelmetVisual` makes the models again when the helmet or the model of the actor changes, `CActor::renderable_Render` draws them, so they cast shadows too. In first person the actor is not drawn, nor is his helmet.
+`configs\helmet_visual.ltx` says how each helmet is worn. Without this file nothing changes. `CActor::UpdateHelmetVisual` makes the models again when the helmet or the model of the actor changes, `CActor::renderable_Render` draws them, so they cast shadows too. In first person the actor is drawn only into the shadow maps (`CHUDManager::Render_Actor_Shadow`), with his helmet. The renderer does not calculate bones there, so `CActor::UpdateCL` does it for these models every frame.
 
 ```
 [actor_visual]                       ; a suit with a helmet of its own: the whole model of the actor

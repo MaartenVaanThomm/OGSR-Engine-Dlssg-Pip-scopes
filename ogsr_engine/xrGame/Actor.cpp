@@ -930,6 +930,11 @@ void CActor::UpdateCL()
     }
 
     UpdateHelmetVisual();
+    // The renderer calculates bones only for the main view, and in first person the actor is drawn only into the shadows: without this
+    // the worn models stayed there in the bind pose. The bones of the actor were calculated above.
+    for (IRenderVisual* worn : {m_helmet_visual, m_collar_visual, m_dressed_visual})
+        if (worn)
+            worn->dcast_PKinematics()->CalculateBones(TRUE);
 
     // Обновление позиции актора для коллизии с травой/кустами
     // Не знаю что лучше использовать - позицию камеры или актора. Вроде для травы с позицией актора получше выглядит. Для кустов - не понятно, что лучше.
@@ -940,7 +945,6 @@ void CActor::UpdateCL()
 static void WornBones(IKinematics* worn)
 {
     IKinematics* body = static_cast<CActor*>(worn->GetUpdateCallbackParam())->Visual()->dcast_PKinematics();
-    body->CalculateBones(TRUE); // under the dressed model it is not drawn
     for (u16 i = 0; i < std::min(worn->LL_BoneCount(), body->LL_BoneCount()); ++i)
     {
         worn->LL_GetTransform(i) = body->LL_GetTransform(i);
