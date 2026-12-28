@@ -158,3 +158,42 @@ TEST(PipFollow, ClosingErrorCancelsOutwardShift)
         CHECK_NEAR(view.y, 0., .000001);
     }
 }
+
+TEST(PipFollow, NativeCameraStepsPassThroughWithoutASecondResponse)
+{
+    for (float rate : {1.f,25.f,60.f})
+    {
+        pipads::FollowView view;
+        view.Update(3.14f,0.f,.01f,rate);
+        for (int i=0;i<90;++i)
+        {
+            const float p = i<20 ? .04f : 0.f;
+            const float h = i<20 ? -3.13f : 3.14f;
+            view.CarryCamera(h,p,0.f,0.f);
+            view.Update(h,p,.01f,rate);
+            CHECK_NEAR(view.heading,h,.00001f);
+            CHECK_NEAR(view.pitch,p,.00001f);
+            CHECK_NEAR(view.roll,0.f,.00001f);
+            CHECK_NEAR(view.y,0.f,.00001f);
+        }
+    }
+}
+
+TEST(PipFollow, FollowRateAffectsOnlyTheVisualResponse)
+{
+    pipads::FollowView slow, stock, explicitDefault, quick;
+    for (int i=0;i<=10;++i)
+    {
+        const float h = -.01f*i;
+        const float delta = i ? -.01f : 0.f;
+        for (auto* view : {&slow,&explicitDefault,&quick})
+            view->CarryCamera(h,0.f,delta,0.f);
+        stock.Update(h,0.f,.01f);
+        slow.Update(h,0.f,.01f,5.f);
+        explicitDefault.Update(h,0.f,.01f,25.f);
+        quick.Update(h,0.f,.01f,60.f);
+        CHECK_NEAR(stock.heading,explicitDefault.heading,.000001f);
+    }
+    CHECK(quick.heading < stock.heading);
+    CHECK(stock.heading < slow.heading);
+}

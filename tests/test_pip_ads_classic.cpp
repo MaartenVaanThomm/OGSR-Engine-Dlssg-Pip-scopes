@@ -115,20 +115,23 @@ TEST(PipClassic, CommonWalkCancelsBeforePupil)
     CHECK_EQ(stopped.roll,0.f);
 }
 
-TEST(PipClassic, RecoilIsIndependentOfTheHandAndEyeFilters)
+TEST(PipClassic, NoSecondKickOnTopOfTheNativeShot)
 {
-    pipads::ClassicRig r;
+    pipads::ClassicRig normal, firing;
     pipads::Input in;
     in.mount = 1.f;
-    in.impulse = 1.f;
     in.mouseDriven = false;
-    auto p = r.Update(in,.01f,.25f,.03f,1.f);
-    CHECK(p.z < 0.f && p.pitch < 0.f);
-    CHECK_EQ(p.stockRoll,0.f);
-    CHECK_EQ(r.eye.x,0.f);
-    in.impulse = 0.f;
-    for (int i=0;i<150;++i) p = r.Update(in,.01f,.25f,.03f,1.f);
-    CHECK_NEAR(p.z,0.f,.00001f);
-    CHECK_NEAR(p.pitch,0.f,.00001f);
-    CHECK_NEAR(p.roll,0.f,.00001f);
+    for (int i=0;i<120;++i)
+    {
+        in.impulse = 0.f;
+        const auto a = normal.Update(in,.01f,.25f,.03f,1.f);
+        in.impulse = (i%15)==0 ? 1.f : 0.f;
+        const auto b = firing.Update(in,.01f,.25f,.03f,1.f);
+        CHECK_EQ(a.y,b.y);
+        CHECK_EQ(a.z,b.z);
+        CHECK_EQ(a.pitch,b.pitch);
+        CHECK_EQ(a.roll,b.roll);
+        CHECK_EQ(a.shoulderZ,b.shoulderZ);
+        CHECK_EQ(normal.eye.pitch,firing.eye.pitch);
+    }
 }

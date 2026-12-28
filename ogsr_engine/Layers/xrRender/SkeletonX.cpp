@@ -2286,7 +2286,7 @@ Fvector4 PipAds_GetTrackedEye()
                 Device.mView_hud.transform_tiny(projected,front);
                 const auto expected = stage.w > .001f && projected.z > .001f ?
                     pipads::Project(projected.x,projected.y,projected.z,sx,sy) : pipads::Projection{fallback.x,fallback.y};
-                Msg("[pip_mark] f=%u id=%u session=%u model=%.4f rear_mm=%.3f mark_expected_px=%.3f,%.3f",
+                Msg("[pip_mark] f=%u id=%u session=%u model=%.4f rear_mm=%.3f mark_before_stride_px=%.3f,%.3f",
                     frame,unsigned(meta.x),unsigned(meta.z),stage.z,1000.f*centre.dotproduct(n),
                     (.5f+expected.x)*w,(.5f+expected.y)*h);
             }

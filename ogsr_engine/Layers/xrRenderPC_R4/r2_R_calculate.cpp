@@ -790,22 +790,22 @@ void CRender::RenderPipScopePass()
 
     m_bRenderingPipScope = true;
 
-    // Scene, light frustum and static visibility must all use the same
-    // optical camera. Never rotate the logical actor camera or its input.
+    // The reticle samples the centre texel. Render it from the exact full-ADS
+    // g_fireParams ray. A mesh normal or displaced lens would bias every shot.
     const auto adsStage = shader_exports.get_custom_params("pip_ads_stage");
     if (ads_rig && adsStage.y > 1.5f)
     {
-        const auto bore = shader_exports.get_custom_params("pip_ads_bore");
-        const auto origin = shader_exports.get_custom_params("pip_ads_origin");
+        const auto fire = shader_exports.get_custom_params("pip_ads_fire_dir");
+        const auto origin = shader_exports.get_custom_params("pip_ads_fire_pos");
         const auto meta = shader_exports.get_custom_params("pip_ads_meta");
-        const Fvector dir{bore.x,bore.y,bore.z}, offset{origin.x,origin.y,origin.z};
+        const Fvector dir{fire.x,fire.y,fire.z}, pos{origin.x,origin.y,origin.z};
         Fvector side;
         side.crossproduct(saved_top,dir);
-        if (bore.w == float(Device.dwFrame%0x00ffffffu+1u) && origin.w == meta.z && meta.z > 0.f &&
-            _valid(dir) && _valid(offset) && _abs(dir.square_magnitude()-1.f) < .001f &&
-            side.square_magnitude() > .001f && offset.square_magnitude() < 1.f)
+        if (fire.w == float(Device.dwFrame%0x00ffffffu+1u) && origin.w == meta.z && meta.z > 0.f &&
+            _valid(dir) && _valid(pos) && _abs(dir.square_magnitude()-1.f) < .001f &&
+            side.square_magnitude() > .001f && saved_pos.distance_to_sqr(pos) < 1.f)
         {
-            Device.vCameraPosition.add(offset);
+            Device.vCameraPosition.set(pos);
             Device.vCameraDirection.set(dir);
             Device.vCameraRight.set(side).normalize_safe();
             Device.vCameraTop.crossproduct(dir,Device.vCameraRight).normalize_safe();

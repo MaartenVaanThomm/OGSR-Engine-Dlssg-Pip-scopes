@@ -100,6 +100,12 @@ float g_pip_ads_eye{1.f};
 float g_pip_ads_inertia{1.f};
 float g_pip_ads_weight{1.f};
 float g_pip_ads_walk_image{1.f};
+float r__scope_distortion{1.f};
+float r__scope_fisheye{.2f};
+float r__scope_edge_warp{.2f};
+float r__scope_edge_radius{0.f};
+float r__scope_edge_falloff{8.f};
+float g_pip_ads_aim_smoothing{25.f};
 float g_pip_ads_raise_scale{1.35f};
 float g_pip_ads_lower_scale{1.10f};
 extern int ps_r_3dss_pip;
@@ -117,7 +123,7 @@ struct Runtime
     u16 id{u16(-1)};
     const CHudItem* owner{};
     int mode{};
-    float yaw{}, pitch{}, impulse{};
+    float yaw{}, pitch{}, pendingYaw{}, pendingPitch{};
     float lastHeight{}, lastRoll{}, heightRate{}, leanRate{}, lastX{}, lastY{};
     u32 lastContact{}, cameraTick{};
     float dx{}, dy{};
@@ -168,13 +174,9 @@ void Mouse(int dx, int dy, float horizontal, float vertical)
     runtime.rawY += dy;
     runtime.dx += horizontal;
     runtime.dy += vertical;
+    runtime.pendingYaw += horizontal;
+    runtime.pendingPitch += vertical;
     ++runtime.events;
-}
-
-void Shot(CWeapon* weapon, float strength)
-{
-    if (runtime.owner == weapon && weapon->IsZoomed() && Enabled(weapon))
-        runtime.impulse += clampr(strength/.018f,.35f,1.8f);
 }
 
 bool Read(const CHudItem* item, Sample& out)
@@ -327,7 +329,6 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         in.forward = clampr(ahead.dotproduct(r.velocity),-6.f,6.f);
         in.accelX = right.dotproduct(r.acceleration);
         in.accelZ = ahead.dotproduct(r.acceleration);
-        in.impulse = r.impulse;
         in.mount = weapon->PipVisual().size;
         if (r.sample.classic)
         {
@@ -336,7 +337,15 @@ void PresentEye(CActor* actor, bool betweenUpdates)
             const float s = std::sin(heading), c = std::cos(heading);
             in.right = c*vel.x+s*vel.z;
             in.forward = -s*vel.x+c*vel.z;
-            r.output = r.classic.Update(in,dt,heading,elevation,g_pip_ads_walk_image);
+            // Use the same crouch distinction as the actor's collision box.
+            const bool creep = in.crouch && !isActorAccelerated(flags,actor->IsZoomAimingMode());
+            if (!betweenUpdates)
+            {
+                r.classic.eye.CarryCamera(heading,elevation,-r.pendingYaw,-r.pendingPitch);
+                r.pendingYaw = r.pendingPitch = 0.f;
+            }
+            r.output = r.classic.Update(in,dt,heading,elevation,g_pip_ads_walk_image,creep,
+                ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f));
             if (g_pip_ads_log)
             {
                 const auto& eye = r.classic.eye;
@@ -349,11 +358,11 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         }
         else r.output = r.rig.Update(in,dt);
         if (g_pip_ads_log)
-            Msg("[pip_input] f=%u id=%u mode=%d dt=%.6f mouse=%d,%d n=%d rate=%.5f,%.5f mass=%.2f impulse=%.3f velocity=%.5f,%.5f,%.5f",
-                Device.dwFrame,unsigned(r.id),r.mode,dt,r.rawX,r.rawY,r.events,in.horizontal,in.vertical,in.kg,in.impulse,
+            Msg("[pip_input] f=%u id=%u mode=%d dt=%.6f mouse=%d,%d n=%d rate=%.5f,%.5f mass=%.2f velocity=%.5f,%.5f,%.5f",
+                Device.dwFrame,unsigned(r.id),r.mode,dt,r.rawX,r.rawY,r.events,in.horizontal,in.vertical,in.kg,
                 r.sample.classic ? r.classic.armSide.v : r.rig.lateral.v,
                 r.sample.classic ? r.classic.wrist.v : r.rig.bank.v,
-                r.sample.classic ? r.classic.kick.v : r.rig.depth.v);
+                r.sample.classic ? 0.f : r.rig.depth.v);
         if (g_pip_ads_log)
             Msg("[pip_body] f=%u id=%u session=%u gap=%d ads=%.4f enabled=%d ground=%d low=%d step=%d beats=%d landings=%d speed=%.3f,%.3f,%.3f heightRate=%.3f leanRate=%.3f hand_mm=%.2f,%.2f,%.2f eye_mm=%.2f,%.2f",
                 Device.dwFrame,unsigned(r.id),r.sample.session,int(betweenUpdates),in.mount,int(in.body),int(in.grounded),
@@ -369,7 +378,8 @@ void PresentEye(CActor* actor, bool betweenUpdates)
                 1000.f*(r.output.carryX-r.lastX)/dt,1000.f*(r.output.carryY-r.lastY)/dt);
         r.lastX = r.output.carryX;
         r.lastY = r.output.carryY;
-        r.impulse = r.dx = r.dy = 0.f;
+        r.dx = r.dy = 0.f;
+        if (!r.sample.classic) r.pendingYaw = r.pendingPitch = 0.f;
         r.events = r.rawX = r.rawY = 0;
     }
     // Do not publish zero-initialised heading on a paused or stalled
@@ -415,6 +425,12 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     {
         const auto& gait = r.classic.gait;
         const float walk = Ease(progress)*r.classic.walk;
+        // g_fireParams uses the camera manager in full ADS. Snapshot the exact
+        // origin as well as the direction before presenting the displaced eye.
+        sample.firePos = actor->Cameras().Position();
+        sample.fireDir = actor->Cameras().Direction();
+        sample.walkX = walk*gait.fieldX;
+        sample.walkY = walk*gait.fieldY;
         basis.transform_dir(sample.common,Fvector{walk*gait.sharedX,walk*gait.sharedY,walk*gait.sharedZ});
         LimitTravel(Device.vCameraPosition,sample.common);
         basis.transform_dir(sample.eyeOffset,Fvector{k*p.eyeX,k*p.eyeY,k*r.classic.walk*(gait.eyeZ-gait.sharedZ)});

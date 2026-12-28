@@ -19,6 +19,7 @@
 #include "embedded_editor_debug_rt.h"
 #include "embedded_editor_game.h"
 #include "embedded_editor_settings.h"
+#include "../PipAds.h"
 
 #include "../Layers/xrRender/Debug/dxPixEvents.h"
 
@@ -116,6 +117,27 @@ void CImGuiEditor::RenderMenuBar()
         {
             if (ImGui::MenuItem("Active", nullptr, &full))
                 target_stage = full ? EditorStage::Full : EditorStage::Light;
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::BeginMenu("PiP"))
+        {
+            ImGui::TextDisabled("Lens / Scene");
+            const auto slider = [](const char* label, float& value, float lo, float hi, float initial) {
+                ImGui::SetNextItemWidth(190.f);
+                ImGui::SliderFloat(label, &value, lo, hi, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+                if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) value = initial;
+            };
+            slider("Warp Amount", r__scope_distortion, 0.f, 1.f, 1.f);
+            slider("Fisheye Adjustment", r__scope_fisheye, -.2f, .2f, .2f);
+            slider("Edge Warp Adjustment", r__scope_edge_warp, -.2f, .2f, .2f);
+            slider("Edge Start Radius", r__scope_edge_radius, 0.f, .95f, 0.f);
+            slider("Edge Falloff", r__scope_edge_falloff, 1.f, 8.f, 8.f);
+            ImGui::Separator();
+            ImGui::TextDisabled("ADS Classic");
+            slider("ADS Camera Follow", g_pip_ads_aim_smoothing, 1.f, 60.f, 25.f);
+            ImGui::TextDisabled("Lower = smoother camera. Mouse input stays direct.");
+            ImGui::TextDisabled("Right-click a slider to restore its default.");
             ImGui::EndMenu();
         }
 

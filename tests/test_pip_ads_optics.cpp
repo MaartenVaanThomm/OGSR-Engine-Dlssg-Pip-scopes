@@ -26,8 +26,12 @@ namespace
 using Microsoft::WRL::ComPtr;
 constexpr unsigned side = 128;
 struct Pixel { float r, g, b, a; };
-struct Packet { Pixel eye, axis, track, meta, stage; };
-static_assert(sizeof(Packet)==80);
+struct Packet
+{
+    Pixel eye, axis, track, meta, stage;
+    Pixel warp{0,0,0,3}, motion{1,0,0,0};
+};
+static_assert(sizeof(Packet)==112);
 using Frame = std::vector<Pixel>;
 
 void RequireHR(HRESULT hr)
@@ -182,6 +186,15 @@ public:
         return Draw();
     }
 
+    Frame Walk(Pixel warp,Pixel motion,float scale=1.f)
+    {
+        // Put the glass centre at a pixel centre for an independent readback.
+        const Packet c{{.5f/side,.5f/side,0,1},{.5f/side,.5f/side,0,0},{0,0,0,.012f},{0,1,scale,4},
+                       {2,3,1,0},warp,motion};
+        context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
+        return Draw();
+    }
+
     Frame Registration(float lensX,float lensY,float walkX,float walkY,float scale,float zoom)
     {
         // Put the control ray on a pixel centre, with a different UV in the PiP.
@@ -293,6 +306,8 @@ Out main(uint id : SV_VertexID)
             put("mark_number",{0,legacy ? 2.f : 0.f,.2f,0});
             put("pip_lens_clamp_rect",{0,0,1,1});
             put("pip_ads_meta",{0,1,0,4});
+            put("pip_ads_warp",{.2f,.2f,0,8});
+            put("pip_ads_motion",{1,0,0,0});
             put("pip_ads_stage",direct ? Pixel{0,3,6,.18f} : Pixel{0,1,walkX,0});
             put("pip_ads_eye",{0,0,0,phase});
             put("pip_ads_track",{decentre,0,0,.01f});
@@ -652,6 +667,37 @@ TEST(PipOptics, DirectObjectiveRegistration)
             CHECK_NEAR(f[64*side+x].a,.5f,.0003f);
         }
     }
+}
+
+TEST(PipOptics, WalkAndSceneStayRegisteredWithDistortion)
+{
+    OpticsProbe probe;
+    for (float scale : {.625f,1.f})
+        for (int step : {-48,-35,-22,0,22,35,48})
+            for (float master : {0.f,1.f})
+            {
+                const auto f = probe.Walk({.2f,.2f,0,8},{master,0,step/64.f,0},scale);
+                const Pixel p = f[(64+step)*side+64];
+                CHECK_NEAR(p.r,.5f,.00005f);
+                CHECK_NEAR(p.g,.5f,.00005f);
+                CHECK_NEAR(p.b,.5f,.00005f);
+                CHECK_NEAR(p.a,.5f,.00005f);
+            }
+}
+
+TEST(PipOptics, SceneControlsAreSignedAndRespectTheStartRadius)
+{
+    OpticsProbe probe;
+    const auto sample = [&](Pixel settings,float master,int x) {
+        const auto f = probe.Walk(settings,{master,0,0,0});
+        return f[64*side+64+x].b;
+    };
+    const auto base = sample({0,0,0,3},1,32);
+    CHECK_NEAR(sample({.2f,.2f,0,8},0,32),.75f,.00005f);
+    CHECK_NEAR(sample({0,.2f,.6f,1},1,32),base,.00005f);
+    CHECK_NEAR(sample({.2f,0,.9f,8},1,32)-base,.25f*.75f*.2f*.25f,.00005f);
+    CHECK_NEAR(sample({0,-.2f,0,1},1,32)-base,-.25f*.75f*.2f*.25f,.00005f);
+    CHECK(sample({0,.2f,.25f,1},1,32)>sample({0,.2f,.25f,8},1,32));
 }
 
 TEST(PipOptics, LegacyLayersDoNotLeakIntoAds)

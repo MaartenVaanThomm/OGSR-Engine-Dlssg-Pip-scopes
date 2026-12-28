@@ -1867,6 +1867,12 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_pip_ads_eye", &g_pip_ads_eye, 0.f, 1.5f);
     CMD4(CCC_Float, "g_pip_ads_weight", &g_pip_ads_weight, 0.f, 2.f);
     CMD4(CCC_Float, "g_pip_ads_walk_image", &g_pip_ads_walk_image, 0.f, 2.f);
+    CMD4(CCC_Float, "r__scope_distortion", &r__scope_distortion, 0.f, 1.f);
+    CMD4(CCC_Float, "r__scope_fisheye", &r__scope_fisheye, -.2f, .2f);
+    CMD4(CCC_Float, "r__scope_edge_warp", &r__scope_edge_warp, -.2f, .2f);
+    CMD4(CCC_Float, "r__scope_edge_radius", &r__scope_edge_radius, 0.f, .95f);
+    CMD4(CCC_Float, "r__scope_edge_falloff", &r__scope_edge_falloff, 1.f, 8.f);
+    CMD4(CCC_Float, "g_pip_ads_aim_smoothing", &g_pip_ads_aim_smoothing, 1.f, 60.f);
     CMD4(CCC_Float, "g_pip_ads_raise_scale", &g_pip_ads_raise_scale, .5f, 3.f);
     CMD4(CCC_Float, "g_pip_ads_lower_scale", &g_pip_ads_lower_scale, .5f, 3.f);
     CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);

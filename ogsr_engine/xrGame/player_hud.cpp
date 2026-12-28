@@ -1325,8 +1325,8 @@ void player_hud::update(const Fmatrix& cam_trans)
         shader_exports.set_custom_params("pip_ads_meta",Fvector4{0.f,0.f,0.f,0.f});
         shader_exports.set_custom_params("pip_ads_stage",Fvector4{0.f,0.f,0.f,0.f});
         shader_exports.set_custom_params("pip_ads_turn",Fvector4{0.f,0.f,0.f,0.f});
-        shader_exports.set_custom_params("pip_ads_bore",Fvector4{0.f,0.f,0.f,0.f});
-        shader_exports.set_custom_params("pip_ads_origin",Fvector4{0.f,0.f,0.f,0.f});
+        shader_exports.set_custom_params("pip_ads_fire_dir",Fvector4{0.f,0.f,0.f,0.f});
+        shader_exports.set_custom_params("pip_ads_fire_pos",Fvector4{0.f,0.f,0.f,0.f});
         if (g_pip_ads_log && gun && gun->IsZoomed() && (!hasPose || !scriptFree))
             Msg("[pip_gate] f=%u id=%u enabled=%d pose=%d script_free=%d",Device.dwFrame,
                 unsigned(gun->ID()),int(adsEnabled),int(hasPose),int(scriptFree));
@@ -1444,6 +1444,10 @@ void player_hud::update(const Fmatrix& cam_trans)
                     g_pip_ads_optics ? progress : -progress});
                 shader_exports.set_custom_params("pip_ads_turn",Fvector4{correction.x,correction.y,correction.z,0.f});
                 shader_exports.set_custom_params("pip_ads_axis",sample.aim);
+                shader_exports.set_custom_params("pip_ads_warp",Fvector4{
+                    r__scope_fisheye,r__scope_edge_warp,r__scope_edge_radius,r__scope_edge_falloff});
+                shader_exports.set_custom_params("pip_ads_motion",Fvector4{r__scope_distortion,
+                    classic ? sample.walkX : 0.f,classic ? sample.walkY : 0.f,0.f});
                 shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),mount.visible,float(sample.session),sample.opticalPower});
                 if (classic)
                 {
@@ -1550,8 +1554,8 @@ void player_hud::update(const Fmatrix& cam_trans)
         item->update(true);
         if (capture)
         {
-            // Recover only the bind geometry from the renderer. The camera
-            // always uses this frame's evaluated attachment and lens bone.
+            // The fitted mesh determines the physical aperture and the projected
+            // mark. A model's tilted disc is not a calibrated aiming direction.
             Fvector centre, axis;
             bool fitted = PipAds_CurrentLens(item->m_model,item->m_item_transform,sample.session,centre,axis);
             if (fitted)
@@ -1560,8 +1564,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 const float relief = centre.dotproduct(axis);
                 fitted = axis.dotproduct(captureAxis) > .995f && relief > .012f && relief < .45f;
             }
-            // OGSR 3DSS discs do not supply a front element. Use the same
-            // nominal optical length in the HUD projection and PiP camera.
+            // Nominal length for the apparent position of the mark only.
             constexpr float length = .18f;
             if (fitted)
             {
@@ -1571,18 +1574,18 @@ void player_hud::update(const Fmatrix& cam_trans)
             }
             Fvector objective;
             objective.mad(captureRear,captureAxis,length);
-            Fvector origin = objective;
-            pipads::LimitTravel(Device.vCameraPosition,origin);
+            const auto& fire = sample.fireDir;
+            const auto& pos = sample.firePos;
             const float stamp = float(Device.dwFrame%0x00ffffffu+1u);
             shader_exports.set_custom_params("pip_ads_stage",captureStage);
-            shader_exports.set_custom_params("pip_ads_bore",Fvector4{captureAxis.x,captureAxis.y,captureAxis.z,stamp});
-            shader_exports.set_custom_params("pip_ads_origin",Fvector4{origin.x,origin.y,origin.z,float(sample.session)});
+            shader_exports.set_custom_params("pip_ads_fire_dir",Fvector4{fire.x,fire.y,fire.z,stamp});
+            shader_exports.set_custom_params("pip_ads_fire_pos",Fvector4{pos.x,pos.y,pos.z,float(sample.session)});
             if (sample.trace)
             {
                 const auto& m = item->m_item_transform;
-                Msg("[pip_objective] f=%u id=%u session=%u fitted=%d axis=%.6f,%.6f,%.6f rear=%.6f,%.6f,%.6f objective=%.6f,%.6f,%.6f camera=%.6f,%.6f,%.6f",
+                Msg("[pip_objective] f=%u id=%u session=%u fitted=%d axis=%.6f,%.6f,%.6f rear=%.6f,%.6f,%.6f objective=%.6f,%.6f,%.6f fire_pos=%.6f,%.6f,%.6f fire_dir=%.6f,%.6f,%.6f stride_r=%.5f,%.5f",
                     Device.dwFrame,unsigned(gun->ID()),sample.session,int(fitted),captureAxis.x,captureAxis.y,captureAxis.z,
-                    captureRear.x,captureRear.y,captureRear.z,objective.x,objective.y,objective.z,origin.x,origin.y,origin.z);
+                    captureRear.x,captureRear.y,captureRear.z,objective.x,objective.y,objective.z,pos.x,pos.y,pos.z,fire.x,fire.y,fire.z,sample.walkX,sample.walkY);
                 Msg("[pip_basis] f=%u id=%u session=%u hud_k=%.6f,%.6f,%.6f item_i=%.6f,%.6f,%.6f j=%.6f,%.6f,%.6f k=%.6f,%.6f,%.6f c=%.6f,%.6f,%.6f",
                     Device.dwFrame,unsigned(gun->ID()),sample.session,cam_trans.k.x,cam_trans.k.y,cam_trans.k.z,
                     m.i.x,m.i.y,m.i.z,m.j.x,m.j.y,m.j.z,m.k.x,m.k.y,m.k.z,m.c.x,m.c.y,m.c.z);

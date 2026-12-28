@@ -15,10 +15,11 @@ struct Stride
     float eyeX{}, eyeY{}, eyeZ{}, eyeYaw{}, eyePitch{}, eyeRoll{};
     // Already included in both outputs. A wall correction must move both by the same delta.
     float sharedX{}, sharedY{}, sharedZ{};
+    float fieldX{}, fieldY{}; // reticle and image, as a fraction of the glass radius
 
     // Local planar velocity in m/s before any other gait filters.
     // StepSide: -1 left, +1 right, 0 no new contact.
-    void Update(float right, float forward, bool grounded, bool crouch, int contact, float dt)
+    void Update(float right, float forward, bool grounded, bool crouch, int contact, float dt, bool creep = false)
     {
         if (!(dt > 0.f) || !std::isfinite(dt))
             return;
@@ -39,6 +40,15 @@ struct Stride
         back_  += ((std::max)(-f,0.f)*inv - back_ )*a;
         plus_  += ((std::max)( r,0.f)*inv - plus_ )*a;
         minus_ += ((std::max)(-r,0.f)*inv - minus_)*a;
+
+        // Keep the new throw independent of the shared eye/shoulder translation.
+        // Use the physical heading on diagonals. Any sustained normal stride,
+        // including a slow crouch, reaches its own stance limit.
+        const float planar2 = right*right + forward*forward;
+        const float longitudinal = moving ? forward*forward / (std::max)(planar2,.0001f) : 0.f;
+        const float stance = !crouch ? .75f : creep ? .35f : .55f;
+        const float travel = (std::clamp)((speed-.055f)/.145f,0.f,1.f);
+        throw_ += (stance*longitudinal*travel - throw_)*a;
 
         // A slower, direction-dependent eye displacement relative to the
         // shared step. This changes eye relief without rotating input.
@@ -87,6 +97,11 @@ struct Stride
         const float a1 = phase_ * 6.28318530718f;
         const float c = std::cos(a1), s = std::sin(a1);
         const float c2 = c*c-s*s, s2 = 2.f*c*s;
+        // One lateral cycle per pair of steps, two vertical peaks. The
+        // envelope is radial, so the two components cannot exceed the limit.
+        const float lateralArc = .32f*s;
+        fieldX = throw_*lateralArc;
+        fieldY = throw_*c2*std::sqrt(1.f-lateralArc*lateralArc);
         // Low-order fits to shared motion. Coefficients in millimetres.
         sharedX = .001f * (
             front_*(-10.f-9.f*s+c2) + back_*(-12.f-11.f*s-3.f*c) +
@@ -116,7 +131,7 @@ struct Stride
 
 private:
     float front_{}, back_{}, plus_{}, minus_{};
-    float shiftX_{}, shiftZ_{};
+    float shiftX_{}, shiftZ_{}, throw_{};
     float phase_{}, correction_{}, idle_{1.f}, elapsed_{1.f};
     int lastSide_{};
 };

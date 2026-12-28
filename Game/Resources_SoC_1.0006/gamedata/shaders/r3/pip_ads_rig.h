@@ -12,6 +12,8 @@ uniform float4 pip_ads_meta; // y = aperture, w = actual capture / primary proje
 // y: 0/1 legacy, 2/3 direct (approach/seated).
 // zw: legacy walk UV, or direct pupil power and objective distance in metres.
 uniform float4 pip_ads_stage;
+uniform float4 pip_ads_warp;   // fisheye, outer field, start radius, exponent
+uniform float4 pip_ads_motion; // master warp, shared image and ink throw in radii, reserved
 
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
@@ -156,6 +158,22 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
         }
         else
             o.screen = control;
+        // Project a displacement in glass radii onto the actual disc. Both
+        // (uv-.5)/z and 1/z are affine in screen pixels, even on a tilted mesh.
+        // Screen directions keep a mirrored UV set from reversing the step.
+        float2 stride = pip_ads_motion.yz;
+        float reach = length(stride);
+        if (reach > .00001)
+        {
+            float2 dir = stride/reach;
+            float amount = .5*min(reach,.95);
+            float slopeUV = length(ax*dir.x+ay*dir.y);
+            float deltaInvZ = rayX.z*dir.x+rayY.z*dir.y;
+            float denom = slopeUV-amount*deltaInvZ;
+            float pixels = geometry && denom > 1e-10 ? amount*c.z/denom :
+                amount/max(length(a*dir.x+b*dir.y),1e-7);
+            o.screen += dir*pixels*screen_res.zw;
+        }
         delta = pixel-o.screen*screen_res.xy;
         o.mark = .5+a*delta.x+b*delta.y;
         bool tracked = pip_ads_track.w > .0001;
@@ -228,6 +246,17 @@ struct AdsImage
     float3 wall;
 };
 
+// Signed adjustment to the source sampling radius. Centre and rim are fixed.
+// The start radius gates only the edge term, independently of fisheye.
+float ads_extra_warp(float r2)
+{
+    float radius = clamp(pip_ads_warp.z,0,.95);
+    float start2 = radius*radius;
+    float t = saturate((r2-start2)/(1-start2));
+    float edge = pow(t,clamp(pip_ads_warp.w,1,8));
+    return dot(clamp(pip_ads_warp.xy,-.2,.2),float2(r2,edge));
+}
+
 // The middle is a registered PiP image. A continuous radial map bends the field.
 // A separate path folds the scene into the lip of the lens. No history or
 // screen-space colour overlay, and no sampling of the player-facing surface.
@@ -243,11 +272,14 @@ AdsImage ads_open_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 
     float guard = smoothstep(.009,.070,length(lens.mark-.5));
     float r2 = r*r;
     float outer = saturate((r2-.16)/.84);
-    float bend = r*(1-r2)*(.14*r2+.16*outer*outer*outer)*smoothstep(.20,.56,r)*guard;
+    float amount = saturate(pip_ads_motion.x);
+    float authored = (.14*r2+.16*outer*outer*outer)*smoothstep(.20,.56,r);
+    // Sampling uses tc - bend. Preserve the sign of the extra UV adjustment.
+    float bend = r*(1-r2)*(authored-ads_extra_warp(r2))*amount*guard;
     float2 principal = tc-radialUV*bend;
     float3 sharp = ads_sample(principal);
     o.scene = sharp;
-    float zone = smoothstep(.36,1,r)*guard;
+    float zone = smoothstep(.36,1,r)*guard*amount;
     [branch] if (zone > .00001)
     {
         // Dispersion of the direct image and tangential field softness.
@@ -259,7 +291,7 @@ AdsImage ads_open_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 
         o.scene = lerp(rgb,soft,.22*zone);
     }
 
-    float fold = smoothstep(.69,.985,r)*guard;
+    float fold = smoothstep(.69,.985,r)*guard*amount;
     float3 light = sharp;
     [branch] if (fold > .00001 || lens.wall > .001)
     {

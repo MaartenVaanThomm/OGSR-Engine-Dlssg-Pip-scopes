@@ -120,3 +120,30 @@ TEST(PipAdsStride, DisabledTickAndStop)
     CHECK(s.eyeX == 0.f && s.eyeY == 0.f && s.eyeZ == 0.f);
     CHECK(s.yaw == 0.f && s.pitch == 0.f && s.roll == 0.f);
 }
+
+TEST(PipAdsStride, LongitudinalThrowInGlassRadii)
+{
+    for (int hz : {30,60,120,240})
+        for (int stance : {0,1,2})
+            for (float direction : {-1.f,1.f})
+            {
+                pipads::Stride gait;
+                const float dt = 1.f/float(hz);
+                const float expected = stance==0 ? .75f : stance==1 ? .55f : .35f;
+                const float speed = direction*(stance==0 ? 1.15f : stance==1 ? .55f : .27f);
+                float peak = 0.f;
+                for (int i=0;i<6*hz;++i)
+                {
+                    gait.Update(0.f,speed,true,stance!=0,0,dt,stance==2);
+                    const float r = std::hypot(gait.fieldX,gait.fieldY);
+                    CHECK(r <= expected+.00001f);
+                    if (i>hz) peak = (std::max)(r,peak);
+                }
+                CHECK_NEAR(peak,expected,.01f);
+                for (int i=0;i<2*hz;++i) gait.Update(direction,0.f,true,stance!=0,0,dt,stance==2);
+                CHECK_NEAR(gait.fieldX,0.f,.00001f);
+                CHECK_NEAR(gait.fieldY,0.f,.00001f);
+                for (int i=0;i<hz;++i) gait.Update(0.f,speed,false,stance!=0,0,dt,stance==2);
+                CHECK_NEAR(gait.fieldY,0.f,.00001f);
+            }
+}

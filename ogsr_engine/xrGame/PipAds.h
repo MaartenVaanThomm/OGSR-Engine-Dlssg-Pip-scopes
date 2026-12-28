@@ -16,6 +16,12 @@ extern float g_pip_ads_eye;
 extern float g_pip_ads_inertia;
 extern float g_pip_ads_weight;
 extern float g_pip_ads_walk_image;
+extern float r__scope_distortion;
+extern float r__scope_fisheye;
+extern float r__scope_edge_warp;
+extern float r__scope_edge_radius;
+extern float r__scope_edge_falloff;
+extern float g_pip_ads_aim_smoothing;
 extern float g_pip_ads_raise_scale;
 extern float g_pip_ads_lower_scale;
 
@@ -26,7 +32,6 @@ void LimitTravel(const Fvector& origin, Fvector& travel);
 void SetWeaponBlackout(int level);
 bool Enabled(const CWeapon* weapon);
 void Mouse(int dx, int dy, float horizontal, float vertical);
-void Shot(CWeapon* weapon, float strength);
 void PresentEye(CActor* actor, bool betweenUpdates = false);
 void RecordSupport(const CHudItem* item, const StockGeometry& geometry);
 float PoseAmount(float progress);
@@ -35,6 +40,8 @@ struct Sample
     Pose pose{};
     float rollScale{1.f};
     Fvector eyeOffset{};
+    Fvector firePos{}, fireDir{}; // actor camera before visual motion, same frame as the pose
+    float walkX{}, walkY{};       // screen directions in units of glass radius
     pipdlssg::StockPoint follow{};
     Fvector4 aim{};
     float opticalPower{}; // actual PiP / main projection scale

@@ -4,6 +4,33 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Korekta po [buildzie 508](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/5f0b1e677c216b4022f65e0bbd0b9abc0a5e1e8f)
+
+Autor zmian i testów — GPT-6 (Codex).
+
+### Ustawienia i próba w grze
+
+Wgraj razem `bin_x64` i `gamedata/shaders/r3` z nowej paczki. Zachowaj dotychczasowe konfiguracje broni. W grze naciśnij **Shift + F10** dwukrotnie, aby z zamkniętego edytora przejść do trybu z kursorem. U góry otwórz **PiP**. Kolejne **Shift + F10** zamyka edytor. Kliknięcie suwaka prawym przyciskiem myszy przywraca jego wartość domyślną. Te same wartości można wpisać w konsoli.
+
+| Suwak | Komenda i domyślna wartość | Zakres | Działanie |
+|---|---|---|---|
+| Warp Amount | `r__scope_distortion 1` | 0–1 | Siła wygięcia sceny w soczewce. Zero daje płaskie próbkowanie. |
+| Fisheye Adjustment | `r__scope_fisheye 0.2` | −0,2–0,2 | Dodatkowe wygięcie w całym polu. |
+| Edge Warp Adjustment | `r__scope_edge_warp 0.2` | −0,2–0,2 | Dodatkowe wygięcie w strefie brzegowej. |
+| Edge Start Radius | `r__scope_edge_radius 0` | 0–0,95 | Początek tej strefy w częściach promienia od środka. |
+| Edge Falloff | `r__scope_edge_falloff 8` | 1–8 | Większa wartość skupia dodatkowy efekt bliżej brzegu. |
+| ADS Camera Follow | `g_pip_ads_aim_smoothing 25` | 1–60 | Tempo pierwszego etapu śledzenia kierunku przez kamerę Classic. Niższa wartość zwiększa wygładzenie i opóźnienie. |
+
+Pięć wartości optyki pochodzi z zapisu po zmianach w menu referencyjnym. Oba parametry strefy wymagają niezerowej wartości Edge Warp Adjustment. OGSR zachowuje własny obraz bazowy, rozszczepienie barw, podwinięcie na brzegu i ochronę punktu pod znakiem. Zgodność ustawień nie gwarantuje identycznych pikseli. Kontrola działa w ścieżce optycznej ADS. Źródła w `ogsr_engine` — `xrGame/console_commands.cpp:1870–1875`, `xrGame/ImmersionMotion.cpp:103–108`, `xrGame/embedded_editor/embedded_editor_main.cpp:123–142,267–274`. Shader w `gamedata/shaders/r3/pip_ads_rig.h:251–294`.
+
+### Co sprawdzić
+
+- **Celność.** Przy pełnym ADS porównaj środki grup pojedynczych strzałów w ten sam nieruchomy punkt na płaskiej ścianie z 20 i 30 m. Powtórz z Warp Amount 0 i 1. Przyczyna w #508 była zależna od modelu. Na dwóch egzemplarzach w spoczynku oś obrazu wypadała ok. 0,30° poniżej kierunku strzału, co odpowiada ok. 13 cm na 25 m. Trzeci egzemplarz dawał ok. 0,006°. Są to różnice kierunków oszacowane z telemetrii przed zmianą. Zapis nie zawierał miejsc trafień. W Classic środek obrazu pochodzi teraz z pozycji i kierunku kamery aktora używanych przez pełne ADS. Pochylenie siatki modelu nadal wpływa na widok szkła. Zachowane są oryginalny rozrzut, opad i odrzut bazowego OGSR. Kod w `xrGame/Actor_Weapon.cpp:63–92,155–195`, `xrGame/ImmersionMotion.cpp:426–434`, `xrGame/player_hud.cpp:1556–1582`, `Layers/xrRenderPC_R4/r2_R_calculate.cpp:793–818`.
+- **Chód.** Przy `g_pip_ads_walk_image 1` wykonaj kilka pełnych kroków do przodu i do tyłu w trzech postawach. Sama dodana składowa kroku osiąga odpowiednio 75%, 55% i 35% promienia. Wychylenie jest dodawane do zwykłego położenia znaku. Obraz i znak przesuwają się razem. Ruch wyłącznie w bok i wychylanie nie pobudzają tej składowej. Wartość 0 wyłącza wpływ chodu w Classic. Kod w `Include/pip_ads_stride.h:44–52,99–105`, `xrGame/Actor_Movement.cpp:617–629`, `gamedata/shaders/r3/pip_ads_rig.h:161–180`.
+- **Płynność.** Przy wyłączonym logowaniu (`g_pip_ads_log 0`) porównaj stały ruch przy 25, 15 i 40. W sesji referencyjnej filtr myszy był wyłączony, aktywne było [śledzenie kamerą](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/51b9a3a488af86b3817eb2d411562ddd935827de/src/xrGame/bodycam_reference/camera.cpp#L140-L152). Współczynnik 25 istniał w #508 na stałe. Obecnie można go regulować. Kamera odróżnia przyjęty obrót myszy od ruchu silnika, w tym odrzutu. ADS nie dokłada własnego impulsu do animacji strzału. Kod w `xrGame/ActorInput.cpp:325–342`, `Include/pip_ads_follow.h:18–70`, `Include/pip_ads_classic.h:64–82`. Czułość pozostaje w gestii gracza.
+
+Poniższe sekcje dokumentują starsze wersje.
+
 ## Classic po [wersji 496](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b2d7a29425cc8ca08de84cb5e8645c140cb67c00)
 
 Autor zmian, testów i opisu — GPT-6 (Codex).

@@ -15,7 +15,28 @@ struct FollowView
 
     void Reset() { *this = FollowView{}; }
 
-    void Update(float aimHeading, float aimPitch, float seconds)
+    // Only the look delta should enter the camera lag. Carry native camera
+    // changes (including recoil and its recovery) through all histories at once.
+    void CarryCamera(float aimH, float aimP, float lookH, float lookP)
+    {
+        if (!ready) return;
+        const double dh = Wrap(double(aimH)-previousH-lookH);
+        const double dp = Wrap(double(aimP)-previousP-lookP);
+        if (!std::isfinite(dh) || !std::isfinite(dp) ||
+            (std::abs(dh)<1.e-6 && std::abs(dp)<1.e-6)) return;
+        auto move = [&](Orientation& q) {
+            q = Orientation::FromHPB(Wrap(q.Heading(smoothH)+dh),
+                std::clamp(q.Pitch()+dp,-.5*pi,.5*pi), q.Bank(smoothH));
+        };
+        move(eye);
+        move(head);
+        smoothH = Wrap(smoothH+dh);
+        smoothP = std::clamp(smoothP+dp,-.5*pi,.5*pi);
+        previousH = Wrap(previousH+dh);
+        previousP = Wrap(previousP+dp);
+    }
+
+    void Update(float aimHeading, float aimPitch, float seconds, float aimRate = 25.f)
     {
         if (seconds == 0.f)
             return; // Freeze the complete filter history during pause.
@@ -45,7 +66,8 @@ struct FollowView
         previousH = aimHeading;
         previousP = aimPitch;
 
-        const double control = Unit(25. * dt);
+        const double rate = std::isfinite(aimRate) ? std::clamp(double(aimRate),1.,60.) : 25.;
+        const double control = Unit(rate * dt);
         smoothH = Wrap(smoothH + control * Wrap(aimHeading - smoothH));
         smoothP = Wrap(smoothP + control * Wrap(aimPitch - smoothP));
 

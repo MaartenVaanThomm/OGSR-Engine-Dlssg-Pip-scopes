@@ -1050,7 +1050,7 @@ float4 main(vf I) : SV_Target
     if (ads.valid)
         scope_tc = .5 + pip_res_scale*(pip_ads_axis.zw+(screen_tc.xy-ads.screen)/max(zoom,.01));
 
-    if (RETICLE_TYPE == RT_SPECTER)
+    if (!ads.valid && RETICLE_TYPE == RT_SPECTER)
     {
         float smooth_zoom_part = smoothstep(0, 1, zoom_part);
         if (distance(lens_tc, float2(0.5 + smooth_zoom_part * 3, 0.5)) <= 1)

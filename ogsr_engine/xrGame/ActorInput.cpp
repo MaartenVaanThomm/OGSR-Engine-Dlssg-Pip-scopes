@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include <dinput.h>
+#include <cmath>
 #include "Actor.h"
 #include "PipAds.h"
 #include "Torch.h"
@@ -324,8 +325,7 @@ void CActor::IR_OnMouseMove(int dx, int dy)
     const float pip_fov = g_fov + (g_3dss_pip_fov - g_fov) * ps_r_3dss_pip_zoom_sens * g_3dss_pip_aim_k;
     const float eff_fov = (ps_r_3dss_pip && g_3dss_pip_fov > 1.f) ? pip_fov : C->f_fov;
     float scale = (eff_fov / g_fov) * psMouseSens * psMouseSensScale / 50.f / LookFactor;
-    if (C == cam_FirstEye() && IsFocused())
-        pipads::Mouse(dx,dy,float(dx)*scale,(psMouseInvert.test(1) ? -1.f : 1.f)*float(dy)*scale*.75f);
+    const float beforeYaw = C->yaw, beforePitch = C->pitch;
     if (dx)
     {
         float d = float(dx) * scale;
@@ -336,6 +336,9 @@ void CActor::IR_OnMouseMove(int dx, int dy)
         float d = ((psMouseInvert.test(1)) ? -1 : 1) * float(dy) * scale * 3.f / 4.f;
         cam_Active()->Move((d > 0) ? kUP : kDOWN, _abs(d));
     }
+    // Observe the actual angle after clamping. Never hold or rescale input.
+    if (C == cam_FirstEye() && IsFocused())
+        pipads::Mouse(dx,dy,std::remainder(C->yaw-beforeYaw,float(PI_MUL_2)),C->pitch-beforePitch);
 }
 
 bool CActor::use_Holder(CHolderCustom* holder)
