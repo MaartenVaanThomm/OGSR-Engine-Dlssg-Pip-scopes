@@ -1,0 +1,128 @@
+{
+ "viewpoint": "sun",
+ "candidates": {
+  "800": {
+   "frame": 3686400,
+   "sky": 1146470,
+   "weapon": 462276,
+   "grass": 364979,
+   "trees": 0,
+   "unlit": 516690,
+   "opaque": 1195985,
+   "effects": 1072,
+   "ui": 213871
+  },
+  "850": {
+   "frame": 3686400,
+   "sky": 1146477,
+   "weapon": 447627,
+   "grass": 370663,
+   "trees": 0,
+   "unlit": 517534,
+   "opaque": 1204099,
+   "effects": 1063,
+   "ui": 213927
+  },
+  "900": {
+   "frame": 3686400,
+   "sky": 1146365,
+   "weapon": 452159,
+   "grass": 368225,
+   "trees": 0,
+   "unlit": 518714,
+   "opaque": 1200937,
+   "effects": 1069,
+   "ui": 213895
+  },
+  "950": {
+   "frame": 3686400,
+   "sky": 1146614,
+   "weapon": 467020,
+   "grass": 358414,
+   "trees": 0,
+   "unlit": 516388,
+   "opaque": 1197964,
+   "effects": 1042,
+   "ui": 213954
+  },
+  "1000": {
+   "frame": 3686400,
+   "sky": 1146463,
+   "weapon": 453660,
+   "grass": 360189,
+   "trees": 0,
+   "unlit": 519839,
+   "opaque": 1206249,
+   "effects": 1046,
+   "ui": 213941
+  },
+  "1050": {
+   "frame": 3686400,
+   "sky": 1146398,
+   "weapon": 447626,
+   "grass": 364700,
+   "trees": 0,
+   "unlit": 522899,
+   "opaque": 1204777,
+   "effects": 1056,
+   "ui": 213901
+  },
+  "1100": {
+   "frame": 3686400,
+   "sky": 1146387,
+   "weapon": 458895,
+   "grass": 364585,
+   "trees": 0,
+   "unlit": 515391,
+   "opaque": 1201142,
+   "effects": 1054,
+   "ui": 213920
+  },
+  "1150": {
+   "frame": 3686400,
+   "sky": 1146526,
+   "weapon": 465713,
+   "grass": 365171,
+   "trees": 0,
+   "unlit": 508120,
+   "opaque": 1200870,
+   "effects": 1046,
+   "ui": 213936
+  },
+  "1200": {
+   "frame": 3686400,
+   "sky": 1146461,
+   "weapon": 447835,
+   "grass": 372804,
+   "trees": 0,
+   "unlit": 515139,
+   "opaque": 1204161,
+   "effects": 1032,
+   "ui": 213949
+  }
+ },
+ "must": [],
+ "needs": {
+  "opaque": 20000,
+  "unlit": 20000,
+  "grass": 20000,
+  "sky": 20000,
+  "weapon": 20000,
+  "ui": 20000
+ },
+ "fault_class": null,
+ "not_measured": [],
+ "sources": {
+  "r4-a": "c3c968b733c2ef5f9f440726082091f43055118533fcb6f76504bedc335b4e80",
+  "sunless": "438ed1bbb4d730e879c0b5ab1ba851c80890fd38458676fec3939bceebe51193",
+  "nograss": "556d047d602ad8c89be46c9b2ce04b6b97ad715a79b2d1d5f2ef9ecd0e255a18"
+ },
+ "chosen": [
+  950,
+  1000,
+  1050,
+  1100
+ ],
+ "smallest_ratio": 21.39475,
+ "fault_from": 1050
+}

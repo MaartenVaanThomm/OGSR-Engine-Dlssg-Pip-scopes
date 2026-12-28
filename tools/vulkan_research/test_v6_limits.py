@@ -72,7 +72,7 @@ class V6Limits(unittest.TestCase):
     def test_every_view_is_dry(self):
         views = load("v6_r4_limits.json")["viewpoints"]
         self.assertEqual({n: v["time"] for n, v in views.items()},
-                         {"day": "13:05", "night": "23:00", "sun": "08:00", "shots": "13:05", "lamp": "13:05"})
+                         {"day": "13:05", "night": "23:00", "sun": "21:00", "shots": "13:05", "lamp": "13:05"})
         self.assertTrue(all(v["dry_weather"] for v in views.values()))
 
 

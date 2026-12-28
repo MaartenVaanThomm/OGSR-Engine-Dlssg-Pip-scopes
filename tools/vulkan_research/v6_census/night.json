@@ -1,0 +1,112 @@
+{
+ "viewpoint": "night",
+ "candidates": {
+  "800": {
+   "frame": 3686400,
+   "sky": 301719,
+   "weapon": 453660,
+   "grass": 163528,
+   "trees": 0,
+   "unlit": 2767493,
+   "opaque": 0,
+   "effects": 22836,
+   "ui": 204367
+  },
+  "850": {
+   "frame": 3686400,
+   "sky": 301258,
+   "weapon": 447626,
+   "grass": 164142,
+   "trees": 0,
+   "unlit": 2773374,
+   "opaque": 0,
+   "effects": 25343,
+   "ui": 196764
+  },
+  "900": {
+   "frame": 3686400,
+   "sky": 300532,
+   "weapon": 458895,
+   "grass": 162122,
+   "trees": 0,
+   "unlit": 2764851,
+   "opaque": 0,
+   "effects": 75838,
+   "ui": 196424
+  },
+  "950": {
+   "frame": 3686400,
+   "sky": 299711,
+   "weapon": 465714,
+   "grass": 160925,
+   "trees": 0,
+   "unlit": 2760050,
+   "opaque": 0,
+   "effects": 19352,
+   "ui": 204745
+  },
+  "1000": {
+   "frame": 3686400,
+   "sky": 299660,
+   "weapon": 447837,
+   "grass": 162653,
+   "trees": 0,
+   "unlit": 2776250,
+   "opaque": 0,
+   "effects": 22128,
+   "ui": 204957
+  },
+  "1050": {
+   "frame": 3686400,
+   "sky": 302483,
+   "weapon": 449446,
+   "grass": 163387,
+   "trees": 0,
+   "unlit": 2771084,
+   "opaque": 0,
+   "effects": 22168,
+   "ui": 190424
+  },
+  "1100": {
+   "frame": 3686400,
+   "sky": 301837,
+   "weapon": 465118,
+   "grass": 161471,
+   "trees": 0,
+   "unlit": 2757974,
+   "opaque": 0,
+   "effects": 22580,
+   "ui": 190262
+  },
+  "1150": {
+   "frame": 3686400,
+   "sky": 302859,
+   "weapon": 457909,
+   "grass": 159816,
+   "trees": 0,
+   "unlit": 2765816,
+   "opaque": 0,
+   "effects": 16779,
+   "ui": 190526
+  }
+ },
+ "must": [],
+ "needs": {},
+ "fault_class": "effects",
+ "not_measured": [
+  "local_lit"
+ ],
+ "sources": {
+  "r4-a": "f5307e11b4d22dd12b30aebc188bf521a15d6dbefaf926d57fc0704b525157d7",
+  "sunless": "76c87189de29c622c30dac066a33de975d03ef0f22027e68b861d6ab3b763d1e",
+  "nograss": "a91ca093975b4d5922b379f511769e11e585d08cff6d305b63ca561e29a1b028"
+ },
+ "chosen": [
+  800,
+  850,
+  900,
+  1100
+ ],
+ "smallest_ratio": 2.46045,
+ "fault_from": 900
+}

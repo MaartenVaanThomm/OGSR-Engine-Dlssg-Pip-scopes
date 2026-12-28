@@ -1,0 +1,124 @@
+{
+ "viewpoint": "lamp",
+ "candidates": {
+  "800": {
+   "frame": 3686400,
+   "sky": 0,
+   "weapon": 462277,
+   "grass": 0,
+   "trees": 0,
+   "unlit": 3224123,
+   "opaque": 0,
+   "self_lit": 28913,
+   "effects": 0,
+   "ui": 194812
+  },
+  "850": {
+   "frame": 3686400,
+   "sky": 0,
+   "weapon": 447627,
+   "grass": 0,
+   "trees": 0,
+   "unlit": 3238773,
+   "opaque": 0,
+   "self_lit": 28913,
+   "effects": 0,
+   "ui": 194792
+  },
+  "900": {
+   "frame": 3686400,
+   "sky": 0,
+   "weapon": 452159,
+   "grass": 0,
+   "trees": 0,
+   "unlit": 3234241,
+   "opaque": 0,
+   "self_lit": 28913,
+   "effects": 0,
+   "ui": 194827
+  },
+  "950": {
+   "frame": 3686400,
+   "sky": 0,
+   "weapon": 467020,
+   "grass": 0,
+   "trees": 0,
+   "unlit": 3219380,
+   "opaque": 0,
+   "self_lit": 28913,
+   "effects": 0,
+   "ui": 194820
+  },
+  "1000": {
+   "frame": 3686400,
+   "sky": 0,
+   "weapon": 453661,
+   "grass": 0,
+   "trees": 0,
+   "unlit": 3232739,
+   "opaque": 0,
+   "self_lit": 28913,
+   "effects": 0,
+   "ui": 194876
+  },
+  "1050": {
+   "frame": 3686400,
+   "sky": 0,
+   "weapon": 447626,
+   "grass": 0,
+   "trees": 0,
+   "unlit": 3238774,
+   "opaque": 0,
+   "self_lit": 28913,
+   "effects": 0,
+   "ui": 194773
+  },
+  "1100": {
+   "frame": 3686400,
+   "sky": 0,
+   "weapon": 458895,
+   "grass": 0,
+   "trees": 0,
+   "unlit": 3227505,
+   "opaque": 0,
+   "self_lit": 28913,
+   "effects": 0,
+   "ui": 194822
+  },
+  "1150": {
+   "frame": 3686400,
+   "sky": 0,
+   "weapon": 465712,
+   "grass": 0,
+   "trees": 0,
+   "unlit": 3220688,
+   "opaque": 0,
+   "self_lit": 28913,
+   "effects": 0,
+   "ui": 194771
+  }
+ },
+ "must": [],
+ "needs": {
+  "self_lit": 20000,
+  "unlit": 20000,
+  "weapon": 20000,
+  "ui": 20000
+ },
+ "fault_class": null,
+ "not_measured": [],
+ "sources": {
+  "r4-a": "691f1d113b0c5efbcf8ce2919254525e1b9c5ad12ce8a3d4a987ea9ffb7c3491",
+  "sunless": "5d23611490271551e2e3ac814aaab3d59219e2c45b7e691f61ae7922e3ce1ae0",
+  "nograss": "2cd1f7a2b10bc4cafc50ffd0422bb92762601e82e1375d5096bd7ef3acc72b55",
+  "noemissive": "a59fce0b5c7fd8e21fed5bd649888089b65e052efad6f84d95af894297221aec"
+ },
+ "chosen": [
+  800,
+  850,
+  900,
+  950
+ ],
+ "smallest_ratio": 2.8913,
+ "fault_from": 900
+}

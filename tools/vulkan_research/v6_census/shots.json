@@ -1,0 +1,162 @@
+{
+ "viewpoint": "shots",
+ "candidates": {
+  "800": {
+   "frame": 3686400,
+   "sky": 1136919,
+   "weapon": 452186,
+   "grass": 89237,
+   "trees": 0,
+   "unlit": 2008058,
+   "opaque": 0,
+   "effects": 325379,
+   "ui": 192591
+  },
+  "900": {
+   "frame": 3686400,
+   "sky": 1138868,
+   "weapon": 472091,
+   "grass": 94213,
+   "trees": 0,
+   "unlit": 1981228,
+   "opaque": 0,
+   "effects": 571769,
+   "ui": 193306
+  },
+  "980": {
+   "frame": 3686400,
+   "sky": 866340,
+   "weapon": 453668,
+   "grass": 109333,
+   "trees": 0,
+   "unlit": 2257059,
+   "opaque": 0,
+   "effects": 1369,
+   "ui": 181309
+  },
+  "995": {
+   "frame": 3686400,
+   "sky": 889753,
+   "weapon": 504390,
+   "grass": 114200,
+   "trees": 0,
+   "unlit": 2178057,
+   "opaque": 0,
+   "effects": 101788,
+   "ui": 183222
+  },
+  "1000": {
+   "frame": 3686400,
+   "sky": 889664,
+   "weapon": 475388,
+   "grass": 115069,
+   "trees": 0,
+   "unlit": 2206279,
+   "opaque": 0,
+   "effects": 55554,
+   "ui": 183036
+  },
+  "1005": {
+   "frame": 3686400,
+   "sky": 922796,
+   "weapon": 501348,
+   "grass": 112120,
+   "trees": 0,
+   "unlit": 2150136,
+   "opaque": 0,
+   "effects": 101202,
+   "ui": 184694
+  },
+  "1010": {
+   "frame": 3686400,
+   "sky": 922463,
+   "weapon": 478460,
+   "grass": 113867,
+   "trees": 0,
+   "unlit": 2171610,
+   "opaque": 0,
+   "effects": 70101,
+   "ui": 184715
+  },
+  "1020": {
+   "frame": 3686400,
+   "sky": 922685,
+   "weapon": 447100,
+   "grass": 116489,
+   "trees": 0,
+   "unlit": 2200126,
+   "opaque": 0,
+   "effects": 19137,
+   "ui": 184879
+  },
+  "1040": {
+   "frame": 3686400,
+   "sky": 922113,
+   "weapon": 450147,
+   "grass": 116919,
+   "trees": 0,
+   "unlit": 2197221,
+   "opaque": 0,
+   "effects": 2110,
+   "ui": 184695
+  },
+  "1070": {
+   "frame": 3686400,
+   "sky": 923231,
+   "weapon": 454063,
+   "grass": 117842,
+   "trees": 0,
+   "unlit": 2191264,
+   "opaque": 0,
+   "effects": 1622,
+   "ui": 184722
+  },
+  "1120": {
+   "frame": 3686400,
+   "sky": 922429,
+   "weapon": 469424,
+   "grass": 116811,
+   "trees": 0,
+   "unlit": 2177736,
+   "opaque": 0,
+   "effects": 1596,
+   "ui": 184721
+  },
+  "1200": {
+   "frame": 3686400,
+   "sky": 920038,
+   "weapon": 449770,
+   "grass": 117907,
+   "trees": 0,
+   "unlit": 2198685,
+   "opaque": 0,
+   "effects": 1641,
+   "ui": 184962
+  }
+ },
+ "must": [
+  995
+ ],
+ "needs": {
+  "effects": 20000,
+  "sky": 20000,
+  "unlit": 20000,
+  "weapon": 20000,
+  "ui": 20000
+ },
+ "fault_class": "effects",
+ "not_measured": [],
+ "sources": {
+  "r4-a": "394c02c0650a7c819c44f7fff60a53e635f0b28cb5ac3c980d67bb75bd9ee9a1",
+  "sunless": "21b96cc3c9b1b17b5e255870d1ebc0f74aa871de33001576384b794540b58e3b",
+  "nograss": "70c3aa5d30ce06a44e31dfd1ead9e7b60c6332a87031f2ebd47ae48523dff900"
+ },
+ "chosen": [
+  800,
+  900,
+  995,
+  1005
+ ],
+ "smallest_ratio": 5.07475,
+ "fault_from": 995
+}

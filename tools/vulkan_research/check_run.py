@@ -44,7 +44,7 @@ KNOWN_UI_LINE = "LEVELUI error incomplete_selection 0 of 3"
 # Play frames of the replay of each viewpoint, for the scorer. test_check_run.py holds them to the replays.
 PLAY_FRAMES = {
     "v5": {"stock": 1901, "torch": 1231, "pond": 1201, "fire": 541, "shots": 1035, "sun": 1271},
-    "v6": {"day": 1201, "night": 1203, "sun": 1271, "shots": 1301, "lamp": 1201},
+    "v6": {"day": 1180, "night": 1130, "sun": 1130, "shots": 1035, "lamp": 980},
 }
 
 
