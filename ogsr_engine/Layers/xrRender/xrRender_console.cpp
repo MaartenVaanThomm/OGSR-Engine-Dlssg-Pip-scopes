@@ -103,7 +103,7 @@ int ps_r_3dss_pip_opt_skip_dead{1}; // PiP skips phase_bloom and the rt_zbuffer 
 int ps_r_3dss_pip_opt_mrt_trim{1}; // PiP leaves rt_Velocity/rt_heat unbound and uncleared when nothing reads them (0 = old behavior)
 int ps_r_3dss_pip_opt_sun_frustum{1}; // PiP sun cascades cull casters from the tight lens view (0 = old behavior)
 int ps_r_3dss_pip_opt_light_faces{1}; // PiP pass skips shadowed point-light faces outside the PiP frustum (0 = old behavior)
-float ps_r_3dss_pip_res_scale{0.80f};
+float ps_r_3dss_pip_res_scale{1.0f};
 float ps_r_3dss_pip_lens_scale{1.85f};
 float ps_r_3dss_pip_scope_size{0.55f};
 float ps_r_3dss_pip_hud_fov{55.0f};

@@ -4,6 +4,30 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Soczewka po [buildzie 511](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/6e62a13206f77f4adddb55b8a8b72563b24a4ae6)
+
+Autor zmian i testów — GPT-6 (Codex).
+
+### Instalacja i ostrość
+
+Wgraj razem `bin_x64` i `gamedata/shaders/r3`. Zostaw konfiguracje broni. W konsoli wpisz samo `r_3dss_pip_res_scale`, by odczytać bieżącą skalę. **`r_3dss_pip_res_scale 1` oznacza 100%**. To nowa wartość domyślna. Gra zachowuje wcześniejszy wybór użytkownika w zakresie 0,35–1. Ustawienia skali są w `ogsr_engine/Layers/xrRender/xrRender_console.cpp:106,1030`.
+
+Przy 100% jeden piksel ekranu odpowiada jednemu pikselowi sceny PiP przed dystorsją. Ewentualne dodatkowe powiększenie obrazu 3DSS przejęła projekcja kamery. Przy niższej rozdzielczości głównego renderu kamera obejmuje mniejszy wycinek sceny przy tej samej gęstości próbek. Kopiujemy go bez powiększania do tekstury lunety. Na skrajnie małym buforze i przy bardzo dużej soczewce zakres wycinka może być za mały. Współrzędne zatrzymują się wtedy na ostatnim dostępnym pikselu. Ścieżka dotyczy zwykłej optyki ADS, z pominięciem noktowizji, termowizji i ekranów. Szczegóły w `ogsr_engine/Include/pip_dlssg_math.h:70–96`, `ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:690–730,841–849` i `ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp:293–313`.
+
+### Co widać w szkle
+
+W #511 pięć ustawień modyfikowało poprzednią krzywą. Pozostały też rozmycie, sztuczny menisk z 16 próbek, rozszczepienie zależne od powiększenia, rozświetlane rowki tubusu, kolor 3DSS i warstwa brudu. W aktywnym ADS wspólny shader pomija starszą optykę, a silnik przekazuje neutralny kolor i zerowe zabrudzenie do trzech istniejących shaderów siatki. Oryginalne parametry skryptu pozostają dostępne dla innych trybów. Zobacz `ogsr_engine/Layers/xrRenderPC_R4/r4.cpp:59–98` i `ogsr_engine/Include/pip_dlssg_math.h:98–108`. Pozostały mechanika ruchu oka, dwie przysłony, cztery poziomy zaciemnienia, oprawa i siatka. Zmiana kształtu obrazu jest liczona względem punktu celowania.
+
+Punktem odniesienia jest aktywny profil optyki w GAMMA Romeo i [shader optyczny SlopRaya](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/51b9a3a488af86b3817eb2d411562ddd935827de/gamedata/shaders/r3/scope_reference_optics.h). Pięć suwaków z tabeli niżej steruje nowym odwzorowaniem. Przy wartościach z profilu obraz zawija się w zewnętrznej strefie szkła. Delikatny niebieski brzeg wynika z różnicy torów barwnych, przepuszczalności i światła rozproszonego. Nie ma stałego obrysu. Poświata zależy od jasności widocznej sceny. Wygaszenie przysłon odcina też tę warstwę.
+
+Przybliżenia dotyczą koloru i filtracji. OGSR przekazuje obraz po mapowaniu tonów, a SlopRay operuje na osobnych buforach przed mapowaniem. Rozproszenie jest tu liczone w jednym przebiegu, a materiał powłoki zastępuje średnia zmierzona przy brzegu. Nie dołączamy tekstur z innej gry ani odbić otoczenia za graczem. Zgodność współrzędnych próbkowania można sprawdzić liczbowo. Identyczności wizualnej całej sceny to nie potwierdza. Kod soczewki jest w `Game/Resources_SoC_1.0006/gamedata/shaders/r3/pip_ads_rig.h:219–390`.
+
+### Jak sprawdzić
+
+- Skieruj lunetę na nieruchomą kratę. Porównaj środek szkła i krawędź przy Warp Amount 0 i 1. Przesunięcie powinno dotyczyć obrazu wokół siatki, a środek celowania pozostać wspólny.
+- Przesuń po brzegu jasną linię dachu na tle nieba, potem ciemną ścianę. Sprawdź zmianę barwy i zanik światła przy całkowitym zaciemnieniu.
+- Testy `tests/test_pip_ads_optics.cpp` porównują obie ścieżki próbkowania z 11 punktami odniesienia dla ustawień 1 / 0,2 / 0,2 / 0 / 8. Dodatkowo sprawdzają kolumny szerokości jednego piksela na trzech shaderach, częściowo wypełniony bufor, wygaszenie i ruch siatki. `tests/test_pip_fov.cpp` sprawdza gęstość próbek przy różnych rozmiarach renderu.
+
 ## Korekta po [buildzie 508](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/5f0b1e677c216b4022f65e0bbd0b9abc0a5e1e8f)
 
 Autor zmian i testów — GPT-6 (Codex).

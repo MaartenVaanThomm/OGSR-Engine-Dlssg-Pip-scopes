@@ -428,6 +428,18 @@ static class cl_pip_lens_clamp final : public R_constant_setup
     void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, g_pip_lens_clamp_rect_rt); }
 } binder_pip_lens_clamp;
 
+static class cl_ads_capture final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override
+    {
+        const auto* target = RImplementation.Target;
+        if (target && RImplementation.IsPipScopeReady())
+            cmd_list.set_c(C, target->pipAdsSource);
+        else
+            cmd_list.set_c(C, 0.f,0.f,0.f,0.f);
+    }
+} binder_ads_capture;
+
 static class cl_ads_tracking final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, PipAds_GetTrackedEye()); }
@@ -923,6 +935,7 @@ void CBlender_Compile::SetMapping() const
     r_Constant("pip_ads_warp", &binder_ads_warp);
     r_Constant("pip_ads_motion", &binder_ads_motion);
     r_Constant("pip_ads_track", &binder_ads_tracking);
+    r_Constant("pip_ads_capture", &binder_ads_capture);
     r_Constant("pip_lens_clamp_rect", &binder_pip_lens_clamp); // [PiP lens_bounds S1] clamp rect for PiP samples
 
     r_Constant("ogsr_game_time", &binder_ogsr_game_time);

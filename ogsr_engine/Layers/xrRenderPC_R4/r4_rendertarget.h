@@ -56,6 +56,8 @@ public:
     ref_rt rt_Postprocess_0; // full-resolution color after temporal upscaling
     ref_rt rt_Generic_0_temp;
     ref_rt rt_Generic_combine_scope;
+    // Centre of the initialized rectangle and display UV -> target UV for ordinary ADS.
+    Fvector4 pipAdsSource{0.f,0.f,0.f,0.f};
 
     //  Second viewport
     ref_rt rt_second_vp; // 32bit		(r,g,b,a) 

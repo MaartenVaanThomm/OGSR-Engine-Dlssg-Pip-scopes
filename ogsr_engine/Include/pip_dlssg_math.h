@@ -67,6 +67,47 @@ inline float ClampScopeFov(float fovDeg, float baseFovDeg)
 }
 
 // ---------------------------------------------------------------------------------------------
+// The standard 3DSS image shader used to enlarge a crop by this factor.
+// Move that zoom into the view, so a display pixel can still fetch one scene texel.
+inline float PipAdsImageZoom(bool optical, float zoom, bool startsAtOne, float ads,
+    float firstFov, float lastFov, float viewFov)
+{
+    if (optical || !(zoom > 0.f) || !std::isfinite(zoom))
+        return 1.f;
+    float part = std::clamp(ads, 0.f, 1.f);
+    if (startsAtOne)
+        part *= firstFov == lastFov ? 0.f : std::max(0.f, (viewFov-firstFov)/(lastFov-firstFov));
+    return std::max(.01f, 1.f + .2f*(zoom-1.f)*part);
+}
+
+// At native scale the PiP texel pitch is independent of the primary upscaler.
+// A smaller raster covers a smaller angular window at the same sample density.
+struct PipAdsRaster
+{
+    float tanY, aspect;
+    float sourceU, sourceV, stepU, stepV;
+};
+
+inline PipAdsRaster PipAdsWindow(float baseTan, float zoom, float scale, float aspect,
+    float w, float h, float displayW, float displayH, float targetW, float targetH)
+{
+    const float x = w/displayW, y = h/displayH;
+    return {baseTan*y/(zoom*scale), aspect*y/x,
+        .5f*w/targetW, .5f*h/targetH, displayW/targetW, displayH/targetH};
+}
+
+// Use a copy of the material for the current ordinary ADS pass only.
+// Preserve the script's original tint, dust and settings for other modes.
+enum class PipLensSlot { Other, Projection, Surface, Tint };
+
+inline void PipAdsMaterial(PipLensSlot slot, bool nativeAds, float& x, float& y, float& z)
+{
+    if (!nativeAds) return;
+    if (slot == PipLensSlot::Projection) y = 2.f;
+    if (slot == PipLensSlot::Surface) z = 0.f;
+    if (slot == PipLensSlot::Tint) x = y = z = 1.f;
+}
+
 // PiP tight lens bounds (r_3dss_pip_opt_lens_bounds, RenderPipScopePass)
 // Screen UV: (0,0) is the top-left, (0.5,0.5) the screen center, matching the PiP scissor mapping.
 // Return path of the tight-bounds attempt (Tracy plot pip_lens_bounds_reason).

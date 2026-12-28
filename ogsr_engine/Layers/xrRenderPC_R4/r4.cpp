@@ -2,6 +2,7 @@
 #include <d3d11_1.h>
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4.h"
+#include "../../Include/pip_dlssg_math.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xr_3da/igame_persistent.h"
@@ -60,32 +61,40 @@ class cl_custom_export final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override
     {
-        if (is_s3ds_pip_params)
+        const bool nativeAds = slot != pipdlssg::PipLensSlot::Other && ps_r_3dss_pip &&
+            RImplementation.IsPipScopeReady() && RImplementation.Target && RImplementation.Target->pipAdsSource.x > 0.f;
+        if (slot == pipdlssg::PipLensSlot::Projection)
         {
             extern float g_3dss_pip_res_scale_eff;
             extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] konsola albo config broni, z narastaniem
             extern bool g_3dss_pip_optical;
             const float ls = (ps_r_3dss_pip && ps_r_3dss_pip_3d_body) ? clampr(g_3dss_pip_lens_scale_eff, 1.0f, 2.5f) : 1.0f;
-            const Fvector4 val{
+            Fvector4 val{
                 (ps_r_3dss_pip && ps_r_3dss_pip_3d_body) ? 1.f : 0.f,
                 ps_r_3dss_pip ? (g_3dss_pip_optical ? 2.f : 1.f) : 0.f, // 2 = true optical zoom (GA dynamic zoom): no digital zoom or parallax in the lens shader
                 ps_r_3dss_pip ? g_3dss_pip_res_scale_eff : 1.f,
                 ls
             };
+            pipdlssg::PipAdsMaterial(slot,nativeAds,val.x,val.y,val.z);
             cmd_list.set_c(C, val);
             return;
         }
-        cmd_list.set_c(C, shader_exports.get_custom_params(key));
+        auto params = shader_exports.get_custom_params(key);
+        pipdlssg::PipAdsMaterial(slot,nativeAds,params.x,params.y,params.z);
+        cmd_list.set_c(C, params);
     }
 
     shared_str key;
-    bool is_s3ds_pip_params{};
+    pipdlssg::PipLensSlot slot{pipdlssg::PipLensSlot::Other};
 
 public:
     cl_custom_export(const shared_str& v)
         : key(v)
-        , is_s3ds_pip_params(xr_strcmp(v.c_str(), "s3ds_pip_params") == 0)
-    {}
+    {
+        if (xr_strcmp(v.c_str(),"s3ds_pip_params")==0) slot = pipdlssg::PipLensSlot::Projection;
+        else if (xr_strcmp(v.c_str(),"s3ds_param_3")==0) slot = pipdlssg::PipLensSlot::Surface;
+        else if (xr_strcmp(v.c_str(),"s3ds_param_4")==0) slot = pipdlssg::PipLensSlot::Tint;
+    }
 };
 
 

@@ -687,15 +687,45 @@ void CRender::RenderPipScopePass()
     m_mPipSunInvFull = saved_inv_full;
     m_fPipSavedFov = saved_fov;
 
+    extern bool g_3dss_pip_optical;
+    const float adsPhase = shader_exports.get_custom_params("pip_ads_eye").w;
+    const bool ads_rig = _abs(adsPhase) > .0001f;
+    const auto& image = shader_exports.get_custom_params("s3ds_param_3");
+    const u32 rw = Target->GetRenderWidth(), rh = Target->GetRenderHeight();
+    const auto& scope = Target->rt_Generic_combine_scope;
+    // Match ads.pupil in the three reticle shaders. Leave screens, thermal,
+    // night vision and the stock opt-out on their own sampling paths.
+    const bool nativeAds = adsPhase > .0001f && int(image.x) == 0 && int(image.y) != 6 &&
+        scope && scope->fmt == Target->rt_Generic_0->fmt && scope->dwWidth >= rw && scope->dwHeight >= rh &&
+        rw == Target->rt_Generic_0->dwWidth && rh == Target->rt_Generic_0->dwHeight;
+    Target->pipAdsSource.set(0.f,0.f,0.f,0.f);
+    float pipAspect = Device.fASPECT;
+    float imageZoom = 1.f;
     // Resolution scale inside the scope via FOV-scaling + matching UV zoom in 3dss_reticle.ps
     float rs = ps_r_3dss_pip_res_scale;
     clamp(rs, 0.35f, 1.0f);
     const float scope_tan = tanf(deg2rad(g_3dss_pip_fov) * 0.5f);
-    float pip_fov = 2.f * atanf(scope_tan / rs) * (180.f / PI);
+    float pipTan = scope_tan / rs;
+    if (nativeAds)
+    {
+        const auto& glass = shader_exports.get_custom_params("s3ds_param_2");
+        const auto hud = shader_exports.get_hud_params();
+        imageZoom = pipdlssg::PipAdsImageZoom(g_3dss_pip_optical, glass.w, int(glass.z) != 0, hud.x,
+            hud.w*.75f, hud.y*.75f, saved_fov);
+        const auto window = pipdlssg::PipAdsWindow(scope_tan, imageZoom, rs, Device.fASPECT,
+            float(rw), float(rh), float(Target->GetDisplayWidth()), float(Target->GetDisplayHeight()),
+            float(scope->dwWidth), float(scope->dwHeight));
+        pipTan = window.tanY;
+        pipAspect = window.aspect;
+        Target->pipAdsSource.set(window.sourceU,window.sourceV,window.stepU,window.stepV);
+    }
+    float pip_fov = 2.f * atanf(pipTan) * (180.f / PI);
     if (pip_fov > 110.f)
     {
         pip_fov = 110.f;
-        rs = scope_tan / tanf(deg2rad(pip_fov) * 0.5f);
+        const float limitedTan = tanf(deg2rad(pip_fov) * 0.5f);
+        rs *= pipTan / limitedTan;
+        pipTan = limitedTan;
     }
     g_3dss_pip_res_scale_eff = rs;
     TracyPlot("pip_res_scale", rs);
@@ -720,19 +750,17 @@ void CRender::RenderPipScopePass()
 
     // A translated pupil and the projected control ray can reach outside the
     // previous frame's mesh. Keep the whole capture available during this pass.
-    const bool ads_rig = _abs(shader_exports.get_custom_params("pip_ads_eye").w) > .0001f;
     if (ads_rig)
     {
         sc_hx = sc_hy = .5f;
-        cull_tan_y = scope_tan / rs;
-        cull_tan_x = cull_tan_y / _max(Device.fASPECT,.1f);
+        cull_tan_y = pipTan;
+        cull_tan_x = cull_tan_y / _max(pipAspect,.1f);
     }
 
     // r_3dss_pip_opt_lens_bounds: scissor + cull from the projected lens disc instead of the
     // fixed formula above. Engine-zoom scopes keep the formula: their lens-shader parallax
     // shift is not covered by the pad, and a firing/reloading weapon kicks the lens by an
     // amount the previous frame cannot predict. With the cvar at 0 this block never runs.
-    extern bool g_3dss_pip_optical; // true optical zoom: shader reads (screen_tc - 0.5) * rs + 0.5
     extern bool g_3dss_pip_weapon_settled; // Weapon.cpp: aimed and idle (no fire/reload kick)
     bool pip_tight_bounds = false;
     pipdlssg::PipLensUvRect pip_tight_rect;
@@ -760,8 +788,6 @@ void CRender::RenderPipScopePass()
         TracyPlot("pip_gate_optical", g_3dss_pip_optical ? 1.0 : 0.0);
     }
 
-    const u32 rw = Target->GetRenderWidth();
-    const u32 rh = Target->GetRenderHeight();
     if (!pip_tight_bounds)
     {
         m_PipScissorRect.x1 = _max<int>(0, iFloor((0.5f - sc_hx) * float(rw)));
@@ -812,14 +838,15 @@ void CRender::RenderPipScopePass()
             Device.mView.build_camera_dir(Device.vCameraPosition,dir,Device.vCameraTop);
             Device.mInvView.invert(Device.mView); // m_inv_V for the inner scene
             if (adsStage.x > .5f)
-                Msg("[pip_camera] f=%u id=%u session=%u fov=%.4f res=%.4f dir=%.6f,%.6f,%.6f relief_model=%.4f",
-                    Device.dwFrame,unsigned(meta.x),unsigned(meta.z),pip_fov,rs,dir.x,dir.y,dir.z,adsStage.z);
+                Msg("[pip_camera] f=%u id=%u session=%u fov=%.4f res=%.4f dir=%.6f,%.6f,%.6f relief_model=%.4f raster=%ux%u display=%ux%u native_grid=%d capture_zoom=%.4f",
+                    Device.dwFrame,unsigned(meta.x),unsigned(meta.z),pip_fov,rs,dir.x,dir.y,dir.z,adsStage.z,
+                    rw,rh,Target->GetDisplayWidth(),Target->GetDisplayHeight(),int(nativeAds),imageZoom);
         }
     }
 
     const float far_plane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
     Device.fFOV = pip_fov;
-    Device.mProject.build_projection(deg2rad(Device.fFOV), Device.fASPECT, VIEWPORT_NEAR, far_plane);
+    Device.mProject.build_projection(deg2rad(Device.fFOV), pipAspect, VIEWPORT_NEAR, far_plane);
     Device.mFullTransform.mul(Device.mProject, Device.mView);
     Device.mInvFullTransform.invert_44(Device.mFullTransform);
 

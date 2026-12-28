@@ -297,6 +297,14 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                     HW.get_context(cmd_list.context_id)->CopyResource(rt_Generic_combine_scope->pSurface, rt_Generic_0->pSurface);
                     RImplementation.MarkPipScopeTargetWritten(); // J3: copy feeds the lens
                 }
+                else if (pipAdsSource.x > 0.f)
+                {
+                    // Same format, single-sample, source fits. ADS reads only this
+                    // rectangle. Never expand the PiP image with the main resolve.
+                    HW.get_context(cmd_list.context_id)->CopySubresourceRegion(rt_Generic_combine_scope->pSurface,
+                        0, 0, 0, 0, rt_Generic_0->pSurface, 0, nullptr);
+                    RImplementation.MarkPipScopeTargetWritten();
+                }
                 else
                 {
                     u_setrt(cmd_list, rt_Generic_combine_scope, nullptr, nullptr, nullptr, nullptr);

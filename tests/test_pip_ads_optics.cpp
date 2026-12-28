@@ -3,6 +3,7 @@
 #if defined(_WIN32)
 #include "mini_test.h"
 #include "../ogsr_engine/Include/pip_ads_pupil.h"
+#include "../ogsr_engine/Include/pip_dlssg_math.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -29,9 +30,9 @@ struct Pixel { float r, g, b, a; };
 struct Packet
 {
     Pixel eye, axis, track, meta, stage;
-    Pixel warp{0,0,0,3}, motion{1,0,0,0};
+    Pixel warp{0,0,0,3}, motion{1,0,0,0}, capture{.5f,.5f,1,1};
 };
-static_assert(sizeof(Packet)==112);
+static_assert(sizeof(Packet)==128);
 using Frame = std::vector<Pixel>;
 
 void RequireHR(HRESULT hr)
@@ -104,7 +105,14 @@ float4 main(float4 pixel : SV_Position) : SV_Target
         float zoom = pip_ads_stage.y > 1.5 ? 1.0 : pip_ads_stage.y;
         float2 src = .5+pip_ads_meta.z*(pip_ads_axis.zw+(tc-lens.screen)/max(zoom,.01));
         AdsImage projectedImage = ads_image(lens,uv,src,pip_ads_meta.z/zoom,a,b,det);
-        return float4(lens.mark,projectedImage.scene.rg);
+        float2 sampled = ads_sample(projectedImage.primary).rg;
+        if (pip_ads_meta.x == 1) return float4(sampled,ads_source_uv(projectedImage.dispersed));
+        if (pip_ads_meta.x == 2)
+        {
+            float3 halo = ads_transmitted(0,pip_ads_meta.w.xxx,length(uv-.5),1);
+            return float4(halo*lens.transmission,lens.transmission.g);
+        }
+        return float4(lens.mark,sampled);
     }
     AdsImage optics = ads_image(lens,uv,tc,1.,a,b,det);
     // White mode includes the equivalent of an opaque lit aiming mark.
@@ -195,6 +203,14 @@ public:
         return Draw();
     }
 
+    Frame Paths(float mode=1.f,float radiance=1.f,float eye=0.f)
+    {
+        const Packet c{{.5f/side,.5f/side,0,1},{.5f/side,.5f/side,0,0},{eye,0,0,.012f},{mode,1,1,radiance},
+                       {2,3,6,0},{.2f,.2f,0,8},{1,0,0,0}};
+        context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
+        return Draw();
+    }
+
     Frame Registration(float lensX,float lensY,float walkX,float walkY,float scale,float zoom)
     {
         // Put the control ray on a pixel centre, with a different UV in the PiP.
@@ -249,7 +265,7 @@ Out main(uint id : SV_VertexID)
         Frame scene(side*side);
         for (unsigned y=0;y<side;++y)
             for (unsigned x=0;x<side;++x)
-                scene[y*side+x] = {.15f+.8f*float(x)/side,.65f,.2f+.6f*float(y)/side,1.f};
+                scene[y*side+x] = {.15f+.8f*float(x)/side,(x&1) ? 0.f : .85f,.2f+.6f*float(y)/side,1.f};
         D3D11_TEXTURE2D_DESC desc{};
         output->GetDesc(&desc);
         desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
@@ -289,7 +305,7 @@ Out main(uint id : SV_VertexID)
         ComPtr<ID3D11Buffer> buffer;
         RequireHR(device->CreateBuffer(&cb,nullptr,buffer.GetAddressOf()));
         context->PSSetConstantBuffers(slot("$Globals"),1,buffer.GetAddressOf());
-        const auto render = [&](float phase,float decentre,bool legacy,float walkX=0.f,bool direct=false) {
+        const auto render = [&](float phase,float decentre,bool legacy,float walkX=0.f,bool direct=false,float extent=1.f) {
             std::vector<unsigned char> bytes(layout.Size);
             const auto put = [&](const char* key,Pixel value) {
                 D3D11_SHADER_VARIABLE_DESC d{};
@@ -299,10 +315,16 @@ Out main(uint id : SV_VertexID)
             };
             put("m_hud_params",{1,85,0,30});
             put("s3ds_param_1",{2,4,legacy ? .2f : 1.f,0});
-            put("s3ds_param_2",{0,0,0,1});
-            put("s3ds_param_3",{0,0,0,legacy ? .3f : .005f});
-            put("s3ds_param_4",{1,1,1,legacy ? 18.f : 0.f});
-            put("s3ds_pip_params",{1,2,1,1.5f});
+            put("s3ds_param_2",{0,0,0,direct ? 4.f : 1.f});
+            using pipdlssg::PipLensSlot;
+            const auto material = [&](const char* key, PipLensSlot slotId, Pixel value) {
+                pipdlssg::PipAdsMaterial(slotId,phase>0,value.r,value.g,value.b);
+                put(key,value);
+            };
+            material("s3ds_param_3",PipLensSlot::Surface,{0,0,legacy ? 1.f : 0.f,legacy ? .3f : .005f});
+            material("s3ds_param_4",PipLensSlot::Tint,{legacy ? .1f : 1.f,1,legacy ? .2f : 1.f,legacy ? 18.f : 0.f});
+            material("s3ds_pip_params",PipLensSlot::Projection,{1,direct ? 1.f : 2.f,1,1.5f});
+            put("pip_ads_capture",{.5f*extent,.5f*extent,1,1});
             put("mark_number",{0,legacy ? 2.f : 0.f,.2f,0});
             put("pip_lens_clamp_rect",{0,0,1,1});
             put("pip_ads_meta",{0,1,0,4});
@@ -318,6 +340,7 @@ Out main(uint id : SV_VertexID)
             }
             ID3D11ShaderResourceView* inside = legacy ? source.Get() : nullptr;
             context->PSSetShaderResources(slot("s_inside"),1,&inside);
+            context->PSSetShaderResources(slot("s_dirt"),1,&inside);
             context->UpdateSubresource(buffer.Get(),0,nullptr,bytes.data(),0,0);
             return Draw();
         };
@@ -330,7 +353,17 @@ Out main(uint id : SV_VertexID)
         };
         const auto directOpen = render(1,0,false,0,true);
         const auto directBlack = render(1,.005f,false,0,true);
-        CHECK(directOpen[64*side+64].g > .4f);
+        // Alternating one-texel columns, all three production shaders.
+        // Also sample a smaller unscaled rectangle inside the same texture.
+        const auto sub = render(1,0,false,0,true,.5f);
+        for (unsigned x=61; x<=66; ++x)
+        {
+            const float g = directOpen[64*side+x].g;
+            CHECK((x&1) ? g < .03f : g > .55f);
+            CHECK_NEAR(g,sub[64*side+x].g,.03f);
+        }
+        std::printf("[PipNative] %s green=%.5f/%.5f crop=%.5f/%.5f\n",name,
+            directOpen[64*side+64].g,directOpen[64*side+65].g,sub[64*side+64].g,sub[64*side+65].g);
         CHECK(directBlack[64*side+64].g < .001f);
         CHECK_NEAR(change(directOpen,render(1,0,true,0,true)),0.f,.000001f);
         CHECK_NEAR(change(directBlack,render(1,.005f,true,0,true)),0.f,.000001f);
@@ -381,16 +414,15 @@ TEST(PipOptics, RenderLensWithWarp)
     const auto at = [](const Frame& data,unsigned x,unsigned y=64u){ return data[y*side+x]; };
     const auto clear = probe.Render(0);
     const auto middle = at(clear,64);
-    CHECK_NEAR(middle.g,64.5f/128.f,.00001f);
-    CHECK_NEAR(middle.r,middle.b,.00001f);
+    CHECK(middle.g > middle.r && middle.g > middle.b);
     CHECK_NEAR(middle.a,1.f,.00001f);
-    CHECK(at(clear,106).r > at(clear,106).b);
-    CHECK(at(clear,123).g < at(clear,110).g);
+    CHECK(at(clear,123).g < at(clear,118).g);
     const auto native1 = probe.Render(0,0,0,1,1);
     const auto native7 = probe.Render(0,0,0,1,7);
     CHECK_NEAR(at(native1,64).g,at(native7,64).g,.00001f);
+    // Changing the pupil model must not introduce another colour split.
     const auto spread = [&](const Frame& data) {return at(data,106).r-at(data,106).b;};
-    CHECK(spread(native7) > spread(native1));
+    CHECK_NEAR(spread(native7),spread(native1),.00001f);
     const auto wide = probe.Render(1,.006f,0,1,1);
     const auto narrow = probe.Render(1,.006f,0,1,7);
     CHECK(at(narrow,64).a < at(wide,64).a);
@@ -430,11 +462,15 @@ TEST(PipOptics, RenderLensWithWarp)
         return lit;
     };
     const unsigned r = sector(blueR,true), l = sector(blueL,false);
-    CHECK(r > 0u && l > 0u);
+    // The old 16-tap fold fabricated a second bright blue arc from this
+    // isolated emitter. Neither sector should receive it through the new rays.
+    CHECK_EQ(r,0u);
+    CHECK_EQ(l,0u);
     CHECK_EQ(sector(blueR,false),0u);
     CHECK_EQ(sector(blueL,true),0u);
     const auto mirrored = probe.Render(5);
-    CHECK(sector(mirrored,true) > 0u);
+    CHECK_EQ(sector(mirrored,true),0u);
+    CHECK(at(mirrored,84).b > .5f && at(mirrored,43).b < .001f);
     CHECK_EQ(sector(mirrored,false),0u);
     const auto unlit = probe.Render(4);
     CHECK_EQ(sector(unlit,true),0u);
@@ -445,6 +481,50 @@ TEST(PipOptics, RenderLensWithWarp)
     std::printf("[PipOptics] WARP centre=%.5f rimRGB=%.5f/%.5f/%.5f pupilLR=%.4f/%.4f arcLR=%u/%u\n",
         middle.g,at(clear,106).r,at(clear,106).g,at(clear,106).b,at(right,31).a,at(right,96).a,l,r);
 }
+TEST(PipOptics, ReferenceCaptureCoordinates)
+{
+    OpticsProbe probe;
+    const auto f = probe.Paths();
+    // Independent evaluation of the active reference optical instructions
+    // (neutral eye, radius 64 px). Coordinates relative to the aiming mark.
+    const auto expect = [&](int x,int y,Pixel ref) {
+        const auto p=f[(64+y)*side+64+x];
+        CHECK_NEAR(p.r,ref.r,.00002f);
+        CHECK_NEAR(p.g,ref.g,.00002f);
+        CHECK_NEAR(p.b,ref.b,.00002f);
+        CHECK_NEAR(p.a,ref.a,.00002f);
+    };
+    expect(0,0,{.5f,.5f,.5f,.5f});
+    expect(16,0,{.62642974f,.50000107f,.62642974f,.50000107f});
+    expect(32,0,{.75809479f,.50001800f,.75809479f,.50001800f});
+    expect(48,0,{.88084656f,.50010574f,.88084656f,.50010574f});
+    expect(52,0,{.90577859f,.50014257f,.90576297f,.50014257f});
+    expect(56,0,{.91835451f,.50020200f,.91652185f,.50020605f});
+    expect(60,0,{.87173367f,.50036371f,.85716498f,.50039226f});
+    expect(62,0,{.82868361f,.50046343f,.80445004f,.50050819f});
+    expect(-58,0,{.09174502f,.50056475f,.09803155f,.50059402f});
+    expect(36,44,{.76378936f,.82292169f,.76170635f,.82039249f});
+    expect(0,59,{.49976271f,.89431214f,.49974656f,.88434577f});
+}
+
+TEST(PipOptics, InnerLightFollowsScene)
+{
+    OpticsProbe probe;
+    const auto lit=probe.Paths(2,1);
+    const auto dim=probe.Paths(2,.2f);
+    const auto dark=probe.Paths(2,0);
+    const auto black=probe.Paths(2,1,.012f);
+    const unsigned edge=64*side+122;
+    const auto p=lit[edge];
+    CHECK(p.b > p.r && p.b > p.g && p.b < .12f);
+    CHECK(p.b > 3*lit[64*side+64].b);
+    CHECK(p.b > dim[edge].b && dim[edge].b > 0);
+    CHECK_EQ(dark[edge].b,0.f);
+    CHECK_EQ(black[edge].b,0.f);
+    std::printf("[PipCoating] lit=%.6f/%.6f/%.6f dim=%.6f dark=%.6f black=%.6f\n",
+        p.r,p.g,p.b,dim[edge].b,dark[edge].b,black[edge].b);
+}
+
 TEST(PipOptics, SoftPupilAtSmallDecentre)
 {
     OpticsProbe probe;
