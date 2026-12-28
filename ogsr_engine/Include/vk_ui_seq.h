@@ -84,7 +84,7 @@ inline std::string textureName(std::string_view frame)
     std::string name{frame};
     for (char& c : name)
         c = c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    for (const char* extension : {".tga", ".dds", ".bmp"})
+    for (const char* extension : {".tga", ".dds", ".bmp", ".ogm"})
         if (name.size() >= 4 && name.compare(name.size() - 4, 4, extension) == 0)
         {
             name.resize(name.size() - 4);
