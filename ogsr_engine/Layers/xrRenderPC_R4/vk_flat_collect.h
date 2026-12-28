@@ -232,9 +232,8 @@ public:
 
         auto [entry, inserted] = movies.try_emplace(name);
         MovieSource& movie = entry->second;
-        if (!inserted && movie.theora && movie.theora.get() == vk_sequence_movie::shared<CTheoraSurface>.retired)
+        if (!inserted && movie.theora && vk_sequence_movie::shared<CTheoraSurface>.takeReleased(movie.theora.get()))
         {
-            vk_sequence_movie::shared<CTheoraSurface>.retired = nullptr;
             movie = MovieSource{};
             inserted = true;
         }
@@ -306,7 +305,7 @@ public:
         sequences.clear();
         ddsExtents.clear();
         movies.clear();
-        vk_sequence_movie::shared<CTheoraSurface> = {}; // the surfaces are gone
+        vk_sequence_movie::shared<CTheoraSurface>.clear(); // the surfaces are gone
         level_ui_collect::clear_ui_shader();
         level_ui_collect::set_clip(false, 0, 0, 0, 0);
         level_ui_images::clear();

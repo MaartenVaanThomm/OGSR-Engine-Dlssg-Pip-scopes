@@ -8,7 +8,7 @@
 #include "../../Include/xrRender/StatsRender.h"
 #include "../../Include/xrRender/UISequenceVideoItem.h"
 #include "../../Include/vk_sequence_movie.h"
-#include "../../xr_3da/xrTheora_Surface.h"
+#include "../../xr_3da/xrTheora_Surface.h" // LoadingVideo
 #include "../../Include/xrRender/WallMarkArray.h"
 #include "vk_ui.h"
 
@@ -109,22 +109,20 @@ class LoadingStats final : public IStatsRender
     void GuardDrawCalls(CGameFont&) override {}
     void SetDrawParams(IRenderDeviceRender*) override {}
 };
-// A tutorial video item over the movie the Vulkan UI decodes (vk_flat_collect.h).
+// A tutorial video item over the movie the Vulkan UI decodes (vk_flat_collect.h). Without that movie
+// (never captured, or freed by Clear) it has no texture: CUISequenceVideoItem::OnRender captures again.
 class LoadingVideo final : public IUISequenceVideoItem
 {
-    CTheoraSurface* movie = nullptr;
+    uint32_t id = 0;
+    static vk_sequence_movie::Player<CTheoraSurface>& player() { return vk_sequence_movie::shared<CTheoraSurface>; }
     void Copy(IUISequenceVideoItem&) override {}
-    bool HasTexture() override { return movie != nullptr; }
-    void CaptureTexture() override { vk_sequence_movie::shared<CTheoraSurface>.capture(movie); }
-    void ResetTexture() override { vk_sequence_movie::shared<CTheoraSurface>.release(movie); }
-    BOOL video_IsPlaying() override { return movie && movie->playing; }
-    void video_Sync(u32 time) override { vk_sequence_movie::shared<CTheoraSurface>.time = time; }
-    void video_Play(BOOL looped, u32 time) override { vk_sequence_movie::shared<CTheoraSurface>.play(movie, !!looped, time); }
-    void video_Stop() override
-    {
-        if (movie)
-            movie->Stop();
-    }
+    bool HasTexture() override { return player().get(id) != nullptr; }
+    void CaptureTexture() override { id = player().capture(); }
+    void ResetTexture() override { player().release(id); }
+    BOOL video_IsPlaying() override { return player().playing(id); }
+    void video_Sync(u32 time) override { player().sync(id, time); }
+    void video_Play(BOOL looped, u32 time) override { player().play(id, !!looped, time); }
+    void video_Stop() override { player().stop(id); }
 };
 
 // IGame_Level teardown restores post-processing defaults even before the first world draw.
