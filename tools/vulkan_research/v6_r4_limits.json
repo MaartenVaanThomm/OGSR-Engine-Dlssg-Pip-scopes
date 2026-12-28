@@ -214,5 +214,5 @@
  "launcher_sha256": {"Run-V6.ps1": "4f6f3bc46da5add29c0eaff23b0c9ec14e8a2f235e716a7999076430feb44d1d", "Run-V6Val.ps1": "52156b8a66fcb0595d72d9691d431e69fb134f8bc57b20c9df834811aae9d915"},
  "scorer_sha256": "",
  "weapon_texture": "wpn\\wpn_ak74",
- "val_weapon_texture": "wpn\\wpn_val"
+ "val_weapon_texture": "wpn\\wpn_vss"
 }

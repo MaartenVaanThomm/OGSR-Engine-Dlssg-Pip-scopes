@@ -111,7 +111,7 @@ Added 2026-12-27, after two night runs failed because the placement hook never r
 | `noemissive` | `emissive` |
 | `no_particles`, on its fault frames | `particles` |
 
-`<tag>` is `R4DUMP` or `R5VK`. **The engine does not log `hudparts` or `fault pass` yet.** Both are freeze conditions; until then the scorer refuses. The texture names `wpn\wpn_ak74` and `wpn\wpn_val` are verified at scouting.
+`<tag>` is `R4DUMP` or `R5VK`. **The engine does not log `hudparts` or `fault pass` yet.** Both are freeze conditions; until then the scorer refuses. The texture names `wpn\wpn_ak74` and, for the Val, `wpn\wpn_vss` (see "The AS Val's texture") were verified at scouting.
 
 ## Classes and sizes
 
@@ -161,6 +161,15 @@ From the R4 pictures of the scouting run on `928e23e9e` (`D:\VKN7\V6\scout4\<vie
 | `shots` | 995 | firing: muzzle flash, the ammo counter has gone from 24 to 22 (1005 also shows a flash) |
 | `day` | 900 | the walking NPC, whole and at its largest of the candidates (800 and 850 also show it; 950 only part of it) |
 | `night`, `sun`, `lamp` | none | no event is required |
+
+## The AS Val's texture (revision of 28 December 2026)
+
+`val_weapon_texture` is `wpn\wpn_vss` (before: `wpn\wpn_val`). **The weapon is the AS Val, not a VSS: vanilla's AS Val shares the VSS texture.** Approved by the Vulkan lead; corrected before any Vulkan run.
+
+| Evidence | |
+|---|---|
+| The AS Val is in hand | `N7PLACE at update=100` and `600` of `scout4val\day-r4-a\game.log` show `item=wpn_val` |
+| The Val HUD model names that texture | vanilla `w_val.ltx`: `[wpn_val]` has `hud = wpn_val_hud`, whose `visual` is `weapons\val\wpn_val_hud.ogf` (SHA-256 `a3c85bc1bb21b4dc5711c55465471f60cb14d43156fa8bcd13feccc56d264f19`); it names `wpn\wpn_vss`, `wpn\wpn_bullet1_545`, `wpn\wpn_upgrade` and `act\act_arm_perchatka`, and no `wpn\wpn_val` |
 
 ## Control and planted fault in one run
 

@@ -34,7 +34,7 @@ This replaces deviation 2 and the "not verified" state of the Val texture below.
 | `grass` (derived) | 242,952 | 240,691 | 20,000 |
 | `unlit` (derived) | 5,444,496 | 5,471,225 | 20,000 |
 
-**Proposal (not applied): set `val_weapon_texture` to `wpn\wpn_vss`.** Vanilla's AS Val draws the VSS texture. With the present value `check_hud` in the scorer refuses every Val run, so this must be decided before the Val runs.
+**Applied after the lead's approval:** `val_weapon_texture` is `wpn\wpn_vss` (criteria, "The AS Val's texture"). The weapon is the AS Val; it shares the VSS texture. The lead also approved the two extra runs of the `sun` search.
 
 All met. `grass` is derived with `day`'s `r4-nograss` run, outside both weapons; `unlit` is the rest of the geometry, since `day` has no sunlit pixel. Script and numbers: `D:\VKN7\V6\census\val.py`, `val.txt`.
 

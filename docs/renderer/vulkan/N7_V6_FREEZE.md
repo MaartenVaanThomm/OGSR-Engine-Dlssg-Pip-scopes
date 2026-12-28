@@ -34,7 +34,7 @@ Build head `928e23e9e` on `vulkan-n7-v6-d`. The later commits (to `e7ad37476`) c
 | `V6d\Run-V6Val.ps1` | `52156b8a66fcb0595d72d9691d431e69fb134f8bc57b20c9df834811aae9d915` | equals the limits pin |
 | `V6\lamp\Run-V6Lamp.ps1` (lamp spot search only) | `5fbe0259a4becdf4a8e4cfdce58216a01983eaf6c094c8b19c6bd6db7a22d6ea` | equals `expected.sha256`; not pinned in the limits |
 | `V6\tools\make_view_script.py` | `c5b1192123fe2b3984886238c113551f35b9b74fef4ef92b9cf65fa2f209aa6b` | |
-| `v6_r4_limits.json` | `55247d11fe20f7008b216da5ac5ef176091a8181cfc45557d7b21e150c958289` | binary pins re-pinned; `must_plays` added after scouting (day 900, shots 995) |
+| `v6_r4_limits.json` | `08c0d3361a5dced07930764d3f51b1ec5e45b03125a6614ec26fb3cd54e14139` | binary pins re-pinned; `must_plays` added (day 900, shots 995); `val_weapon_texture` corrected |
 | `check_run.py` | `c15da097fa90a2d7b0f7622bb5d1d7e3cec7c12f576ad7ba865a7732aec593f4` | |
 | replay `views\day.imr`, `views\lamp.imr` | `9285e0e648e73294438fb304a08589a48698468cb1bb331b5fe249ef0a02437a` | `imr_sha256` still empty (untrimmed) |
 | replay `views\night.imr` | `03f0ea2eef5184aa788860203697af1686155621d1f012a362db76cc5533a082` | same |
