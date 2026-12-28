@@ -4,6 +4,48 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Classic po [wersji 496](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b2d7a29425cc8ca08de84cb5e8645c140cb67c00)
+
+Autor zmian, testów i opisu — GPT-6 (Codex).
+
+### Ustawienia dla gracza
+
+Przy włączonym PiP i ruchu ADS domyślne `g_pip_ads_mode 2`, `g_pip_ads_classic 1` i `g_pip_ads_optics 1` uruchamiają Classic. Do porównania z #496 służy `g_pip_ads_classic 0`. Zmianę trybu najlepiej wykonać z opuszczoną bronią. Przełączenie samego poziomu zaciemnienia działa także w trakcie celowania.
+
+| Komenda globalna | Odpowiednik Razor | Reakcja na zejście z osi |
+|---|---:|---|
+| `g_pip_ads_blackout 1` | 1× | Największa tolerancja |
+| `g_pip_ads_blackout 2` | 1,82× | Umiarkowana, domyślna |
+| `g_pip_ads_blackout 3` | 3,30× | Wyraźne zaciemnienie przy korekcie |
+| `g_pip_ads_blackout 4` | 6× | Najmniejsza tolerancja |
+
+Poziomy zmieniają wyłącznie tolerancję optyki. Zachowują powiększenie, pole widzenia, rozmiar znaku i czułość myszy. Poziom 2 jest wyborem startowym. W materiale porównawczym występują cztery pozycje zoomu. Próby ruchowe obejmują 1×, 3,30× i 6×. Odpowiedź 1,82× jest wyliczona tym samym wzorem.
+
+* Aby zapisać osobny poziom, weź broń do rąk i wpisz np. `g_pip_ads_blackout_weapon 3`. Polecenie od razu zapisuje `ads_blackout = 3` w sekcji tej broni w `gamedata/config/pip_scopes.ltx`. Dotyczy wszystkich egzemplarzy tej sekcji. Nie trzeba wykonywać `r_3dss_pip_cfg_save`.
+* `g_pip_ads_blackout_weapon` bez liczby pokazuje sekcję, zapis, wartość globalną i aktywny poziom. `g_pip_ads_blackout_weapon 0` usuwa wyjątek dla tej sekcji. Geometria szkła i pozostałe sekcje zostają zachowane.
+* Domyślnie `r_3dss_pip_cfg 1` daje pierwszeństwo ustawieniom broni. Przy `r_3dss_pip_cfg 0` silnik ignoruje cały plik, również ustawienia geometrii. Po edycji ręcznej użyj `r_3dss_pip_cfg_reload`.
+* Paczka zawiera silnik i zależności shaderów. Zachowaj swój plik konfiguracyjny. Do testu potrzebne są jednocześnie nowe `bin_x64` i `gamedata/shaders/r3`.
+
+Źródła w `ogsr_engine` — `xrGame/console_commands.cpp:1536–1555,1857–1870`, `xrGame/ImmersionMotion.cpp:91–104,133–136`, `xrGame/Weapon.cpp:2401–2405,2468–2527`, `Layers/xrRender/xrRender_console.cpp:119,1043–1046`, `Include/pip_ads_profile.h:8–76`.
+
+### Ruch i obraz
+
+* Kamera logiczna pozostaje bazą sterowania. Zmierzona odpowiedź kierunku, przechyłu głowy i położenia oka jest liczona raz na klatkę. Przy małym ruchu błąd kierunku po zatrzymaniu malał o połowę po ok. 176 ms. Tempo zależy od ruchu. Filtr uwzględnia przejście azymutu przez ±π. Kod w `Include/pip_ads_follow.h:10–76` i `xrGame/ImmersionMotion.cpp:270–346,382–437`.
+* Dłonie i przedmiot otrzymują wspólną pozę. Sterowanie poziome pobudza względny przechył nadgarstka, a praca barków i łokci ma oddzielną odpowiedź. Wariant Classic omija poprzednie wymuszenie ruchu przy hamowaniu, zawias w barku i obliczanie oka z kolby. Reakcja na strzał, lądowanie oraz podnoszenie broni pozostają osobne. Zastosowana poza jest odwracana przy pobieraniu danych strzału. Kod w `Include/pip_ads_classic.h:12–105` i `xrGame/player_hud.cpp:1360–1434`.
+* Chód korzysta z kierunku rzeczywistej prędkości i kontaktów stóp. Wspólny ruch trafia identycznie do oka, broni i barków przed uwzględnieniem względnych poprawek. Dzięki temu zmiana skali rąk nie generuje sztucznego wyjścia z tunelu. `g_pip_ads_walk_image` w Classic skaluje ruch chodu w zakresie 0–2, domyślnie 1. Poprzedni przesuw w UV jest wyłączony. Kod w `Include/pip_ads_stride.h:12–120`, `xrGame/player_hud.cpp:1296–1311,1448–1488`.
+* Dopasowanie dysku dostarcza geometrii lokalnej. Aktualne kości i macierz broni wyznaczają kamerę obrazu PiP. Model przyjmuje odległość 180 mm od okularu do obiektywu. Brak jednoznacznego dopasowania uruchamia zastępczą oś bieżącej pozy. Pozycja kamery jest ograniczana przy przeszkodzie. Po renderze wraca pełny widok główny. Kod w `Layers/xrRender/SkeletonX.cpp:2155–2185`, `xrGame/player_hud.cpp:1550–1595`, `Layers/xrRenderPC_R4/r2_R_calculate.cpp:670–679,791–815,908–919`.
+* Znak i obraz korzystają z tego samego rzutu obiektywu. Względne przesunięcie oka jest rzutowane na osie szkła i przeliczane na odległość referencyjną 101,6 mm. Dla poziomu odpowiadającego M wzmocnienie wynosi (24 + 2,76) / (24 / M + 2,76). Miękki cień i ostra przesłona działają z przeciwnych stron. Całe pole wraz ze znakiem może zgasnąć. Kod w `Include/pip_ads_pupil.h:42–54` i `Game/Resources_SoC_1.0006/gamedata/shaders/r3/pip_ads_rig.h:40–87,120–166,308–328`.
+
+### Weryfikacja i ograniczenia
+
+Punktem odniesienia były przebiegi z czułością 0,04 w SlopRay. W OGSR pozostawiono bieżące ustawienia wejścia. Porównywać trzeba ruch kątowy. Niezależne przeliczenie w Pythonie na próbach 02–06 dało maksymalny błąd kierunku poniżej 0,008° i pozycji oka poniżej 0,006 mm. Na 629 próbkach z próby 08 błąd RMS dopasowania różnicy broń–oko wyniósł 0,25 mm w poziomie, 0,42 mm w pionie i 0,40 mm wzdłuż osi. Są to miary odtworzenia danych użytych przy pracy nad modelem. Kucanie przyjmuje 62% amplitudy i 94% częstotliwości. Długość optyki, odpowiedź barków i kształt przesłon są przybliżeniami.
+
+Testy w `tests/test_pip_ads_classic.cpp`, `test_pip_ads_follow.cpp`, `test_pip_ads_stride.cpp` i `test_pip_ads_optics.cpp` obejmują m.in. zmianę kierunku i zatrzymanie, współpracę rąk z chodem, odrzut, profile broni oraz odczyt pikseli WARP dla trzech shaderów. Dawne wymagania dotyczące odbicia po zatrzymaniu dotyczą wariantu porównawczego.
+
+Do próby w grze wystarczy najpierw ta sama luneta i jasne tło. Przy poziomach 1 i 4 wykonać w obie strony małą korektę, szybki zwrot i zatrzymanie. Sprawdzić środek siatki i powrót widoczności. Powtórzyć w marszu w czterech kierunkach, następnie w kucki, przy ścianie i po zmianie broni. Porównać pracę z DLSS i FG oraz bez nich. Weryfikacji wymagają także PSO, SUSAT, NV, termowizja, przejście do biodra i zgodność punktu trafienia z celowaniem.
+
+Opcjonalne `g_pip_ads_log 1` włącza wpisy `pip_classic`, `pip_profile`, `pip_objective`, `pip_basis`, `pip_camera`, `pip_mark` i `pip_lens` wraz z punktami obu rąk. `fitted=0` wskazuje zastępczą geometrię. `mark_expected_px` to przewidywany rzut CPU. Odczyt pikseli odbywa się w teście WARP. Po próbie wyłączenie logu przez `g_pip_ads_log 0`.
+
 ## Start, wyhamowanie i strona cienia po [wersji 495](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/630df625bb055c71e776b4f47c8ec8a5f73e4c2d)
 
 Autor zmian, testów i opisu — GPT-6 (Codex).

@@ -5,6 +5,8 @@ class CActor;
 class CHudItem;
 class CWeapon;
 extern int g_pip_ads_mode;
+extern int g_pip_ads_classic;
+extern int g_pip_ads_blackout;
 extern int g_pip_ads_log;
 extern int g_pip_ads_ik;
 extern int g_pip_ads_stock;
@@ -19,6 +21,9 @@ extern float g_pip_ads_lower_scale;
 
 namespace pipads
 {
+int Blackout(const CWeapon* weapon);
+void LimitTravel(const Fvector& origin, Fvector& travel);
+void SetWeaponBlackout(int level);
 bool Enabled(const CWeapon* weapon);
 void Mouse(int dx, int dy, float horizontal, float vertical);
 void Shot(CWeapon* weapon, float strength);
@@ -35,7 +40,9 @@ struct Sample
     float opticalPower{}; // actual PiP / main projection scale
     u32 session{};
     float quietMs{-1.f};
-    bool trace{};
+    bool trace{}, classic{};
+    float headRoll{};
+    Fvector common{}; // shared head and arm translation in HUD space
 };
 bool Read(const CHudItem* item, Sample& out);
 } // namespace pipads

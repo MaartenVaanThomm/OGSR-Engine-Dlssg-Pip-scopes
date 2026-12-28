@@ -37,11 +37,27 @@ struct PupilTracker
     LensSample zero{};
     bool seated{};
     float x{}, y{}, vx{}, vy{};
+    bool direct{};
+
+    // The packet contains the neutral eye carried by the current weapon,
+    // expressed relative to the displayed eye. In the fitted ocular frame the
+    // latter is therefore at -carried.xy. Positive Z increases eye relief.
+    // The neutral is reconstructed every draw for diagnostics only. A first
+    // sample during motion, pause or reacquisition must preserve the offset.
+    LensSample Direct(LensSample measured, LensSample carried, float phase, bool settled)
+    {
+        direct = true;
+        seated = settled && phase >= .999f;
+        zero = {measured.u-carried.u, measured.v-carried.v, measured.depth-carried.depth};
+        x = y = vx = vy = 0.f;
+        return {-carried.u, -carried.v, carried.depth};
+    }
 
     // The eye can recenter a few mm during a sustained turn. A flick is too fast
     // to follow. The state belongs to this sight only and never feeds the camera.
     LensSample Update(LensSample measured, LensSample carried, float phase, float dt, bool settled = true)
     {
+        if (direct) *this = PupilTracker{};
         const LensSample neutral{measured.u-carried.u,measured.v-carried.v,measured.depth-carried.depth};
         if (dt > 0.f && !seated && settled && phase >= .999f)
         {

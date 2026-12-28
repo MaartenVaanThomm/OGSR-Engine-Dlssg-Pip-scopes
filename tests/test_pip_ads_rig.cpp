@@ -39,7 +39,7 @@ pipads::Pose SampleStop(int fps, bool reference)
     return after;
 }
 }
-TEST(PipAds, StopAndRebound)
+TEST(PipAdsLegacy, StopAndRebound)
 {
     for (int fps : {30,60,90,120,144,240})
     {
@@ -56,7 +56,7 @@ TEST(PipAds, StopAndRebound)
     }
 }
 
-TEST(PipAds, FlickReverseAndMass)
+TEST(PipAdsLegacy, FlickReverseAndMass)
 {
     pipads::Rig heavy{}, light{};
     pipads::Input input{};
@@ -412,7 +412,7 @@ pipads::Pose Hold(pipads::Rig& rig, const pipads::Input& input, int fps, float s
 }
 }
 
-TEST(PipAds, ProjectedEyeAfterMouseStop)
+TEST(PipAdsLegacy, ProjectedEyeAfterMouseStop)
 {
     for (int fps : {30,60,90,120,144,240})
     {
@@ -455,7 +455,7 @@ TEST(PipAds, ProjectedEyeAfterMouseStop)
     }
 }
 
-TEST(PipAds, BrakeDirectionAndTiming)
+TEST(PipAdsLegacy, BrakeDirectionAndTiming)
 {
     for (int fps : {30,60,90,120,144,240})
     {
@@ -481,7 +481,7 @@ TEST(PipAds, BrakeDirectionAndTiming)
     }
 }
 
-TEST(PipAds, MomentumIsolationAndPause)
+TEST(PipAdsLegacy, MomentumIsolationAndPause)
 {
     pipads::Input in{};
     in.mount = 1.f;
@@ -508,7 +508,7 @@ TEST(PipAds, MomentumIsolationAndPause)
     CHECK(recoil.z < 0.f);
 }
 
-TEST(PipAds, MomentumEnvelopeAndMass)
+TEST(PipAdsLegacy, MomentumEnvelopeAndMass)
 {
     pipads::Rig heavy{}, light{}, small{}, fast{};
     pipads::Input in{};
@@ -532,7 +532,7 @@ TEST(PipAds, MomentumEnvelopeAndMass)
     }
 }
 
-TEST(PipAds, AbruptAndGradualBraking)
+TEST(PipAdsLegacy, AbruptAndGradualBraking)
 {
     pipads::Rig abrupt{}, smooth{}, packets{};
     pipads::Input in{};
@@ -590,7 +590,7 @@ pipads::Pose StockStop(int fps, float kg, float x, float y, float duration, bool
 }
 }
 
-TEST(PipAds, RigidRifleAfterMouseStop)
+TEST(PipAdsLegacy, RigidRifleAfterMouseStop)
 {
     const auto reference = StockStop(240,3.5f,.25f,.12f,.1f);
     for (int fps : {30,60,90,120,144,240})
@@ -622,7 +622,7 @@ TEST(PipAds, RigidRifleAfterMouseStop)
     }
 }
 
-TEST(PipAds, StockAxesAndBracing)
+TEST(PipAdsLegacy, StockAxesAndBracing)
 {
     const auto early = StockStop(120,3.5f,.25f,0.f,.02f);
     const auto peak = StockStop(120,3.5f,.25f,0.f,.13f);
@@ -646,7 +646,7 @@ TEST(PipAds, StockAxesAndBracing)
     CHECK_NEAR(rest.stockRoll,0.f,.000001f);
 }
 
-TEST(PipAds, ShoulderContactAndClavicleReach)
+TEST(PipAdsLegacy, ShoulderContactAndClavicleReach)
 {
     const auto bank = pipdlssg::StockArc(shoulder,support,{},0.f,0.f,.07f);
     CHECK_NEAR((bank.Move(shoulder)-shoulder).Length(),0.f,.000001f);
@@ -663,7 +663,7 @@ TEST(PipAds, ShoulderContactAndClavicleReach)
     CHECK_NEAR((pipdlssg::ClavicleTip(root,shoulder,travel,0.f)-shoulder).Length(),0.f,.000001f);
 }
 
-TEST(PipAds, StockIsolationAndPause)
+TEST(PipAdsLegacy, StockIsolationAndPause)
 {
     pipads::Rig rig{};
     pipads::Input in{};
@@ -784,7 +784,7 @@ pipads::Input Scoped()
 }
 }
 
-TEST(PipAds, ShortCorrectionThroughBothWrists)
+TEST(PipAdsLegacy, ShortCorrectionThroughBothWrists)
 {
     constexpr MotionSample sweep[] = {
         {19.13f,0.01066f,0.f},
@@ -852,7 +852,7 @@ TEST(PipAds, ShortCorrectionThroughBothWrists)
         1000.f*small.tip.y,1000.f*tail.tip.y);
 }
 
-TEST(PipAds, AlternatingContactAtWalkingSpeed)
+TEST(PipAdsLegacy, AlternatingContactAtWalkingSpeed)
 {
     for (int direction : {0,1,2,3})
     {
@@ -883,7 +883,7 @@ TEST(PipAds, AlternatingContactAtWalkingSpeed)
     }
 }
 
-TEST(PipAds, ContinuousWalkProjection)
+TEST(PipAdsLegacy, ContinuousWalkProjection)
 {
     // Rounded speed and timestep, alternating animation events from a walking sequence.
     constexpr int contacts[] = {2674,2701,2723,2750,2773,2800,2822,2850,2872,2900,2923};
@@ -947,7 +947,7 @@ TEST(PipAds, ContinuousWalkProjection)
     CHECK_EQ(off.y,0.f);
 }
 
-TEST(PipAds, SupportedTurnInView)
+TEST(PipAdsLegacy, SupportedTurnInView)
 {
     const pipads::StockGeometry g{shoulder,rightGrip,leftGrip};
     for (int fps : {30,60,90,120,144,240})
@@ -1001,7 +1001,7 @@ TEST(PipAds, SupportedTurnInView)
             }
 }
 
-TEST(PipAds, ContactMovesOnlyWithBase)
+TEST(PipAdsLegacy, ContactMovesOnlyWithBase)
 {
     auto input = Scoped();
     input.forward = 1.7f;
@@ -1036,7 +1036,7 @@ TEST(PipAds, ContactMovesOnlyWithBase)
     std::printf("[PipSeat] mixed turn, walk, recoil and reversal max_contact_error_mm=%.6f\n",1000.f*worst);
 }
 
-TEST(PipAds, TurnReleaseAndPupilRange)
+TEST(PipAdsLegacy, TurnReleaseAndPupilRange)
 {
     const pipads::StockGeometry g{};
     for (bool vertical : {false,true})
@@ -1087,7 +1087,7 @@ TEST(PipAds, TurnReleaseAndPupilRange)
         }
 }
 
-TEST(PipAds, RepeatedSmallCorrections)
+TEST(PipAdsLegacy, RepeatedSmallCorrections)
 {
     // Alternating small changes of direction must not pump the old saturated swing.
     const pipads::StockGeometry g{};
@@ -1116,7 +1116,7 @@ TEST(PipAds, RepeatedSmallCorrections)
         }
 }
 
-TEST(PipAds, TurnDoesNotMirrorBase)
+TEST(PipAdsLegacy, TurnDoesNotMirrorBase)
 {
     const pipads::StockGeometry g{};
     auto in = Scoped();

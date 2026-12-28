@@ -5,6 +5,7 @@
 
 #include "Weapon.h"
 #include "PipAds.h"
+#include "../Include/pip_ads_profile.h"
 #include "../Include/pip_dlssg_math.h"
 #include "ParticlesObject.h"
 #include "entity_alive.h"
@@ -2362,6 +2363,7 @@ namespace
 {
 struct SPipScopeCfg
 {
+    int blackout{}; // 0 follows the global preset
     float lens{-1.f}; // < 0 = brak w pliku
     float body{-1.f}; // < 0 = brak w pliku
     float z{-100.f}; // < -50 = brak w pliku
@@ -2369,8 +2371,6 @@ struct SPipScopeCfg
 
 xr_map<xr_string, SPipScopeCfg> g_pip_cfg;
 bool g_pip_cfg_loaded{};
-
-const char* pip_cfg_keys[3]{"lens_scale", "body", "z_offset"};
 
 xr_string pip_lower(const char* s) { return pipdlssg::ToLowerAscii<xr_string>(s); }
 
@@ -2398,6 +2398,11 @@ void pip_cfg_load()
         if (!S)
             continue;
         SPipScopeCfg c;
+        if (S->line_exist("ads_blackout"))
+        {
+            const xr_string value = pip_trim(ini.r_string(item.first, "ads_blackout"));
+            c.blackout = pipads::EffectiveProfile(0,pipads::ProfileNumber(value.c_str()));
+        }
         if (S->line_exist("lens_scale"))
             c.lens = clampr(ini.r_float(item.first, "lens_scale"), pipdlssg::kLensScaleMin, pipdlssg::kLensScaleMax);
         if (S->line_exist("body"))
@@ -2428,17 +2433,16 @@ CWeapon* pip_cfg_active_weapon()
 }
 
 // Zapis wartosci z konsoli do sekcji broni; reszta pliku (komentarze, inne bronie) zostaje bez zmian.
-bool pip_cfg_save(const char* sect_name)
+bool pip_cfg_save(const char* sect_name, int blackout = -1)
 {
     string_path fn;
     pip_cfg_path(fn);
-    const xr_string sect = pip_lower(sect_name);
 
     xr_vector<xr_string> lines;
     if (FS.exist(fn))
     {
         IReader* R = FS.r_open(fn);
-        if (R)
+        if (!R) return false;
         {
             string4096 buf;
             while (!R->eof())
@@ -2461,56 +2465,21 @@ bool pip_cfg_save(const char* sect_name)
     xr_sprintf(v[1], "body = %.3f", clampr(ps_r_3dss_pip_eyecup_body, 0.f, 1.f));
     xr_sprintf(v[2], "z_offset = %.3f", clampr(ps_r_3dss_pip_z_offset, -0.15f, 0.20f));
 
-    // znajdz sekcje
-    size_t head = size_t(-1), end = lines.size();
-    for (size_t i = 0; i < lines.size(); ++i)
+    // A profile command only owns ads_blackout. Ordinary cfg_save owns
+    // the three geometry keys and must not pin the global profile.
+    xr_vector<xr_string> replacement;
+    if (blackout < 0)
     {
-        const xr_string t = pip_trim(lines[i]);
-        if (t.empty() || t[0] != '[')
-            continue;
-        if (head != size_t(-1))
-        {
-            end = i;
-            break;
-        }
-        const size_t close = t.find(']');
-        if (close != xr_string::npos && pip_lower(t.substr(1, close - 1).c_str()) == sect)
-            head = i;
+        for (const char* l : v) replacement.emplace_back(l);
+    }
+    else if (blackout > 0)
+    {
+        string64 key;
+        xr_sprintf(key, "ads_blackout = %d", blackout);
+        replacement.emplace_back(key);
     }
 
-    if (head == size_t(-1))
-    {
-        if (!pip_trim(lines.back()).empty())
-            lines.emplace_back("");
-        lines.emplace_back("[" + sect + "]");
-        for (const char* l : v)
-            lines.emplace_back(l);
-    }
-    else
-    {
-        // usun stare klucze z tej sekcji, nowe wstaw zaraz pod naglowkiem
-        xr_vector<xr_string> body_lines;
-        for (size_t i = head + 1; i < end; ++i)
-        {
-            const xr_string t = pip_trim(lines[i]);
-            const size_t eq = t.find('=');
-            bool ours = false;
-            if (eq != xr_string::npos && !t.empty() && t[0] != ';')
-            {
-                const xr_string key = pip_lower(pip_trim(t.substr(0, eq)).c_str());
-                for (const char* k : pip_cfg_keys)
-                    ours = ours || (key == k);
-            }
-            if (!ours)
-                body_lines.push_back(lines[i]);
-        }
-        xr_vector<xr_string> out(lines.begin(), lines.begin() + head + 1);
-        for (const char* l : v)
-            out.emplace_back(l);
-        out.insert(out.end(), body_lines.begin(), body_lines.end());
-        out.insert(out.end(), lines.begin() + end, lines.end());
-        lines.swap(out);
-    }
+    if (!pipads::EditScopeSection(lines,sect_name,blackout >= 0,replacement)) return true;
 
     IWriter* W = FS.w_open(fn);
     if (!W)
@@ -2524,6 +2493,38 @@ bool pip_cfg_save(const char* sect_name)
     return true;
 }
 } // namespace
+
+int pipads::Blackout(const CWeapon* weapon)
+{
+    const auto* cfg = pip_cfg_find(weapon);
+    return EffectiveProfile(g_pip_ads_blackout,cfg ? cfg->blackout : 0);
+}
+
+void pipads::SetWeaponBlackout(int level)
+{
+    CWeapon* w = pip_cfg_active_weapon();
+    if (!w)
+    {
+        Msg("! [PiP] brak broni w rekach");
+        return;
+    }
+    const shared_str name = w->cNameSect();
+    if (level >= 0)
+    {
+        if (!pip_cfg_save(name.c_str(),level))
+        {
+            Msg("! [PiP] nie mozna zapisac ads_blackout dla [%s]",name.c_str());
+            return;
+        }
+        pip_cfg_load();
+    }
+    if (!g_pip_cfg_loaded) pip_cfg_load();
+    const auto it = g_pip_cfg.find(pip_lower(name.c_str()));
+    Msg("* [PiP] [%s] ads_blackout %d (0 = globalnie), globalny %d, aktywny %d",
+        name.c_str(),it == g_pip_cfg.end() ? 0 : it->second.blackout,g_pip_ads_blackout,Blackout(w));
+    if (!ps_r_3dss_pip_cfg)
+        Msg("* [PiP] r_3dss_pip_cfg 0 pomija ustawienia broni. Wlacz r_3dss_pip_cfg 1");
+}
 
 // Co klatke z CActor::UpdateCL: wartosci efektywne dla renderu i narastanie skali po przylozeniu do oka.
 void PipScope_UpdateFrame(CWeapon* w, bool zoomed)

@@ -9,7 +9,9 @@ uniform float4 pip_ads_axis; // control ray offsets from centre in screen and un
 uniform float4 pip_ads_track; // measured eye UV displacement, signed relief error, fitted radius (m)
 
 uniform float4 pip_ads_meta; // y = aperture, w = actual capture / primary projection scale
-uniform float4 pip_ads_stage; // zw = walk projection in screen UV, already scaled
+// y: 0/1 legacy, 2/3 direct (approach/seated).
+// zw: legacy walk UV, or direct pupil power and objective distance in metres.
+uniform float4 pip_ads_stage;
 
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
@@ -34,6 +36,56 @@ struct AdsLens
     float magnification;
 };
 
+// The displayed eye relative to the carried neutral, in ocular U and V.
+// The sensitivity detent changes pupil transmission only. It never rescales
+// the capture, reticle or glass effects. Reference diameters are in mm.
+float ads_pupil_gain(float power)
+{
+    const float objective = 24.0;
+    const float eye = 2.76;
+    return clamp((objective+eye)/(objective/max(power,1.0)+eye),1.0,10.0);
+}
+
+// A soft exit pupil and a separate, sharper field stop move in opposite
+// directions. Their illuminated regions can become completely disjoint.
+void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float distanceToGlass, float aa)
+{
+    float opening = saturate(pip_ads_meta.y);
+    float axial = abs(dz)/(dz < 0 ? .032 : .048);
+    float seat = opening*(1-smoothstep(.72,1.03,axial));
+    // Project the relative displacement to a 101.6 mm reference relief.
+    // 10.5 mm sets the scale of the field model, not a threshold on raw XY.
+    float2 displacement = eye*(.1016/max(distanceToGlass,.005))*(ads_pupil_gain(pip_ads_stage.z)/.0105);
+    float2 q = 2*(uv-.5);
+    float r = length(q);
+    float extent = length(displacement);
+    const float field = .29;
+    const float travel = .55;
+    const float exitRadius = .59;
+    const float pupilRadius = .285;
+    float separation = length(displacement+field*q);
+    float spread = (.002+.008*o.magnification)*smoothstep(.42,.98,r);
+    float3 light = float3(ads_overlap(max(0,separation-spread),exitRadius,pupilRadius),
+                          ads_overlap(separation,exitRadius,pupilRadius),
+                          ads_overlap(separation+spread,exitRadius,pupilRadius));
+
+    float rim = 1-smoothstep(.985-aa,1.005+aa,r);
+    float stopRadius = lerp(.08,1.02,opening)/(1+.58*axial);
+    float stopDistance = length(q-travel*displacement);
+    float edge = .013+aa;
+    float stop = 1-smoothstep(stopRadius-edge,stopRadius+edge,stopDistance);
+    o.transmission = light*(seat*stop*rim);
+
+    // Keep the existing baffle grooves. Only the light admitted by both
+    // stops can illuminate the tube, including during a complete blackout.
+    float nearest = max(0,(1+travel*field)*extent-field*(stopRadius+edge));
+    float admitted = ads_overlap(nearest,exitRadius,pupilRadius);
+    float h = saturate((stopDistance-stopRadius+.045)/max(.10,1.08-stopRadius+travel*extent));
+    float rings = (h+.18*h*(1-h))*6.0;
+    float grooves = .70+.30*cos(6.2831853*rings)*saturate(1-fwidth(rings)*2);
+    o.wall = seat*admitted*rim*(1-stop)*grooves*(.22+.78*h);
+}
+
 AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, float det, bool optical, float zoomFactor)
 {
     AdsLens o;
@@ -53,6 +105,8 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     float2 weighted = (uv-.5)*invZ;
     float2 ax = ddx(weighted), ay = ddy(weighted);
     float projectDet = ax.x*ay.y-ay.x*ax.y;
+    float3 ray = float3(viewPos.xy,1)*invZ;
+    float3 rayX = ddx(ray), rayY = ddy(ray);
     if (!o.valid) return o;
 
     float2 fromCentre = lg_pixels(uv-.5,a,b,det);
@@ -63,7 +117,8 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     float seating = smoothstep(.32,.94,abs(pip_ads_eye.w));
     // The projected control ray and its captured texel must coincide. Only
     // the approach uses the mesh centre. Preserve the legacy opt-out path.
-    float2 target = control + (o.pupil ? pip_ads_stage.zw : float2(0,0));
+    bool direct = pip_ads_stage.y > 1.5;
+    float2 target = control + (o.pupil && !direct ? pip_ads_stage.zw : float2(0,0));
     o.screen = lerp(centre,target,(o.pupil ? 1.0 : .62)*seating);
     float2 delta = pixel-o.screen*screen_res.xy;
     o.mark = .5+a*delta.x+b*delta.y;
@@ -81,6 +136,35 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     float3 e = pip_ads_eye.xyz;
     float relief = dot(N,e);
     float2 off = float2(dot(e,U),dot(e,V));
+    [branch] if (direct)
+    {
+        // Both XY/Z and 1/Z are affine in screen pixels. Evaluate them at
+        // the centre of the actual ocular, then project its forward point
+        // through the same HUD projection. Works for tilted and mirrored UVs.
+        float3 c = ray-rayX*fromCentre.x-rayY*fromCentre.y;
+        float rayDet = rayX.x*rayY.y-rayY.x*rayX.y;
+        float3 origin = float3(c.xy,1)/max(c.z,.001);
+        float depth = dot(origin,N);
+        bool geometry = viewPos.z > .001 && c.z > .001 && depth > .001 &&
+            abs(projectDet) > 1e-14 && abs(rayDet) > 1e-14 && dot(N,N) > .9;
+        float front = pip_ads_stage.w;
+        if (geometry && front > .001)
+        {
+            float3 objective = origin+front*N;
+            float2 slope = objective.xy/max(objective.z,.001)-c.xy;
+            o.screen = centre+lg_pixels(slope,rayX.xy,rayY.xy,rayDet)*screen_res.zw;
+        }
+        else
+            o.screen = control;
+        delta = pixel-o.screen*screen_res.xy;
+        o.mark = .5+a*delta.x+b*delta.y;
+        bool tracked = pip_ads_track.w > .0001;
+        float2 localEye = tracked ? pip_ads_track.xy : -off;
+        float dzDirect = tracked ? pip_ads_track.z : relief;
+        float aaDirect = clamp(2*(length(a)+length(b)),.003,.045);
+        ads_direct_stops(o,uv,localEye,dzDirect,geometry ? depth : .08425+dzDirect,aaDirect);
+        return o;
+    }
     float2 residual = a*(pixel.x-fromCentre.x-control.x*screen_res.x)
                     + b*(pixel.y-fromCentre.y-control.y*screen_res.y);
     // The fitted mesh already includes the pose, the recoil animation and the
@@ -227,11 +311,19 @@ AdsImage ads_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, fl
     float visible = max(lens.transmission.r,max(lens.transmission.g,lens.transmission.b))+lens.wall;
     [branch] if (visible >= .00001)
         result = ads_open_image(lens,uv,tc,scale,a,b,det);
+    // The reticle is composited by each caller after ads_image. In the
+    // direct path attenuate the scene here, then gate the ink separately.
+    if (pip_ads_stage.y > 1.5) result.scene *= lens.transmission;
     return result;
 }
 
 float3 ads_compose(AdsLens lens, AdsImage optics, float3 field)
 {
+    if (pip_ads_stage.y > 1.5)
+    {
+        float admitted = max(lens.transmission.r,max(lens.transmission.g,lens.transmission.b));
+        return optics.wall*(1-lens.transmission)+field*step(.00001,admitted);
+    }
     return optics.wall*(1-lens.transmission)+field*lens.transmission;
 }
 #endif

@@ -10,6 +10,7 @@
 #include "../../xr_3da/fmesh.h"
 #include "../../xrCDB/cl_intersect.h"
 #include "PipEyecup.h"
+#include "../../Include/pip_ads_lens.h"
 #include "../../Include/pip_ads_pupil.h"
 #include "../../Include/pip_dlssg_math.h" // PipLensFrameResolve (pure registration decision)
 #include <mutex>
@@ -1108,6 +1109,14 @@ bool pip_lens_bones_together(CKinematics* Kin, const SPipLensFitCache& fit)
 }
 xr_vector<SPipLensFitCache> g_pip_lens_cache;
 SPipLensFrame g_pip_lens;
+struct AdsBinding
+{
+    const IKinematics* owner{};
+    u32 session{};
+    u16 bone{};
+    Fvector centre{}, u{}, v{};
+};
+AdsBinding g_ads_binding;
 
 // H5: which lens GS scales this mesh: SUSAT by texture name (same rule as 3dss.s),
 // everything else uses the generic GS. ASCII case-insensitive like pip_cfg (l10n-safe).
@@ -1311,6 +1320,11 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
     F.visual[i] = lens_visual;
     F.disc[i] = d;
     F.count = _max(F.count, i + 1);
+    if (i == 0 && shader_exports.get_custom_params("pip_ads_stage").y > 1.5f)
+    {
+        const auto meta = shader_exports.get_custom_params("pip_ads_meta");
+        g_ads_binding = {static_cast<IKinematics*>(Kin),u32(meta.z),fit.bone,fit.c,fit.du,fit.dv};
+    }
 }
 
 // [v6] lunety z prawdziwa muszla rosnaca ze szklem i cieniem zrenicy: rodzina SUSAT i PSO (ta sama regula co w 3dss.s:
@@ -2138,6 +2152,36 @@ void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform
     g_pec_draw_frame.store(Device.dwFrame, std::memory_order_release);
 }
 
+bool PipAds_CurrentLens(IKinematics* model, const Fmatrix& item, u32 session,
+                        Fvector& centre, Fvector& normal)
+{
+    AdsBinding b;
+    {
+        std::scoped_lock lock(g_pec_lock);
+        const auto& discs = g_pip_lens;
+        if (!session || !model || g_ads_binding.owner != model || g_ads_binding.session != session ||
+            Device.dwFrame-discs.frame > 2u || discs.invalid || discs.overflow || discs.count != 1)
+            return false;
+        b = g_ads_binding;
+    }
+    if (b.bone >= model->LL_BoneCount() || !model->LL_GetBoneVisible(b.bone)) return false;
+    Fmatrix world;
+    world.mul_43(item,model->LL_GetTransform_R(b.bone));
+    Fvector u,v;
+    world.transform_tiny(centre,b.centre);
+    world.transform_dir(u,b.u);
+    world.transform_dir(v,b.v);
+    if (!_valid(centre) || !_valid(u) || !_valid(v) || u.square_magnitude() < 1e-8f ||
+        v.square_magnitude() < 1e-8f || centre.square_magnitude() > 1.f)
+        return false;
+    u.normalize_safe();
+    v.normalize_safe();
+    normal.crossproduct(u,v);
+    if (normal.square_magnitude() < .1f) return false;
+    normal.normalize_safe();
+    return _valid(normal);
+}
+
 Fvector4 PipAds_GetTrackedEye()
 {
     const Fvector4 packet = shader_exports.get_custom_params("pip_ads_eye");
@@ -2182,7 +2226,7 @@ Fvector4 PipAds_GetTrackedEye()
         const bool ambiguous = g_pip_lens.frame == frame &&
             (g_pip_lens.count > 1 || g_pip_lens.overflow ||
              (g_pip_lens.count == 1 && g_pip_lens.visual[0] != lastLens));
-        if (!ambiguous && history.Recent(frame,now,meta.x,meta.z,false))
+        if (stage.y <= 1.5f && !ambiguous && history.Recent(frame,now,meta.x,meta.z,false))
         {
             Fvector delta{packet.x-lastMotion.x,packet.y-lastMotion.y,packet.z-lastMotion.z};
             const auto eye = history.Predict({delta.dotproduct(localU),delta.dotproduct(localV),delta.dotproduct(localN)});
@@ -2234,6 +2278,18 @@ Fvector4 PipAds_GetTrackedEye()
             Msg("[pip_stop] f=%u id=%u session=%u quiet_ms=%.2f ads=%.4f viewport=%.0fx%.0f centre_px=%.2f,%.2f carry_px=%.2f,%.2f depth_mm=%.2f",
                 frame,unsigned(meta.x),unsigned(meta.z),travel.w,packet.w,w,h,
                 (.5f+glass.x)*w,(.5f+glass.y)*h,(glass.x-fixed.x)*w,(glass.y-fixed.y)*h,cv.z*1000.f);
+            if (stage.y > 1.5f)
+            {
+                const auto fallback = shader_exports.get_custom_params("pip_ads_axis");
+                Fvector front, projected;
+                front.mad(centre,n,stage.w);
+                Device.mView_hud.transform_tiny(projected,front);
+                const auto expected = stage.w > .001f && projected.z > .001f ?
+                    pipads::Project(projected.x,projected.y,projected.z,sx,sy) : pipads::Projection{fallback.x,fallback.y};
+                Msg("[pip_mark] f=%u id=%u session=%u model=%.4f rear_mm=%.3f mark_expected_px=%.3f,%.3f",
+                    frame,unsigned(meta.x),unsigned(meta.z),stage.z,1000.f*centre.dotproduct(n),
+                    (.5f+expected.x)*w,(.5f+expected.y)*h);
+            }
         }
     }
 
@@ -2250,7 +2306,8 @@ Fvector4 PipAds_GetTrackedEye()
     adjusted.add(centre,Fvector{turn.x,turn.y,turn.z});
     const pipads::LensSample measured{adjusted.dotproduct(u),adjusted.dotproduct(v),centre.dotproduct(n)};
     const pipads::LensSample carried{motion.dotproduct(u),motion.dotproduct(v),motion.dotproduct(n)};
-    const auto eye = state.Update(measured,carried,packet.w,Device.Paused() ? 0.f : Device.fTimeDelta,stage.y > .5f);
+    const auto eye = stage.y > 1.5f ? state.Direct(measured,carried,packet.w,stage.y > 2.5f) :
+        state.Update(measured,carried,packet.w,Device.Paused() ? 0.f : Device.fTimeDelta,stage.y > .5f);
     cache.set(eye.u,eye.v,eye.depth,radius);
     history = {frame,now,meta.x,meta.z,eye};
     lastLens = lens;

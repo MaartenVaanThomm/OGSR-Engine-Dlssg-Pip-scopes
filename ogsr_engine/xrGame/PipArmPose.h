@@ -163,7 +163,7 @@ inline bool SolveArm(IKinematics& bones, const ArmChain& chain, u16 anchor, cons
     line.sub(grip,base);
     const float len = line.magnitude();
     const auto reach = SolveReach(shoulder.distance_to(elbow),elbow.distance_to(grip),len);
-    if (reach.distance == 0.f || std::abs(reach.distance-len) > .09f) return false;
+    if (!(len > .00001f) || reach.distance == 0.f || std::abs(reach.distance-len) > .09f) return false;
     line.div(len);
     if (!pinned) base.mad(grip,line,-reach.distance);
     else if (std::abs(reach.distance-len) > .0002f) return false;

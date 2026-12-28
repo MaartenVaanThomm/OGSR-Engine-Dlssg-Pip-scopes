@@ -2,6 +2,7 @@
 #include "ImmersionReplay.h"
 #include "ImmersionMotion.h"
 #include "PipAds.h"
+#include "../Include/pip_ads_profile.h"
 #include "..\xr_3da\XR_IOConsole.h"
 #include "..\xr_3da\xr_ioc_cmd.h"
 #include "../xr_3da/customhud.h"
@@ -1532,6 +1533,27 @@ public:
     }
 };
 
+class CCC_PipWeaponBlackout : public IConsole_Command
+{
+public:
+    CCC_PipWeaponBlackout(LPCSTR name) : IConsole_Command(name)
+    {
+        SetCanSave(false);
+        bEmptyArgsHandled = TRUE;
+    }
+    void Execute(LPCSTR args) override
+    {
+        if (!args || !*args) return pipads::SetWeaponBlackout(-1);
+        const int level = pipads::ProfileNumber(args);
+        if (level < 0)
+        {
+            Msg("! g_pip_ads_blackout_weapon 1..4 (0 = globalnie)");
+            return;
+        }
+        pipads::SetWeaponBlackout(level);
+    }
+};
+
 void CCC_RegisterCommands()
 {
     ImmersionReplay::RegisterCommands();
@@ -1833,6 +1855,9 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_immersion_cam_stiffness", &g_immersion_cam_stiffness, 0.4f, 2.5f);
     CMD4(CCC_Float, "g_immersion_ads_keep", &g_immersion_ads_keep, 0.0f, 0.35f);
     CMD4(CCC_Integer, "g_pip_ads_mode", &g_pip_ads_mode, 0, 2);
+    CMD4(CCC_Integer, "g_pip_ads_classic", &g_pip_ads_classic, 0, 1);
+    CMD4(CCC_Integer, "g_pip_ads_blackout", &g_pip_ads_blackout, 1, 4);
+    CMD1(CCC_PipWeaponBlackout, "g_pip_ads_blackout_weapon");
     CMD4(CCC_Integer, "g_pip_ads_body", &g_pip_ads_body, 0, 1);
     CMD4(CCC_Integer, "g_pip_ads_ik", &g_pip_ads_ik, 0, 1);
     CMD4(CCC_Integer, "g_pip_ads_stock", &g_pip_ads_stock, 0, 1);

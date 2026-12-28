@@ -169,14 +169,14 @@ struct movement_layer
         active = false;
     }
 
-    const Fmatrix& XFORM(u8 part)
+    const Fmatrix& XFORM(u8 part, float scale = 1.f)
     {
         auto min_jerk_interp = [](const float t) {
             const float t3 = t * t * t;
             return t3 * (6.0f * t * t - 15.0f * t + 10.0f);
         };
 
-        const float eased = min_jerk_interp(blend_amount[part]);
+        const float eased = min_jerk_interp(blend_amount[part])*scale;
 
         // Rotation interpolation
         Fquaternion qA;

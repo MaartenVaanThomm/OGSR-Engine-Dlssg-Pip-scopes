@@ -668,6 +668,9 @@ void CRender::RenderPipScopePass()
     ZoneScopedN("pip_scope_pass");
 
     const float saved_fov = Device.fFOV;
+    const Fmatrix saved_view = Device.mView;
+    const Fvector saved_pos = Device.vCameraPosition, saved_dir = Device.vCameraDirection;
+    const Fvector saved_top = Device.vCameraTop, saved_right = Device.vCameraRight;
     const Fmatrix saved_proj = Device.mProject;
     const Fmatrix saved_full = Device.mFullTransform;
     const Fmatrix saved_inv_full = Device.mInvFullTransform;
@@ -783,6 +786,32 @@ void CRender::RenderPipScopePass()
 
     m_bRenderingPipScope = true;
 
+    // Scene, light frustum and static visibility must all use the same
+    // optical camera. Never rotate the logical actor camera or its input.
+    const auto adsStage = shader_exports.get_custom_params("pip_ads_stage");
+    if (ads_rig && adsStage.y > 1.5f)
+    {
+        const auto bore = shader_exports.get_custom_params("pip_ads_bore");
+        const auto origin = shader_exports.get_custom_params("pip_ads_origin");
+        const auto meta = shader_exports.get_custom_params("pip_ads_meta");
+        const Fvector dir{bore.x,bore.y,bore.z}, offset{origin.x,origin.y,origin.z};
+        Fvector side;
+        side.crossproduct(saved_top,dir);
+        if (bore.w == float(Device.dwFrame%0x00ffffffu+1u) && origin.w == meta.z && meta.z > 0.f &&
+            _valid(dir) && _valid(offset) && _abs(dir.square_magnitude()-1.f) < .001f &&
+            side.square_magnitude() > .001f && offset.square_magnitude() < 1.f)
+        {
+            Device.vCameraPosition.add(offset);
+            Device.vCameraDirection.set(dir);
+            Device.vCameraRight.set(side).normalize_safe();
+            Device.vCameraTop.crossproduct(dir,Device.vCameraRight).normalize_safe();
+            Device.mView.build_camera_dir(Device.vCameraPosition,dir,Device.vCameraTop);
+            if (adsStage.x > .5f)
+                Msg("[pip_camera] f=%u id=%u session=%u fov=%.4f res=%.4f dir=%.6f,%.6f,%.6f relief_model=%.4f",
+                    Device.dwFrame,unsigned(meta.x),unsigned(meta.z),pip_fov,rs,dir.x,dir.y,dir.z,adsStage.z);
+        }
+    }
+
     const float far_plane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
     Device.fFOV = pip_fov;
     Device.mProject.build_projection(deg2rad(Device.fFOV), Device.fASPECT, VIEWPORT_NEAR, far_plane);
@@ -876,6 +905,11 @@ void CRender::RenderPipScopePass()
         m_bPipScopeReady = true;
     }
 
+    Device.mView = saved_view;
+    Device.vCameraPosition.set(saved_pos);
+    Device.vCameraDirection.set(saved_dir);
+    Device.vCameraTop.set(saved_top);
+    Device.vCameraRight.set(saved_right);
     Device.fFOV = saved_fov;
     Device.mProject = saved_proj;
     Device.mFullTransform = saved_full;

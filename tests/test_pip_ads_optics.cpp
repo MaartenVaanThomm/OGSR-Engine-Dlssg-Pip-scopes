@@ -80,16 +80,26 @@ float4 main(float4 pixel : SV_Position) : SV_Target
     // Mirroring the mesh must not mirror the world.
     float2 uv = pip_ads_axis.w == 5 ? float2(1-tc.x,tc.y) : tc;
     if (pip_ads_stage.x > 1.5) uv = tc - pip_ads_eye.xy;
+    float3 pos = float3((tc-.5)*float2(.024,-.024),.105);
+    if (pip_ads_stage.x > 3.5) pos = float3(0,0,0);
+    else if (pip_ads_stage.x > 2.5)
+    {
+        // Intersect a screen ray with a tilted lens through (0,0,.105).
+        float slope = pip_ads_eye.z;
+        pos /= 1+slope*pos.x/.105;
+        uv = .5+float2(pos.x*sqrt(1+slope*slope),-pos.y)/.024;
+    }
     float2 a = ddx(uv), b = ddy(uv);
     float det = a.x*b.y-b.x*a.y;
-    float3 pos = float3((tc-.5)*float2(.024,-.024),.105);
     AdsLens lens = ads_lens(uv,pixel.xy,pos,a,b,det,true,1.);
     if (!lens.pupil) return float4(-1,-1,-1,-1);
+    if (pip_ads_stage.x > 2.5) return float4(lens.mark,lens.screen);
     if (pip_ads_stage.x > 1.5)
     {
         // Encode the centre of the mark and the actual sampled scene UV independently.
-        float2 src = .5+pip_ads_meta.z*(pip_ads_axis.zw+(tc-lens.screen)/max(pip_ads_stage.y,.01));
-        AdsImage projectedImage = ads_image(lens,uv,src,pip_ads_meta.z/pip_ads_stage.y,a,b,det);
+        float zoom = pip_ads_stage.y > 1.5 ? 1.0 : pip_ads_stage.y;
+        float2 src = .5+pip_ads_meta.z*(pip_ads_axis.zw+(tc-lens.screen)/max(zoom,.01));
+        AdsImage projectedImage = ads_image(lens,uv,src,pip_ads_meta.z/zoom,a,b,det);
         return float4(lens.mark,projectedImage.scene.rg);
     }
     AdsImage optics = ads_image(lens,uv,tc,1.,a,b,det);
@@ -150,6 +160,24 @@ public:
     Frame Render(float mode, float x=0.f, float z=0.f, float phase=1.f, float opticalPower=4.f, float opening=1.f, float radius=.010f, float y=0.f)
     {
         const Packet c{{0,0,0,phase},{0,0,0,mode},{x,y,z,radius},{0,opening,0,opticalPower},{}};
+        context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
+        return Draw();
+    }
+
+    Frame Direct(float power, float x, float y=0.f, float z=0.f, bool fit=true, bool mirror=false, float opening=1.f)
+    {
+        const Packet c{{-x,y,z,1},{0,0,0,mirror ? 5.f : 1.f},
+            {mirror ? -x : x,y,z,fit ? .012f : 0.f},{0,opening,0,4},{0,3,power,.18f}};
+        context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
+        return Draw();
+    }
+
+    Frame Objective(float lensX,float lensY,float scale,float power,float front,float stage,float slope=0.f,bool missingPlane=false)
+    {
+        // Deliberately offset the fallback axis. A valid fit must override it.
+        const Packet c{{lensX,lensY,slope,stage>2.5f ? 1.f : .55f},
+            {.5f/128.f,-.5f/128.f,0,0},{0,0,0,.012f},{0,1,scale,4},
+            {missingPlane ? 4.f : (slope==0.f ? 2.f : 3.f),stage,power,front}};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -248,7 +276,7 @@ Out main(uint id : SV_VertexID)
         ComPtr<ID3D11Buffer> buffer;
         RequireHR(device->CreateBuffer(&cb,nullptr,buffer.GetAddressOf()));
         context->PSSetConstantBuffers(slot("$Globals"),1,buffer.GetAddressOf());
-        const auto render = [&](float phase,float decentre,bool legacy,float walkX=0.f) {
+        const auto render = [&](float phase,float decentre,bool legacy,float walkX=0.f,bool direct=false) {
             std::vector<unsigned char> bytes(layout.Size);
             const auto put = [&](const char* key,Pixel value) {
                 D3D11_SHADER_VARIABLE_DESC d{};
@@ -265,7 +293,7 @@ Out main(uint id : SV_VertexID)
             put("mark_number",{0,legacy ? 2.f : 0.f,.2f,0});
             put("pip_lens_clamp_rect",{0,0,1,1});
             put("pip_ads_meta",{0,1,0,4});
-            put("pip_ads_stage",{0,1,walkX,0});
+            put("pip_ads_stage",direct ? Pixel{0,3,6,.18f} : Pixel{0,1,walkX,0});
             put("pip_ads_eye",{0,0,0,phase});
             put("pip_ads_track",{decentre,0,0,.01f});
             if (std::strcmp(name,"3dss_reticle.ps")!=0)
@@ -285,6 +313,12 @@ Out main(uint id : SV_VertexID)
                     std::abs(a[i].b-b[i].b),std::abs(a[i].a-b[i].a)});
             return peak;
         };
+        const auto directOpen = render(1,0,false,0,true);
+        const auto directBlack = render(1,.005f,false,0,true);
+        CHECK(directOpen[64*side+64].g > .4f);
+        CHECK(directBlack[64*side+64].g < .001f);
+        CHECK_NEAR(change(directOpen,render(1,0,true,0,true)),0.f,.000001f);
+        CHECK_NEAR(change(directBlack,render(1,.005f,true,0,true)),0.f,.000001f);
         const auto open = render(1,0,false);
         const auto closed = render(1,.03f,true);
         const float aligned = change(open,render(1,0,true));
@@ -500,6 +534,124 @@ TEST(PipOptics, RegisteredImageAndInk)
                         CHECK((px.b-prior.b)*x > 0.f && (px.a-prior.a)*x < 0.f);
                     }
                 }
+}
+
+TEST(PipOptics, DirectPupilIsIndependentOfHistory)
+{
+    const pipads::LensSample first{.010f,-.020f,.097f}, shift{-.003f,.002f,.004f};
+    pipads::PupilTracker state{};
+    state.Update(first,{},1.f,1.f/60.f);
+    state.Update(first,shift,1.f,1.f/60.f);
+    for (bool seated : {false,true})
+    {
+        const auto eye = state.Direct(first,shift,seated ? 1.f : .41f,seated);
+        CHECK_EQ(state.seated,seated);
+        CHECK_NEAR(eye.u,.003f,.000001f);
+        CHECK_NEAR(eye.v,-.002f,.000001f);
+        CHECK_NEAR(eye.depth,.004f,.000001f);
+        CHECK_EQ(state.vx,0.f);
+        CHECK_EQ(state.vy,0.f);
+    }
+    const auto rest = state.Direct({.021f,.005f,.099f},{},1.f,true);
+    CHECK_EQ(rest.u,0.f);
+    CHECK_EQ(rest.v,0.f);
+    CHECK_EQ(rest.depth,0.f);
+    pipads::PupilTracker reacquired{};
+    const auto now = reacquired.Direct({.021f,.005f,.099f},shift,1.f,true);
+    CHECK_NEAR(now.u,.003f,.000001f);
+    CHECK_NEAR(now.v,-.002f,.000001f);
+    const auto legacy = state.Update(first,{},1.f,1.f/60.f);
+    CHECK_EQ(legacy.u,0.f);
+    CHECK_EQ(legacy.v,0.f);
+    CHECK_NEAR(legacy.depth,0.f,.000001f);
+}
+
+TEST(PipOptics, DirectStopsAndSensitivity)
+{
+    OpticsProbe probe;
+    const auto at = [](const Frame& data,unsigned x) { return data[64*side+x]; };
+    const auto black = [](const Frame& data) {
+        for (const auto& px : data)
+            if (std::abs(px.r)+std::abs(px.g)+std::abs(px.b)+std::abs(px.a) > .00001f)
+                return false;
+        return true;
+    };
+    const float mm = .001f*.105f/.1016f;
+    float previous = 2.f;
+    for (float power : {1.f,1.81712f,3.30193f,6.f})
+    {
+        const auto image = probe.Direct(power,3.f*mm);
+        const auto centre = at(image,64);
+        CHECK(centre.a < previous);
+        if (centre.a > .001f) CHECK_NEAR(centre.g,1.f,.00001f); // lit ink
+        previous = centre.a;
+        CHECK_NEAR(at(probe.Direct(power,0.f),64).a,1.f,.00001f);
+    }
+    CHECK_NEAR(previous,0.f,.00001f);
+    CHECK(!black(probe.Direct(1.f,4.5f*mm)));
+    CHECK(black(probe.Direct(3.30193f,4.5f*mm)));
+    CHECK(black(probe.Direct(6.f,4.5f*mm)));
+    CHECK(black(probe.Direct(1.f,0.f,0.f,.06f)));
+    CHECK(black(probe.Direct(1.f,0.f,0.f,-.045f)));
+    CHECK(black(probe.Direct(1.f,0.f,0.f,0.f,true,false,0.f)));
+
+    for (bool mirror : {false,true})
+    {
+        const auto right = probe.Direct(1.f,6.f*mm,0,0,true,mirror);
+        const auto left = probe.Direct(1.f,-6.f*mm,0,0,true,mirror);
+        const auto fallback = probe.Direct(1.f,6.f*mm,0,0,false,mirror);
+        CHECK(at(right,92).a < at(right,35).a);
+        float soft = 0.f, sharp = 0.f;
+        for (unsigned d=29;d<=51;++d)
+        {
+            soft = (std::max)(soft,at(right,64+d).a-at(right,70+d).a);
+            sharp = (std::max)(sharp,at(right,63-d).a-at(right,57-d).a);
+        }
+        CHECK(sharp > soft);
+        for (unsigned x=0;x<side;++x)
+        {
+            CHECK_NEAR(at(right,x).a,at(left,127-x).a,.001f);
+            CHECK_NEAR(at(right,x).a,at(fallback,x).a,.001f);
+        }
+    }
+}
+
+TEST(PipOptics, DirectObjectiveRegistration)
+{
+    OpticsProbe probe;
+    const float reach = (.105f+.18f)/.105f;
+    for (float stage : {2.f,3.f})
+        for (float power : {1.f,1.81712f,3.30193f,6.f})
+            for (float scale : {.625f,1.f})
+            {
+                const auto f = probe.Objective(reach*4.5f/side,-reach*2.5f/side,scale,power,.18f,stage);
+                const auto& p = f[61*side+68];
+                CHECK_NEAR(p.r,.5f,.00005f);
+                CHECK_NEAR(p.g,.5f,.00005f);
+                CHECK_NEAR(p.b,.5f,.00005f);
+                CHECK_NEAR(p.a,.5f,.00005f);
+                CHECK_NEAR(f[61*side+69].b,.5f+scale/side,.00005f);
+            }
+    const auto fallback = probe.Objective(.1f,0.f,1.f,6.f,0.f,3.f);
+    CHECK_NEAR(fallback[63*side+64].r,.5f,.00005f);
+    CHECK_NEAR(fallback[63*side+64].g,.5f,.00005f);
+    const auto missing = probe.Objective(.1f,0.f,1.f,6.f,.18f,3.f,0.f,true);
+    const auto& centre = missing[63*side+64];
+    CHECK_NEAR(centre.r,.5f,.00005f);
+    CHECK_NEAR(centre.g,.5f,.00005f);
+    CHECK_NEAR(centre.b,.5f+.5f/side,.00005f);
+    CHECK_NEAR(centre.a,.5f-.5f/side,.00005f);
+    for (float slope : {-.024f,.024f})
+    {
+        const auto f = probe.Objective(0,0,1,1,.18f,3.f,slope);
+        const float dz = .18f/std::sqrt(1.f+slope*slope);
+        const float target = .5f+(.105f/.024f)*dz*slope/(.105f+dz);
+        for (unsigned x : {46u,64u,81u})
+        {
+            CHECK_NEAR(f[64*side+x].b,target,.0003f);
+            CHECK_NEAR(f[64*side+x].a,.5f,.0003f);
+        }
+    }
 }
 
 TEST(PipOptics, LegacyLayersDoNotLeakIntoAds)

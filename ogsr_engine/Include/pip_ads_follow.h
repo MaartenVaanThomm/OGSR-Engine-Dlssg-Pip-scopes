@@ -1,0 +1,181 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+
+namespace pipads
+{
+// Classic ADS, driven once per simulation step by the unmodified aim direction.
+// The caller owns ADS blending, locomotion, camera effects and the shot ray.
+struct FollowView
+{
+    // Absolute X-Ray setHPB angles in radians. Shift along the resulting
+    // right/up axes in metres. speed is the angular follow rate in 1/s.
+    float heading{}, pitch{}, roll{}, x{}, y{}, speed{4.f};
+
+    void Reset() { *this = FollowView{}; }
+
+    void Update(float aimHeading, float aimPitch, float seconds)
+    {
+        if (seconds == 0.f)
+            return; // Freeze the complete filter history during pause.
+        if (!std::isfinite(aimHeading) || !std::isfinite(aimPitch))
+        {
+            Reset();
+            return;
+        }
+        if (!ready || !std::isfinite(seconds) || seconds < 0.f || seconds > .4f)
+        {
+            Reset();
+            heading = aimHeading;
+            pitch = aimPitch;
+            previousH = smoothH = aimHeading;
+            previousP = smoothP = aimPitch;
+            eye = head = Orientation::FromHPB(aimHeading, aimPitch, 0.);
+            ready = true;
+            return;
+        }
+
+        const double dt = (std::max)(.0005, double(seconds));
+        // A rightward look decreases X-Ray heading. Measure actual changes
+        // after pitch limits and input scaling, including the +/-pi seam.
+        const double step = 125. * rad * dt;
+        const double u = Wrap(previousH - aimHeading) / step;
+        const double v = Wrap(previousP - aimPitch) / step;
+        previousH = aimHeading;
+        previousP = aimPitch;
+
+        const double control = Unit(25. * dt);
+        smoothH = Wrap(smoothH + control * Wrap(aimHeading - smoothH));
+        smoothP = Wrap(smoothP + control * Wrap(aimPitch - smoothP));
+
+        // The lean available at the beginning of the step supplies the bank
+        // target. Keep the two stages in order through a sudden reversal.
+        bankDegrees = Approach(bankDegrees, 30. * lean, dt * 8.);
+        const double response = 3. + 7. * Unit((u + v - .5) / 1.5);
+        leanDemand = Approach(leanDemand, std::clamp(-u, -1., 1.), dt * response);
+        lean = Approach(lean, leanDemand, dt * 12.);
+
+        const double drive = Unit(std::abs(u) + std::abs(v) - 1.);
+        speed = float(Approach(speed, 4. + 12. * drive, dt * 5.));
+        headRate = Approach(headRate, 2. + 14. * drive, dt * 5.);
+        const auto target = Orientation::FromHPB(smoothH, smoothP, bankDegrees * rad);
+        const double lagDt = (std::min)(dt, .033333);
+        eye.Towards(target, lagDt * speed);
+        head.Towards(target, lagDt * headRate);
+        const double h = eye.Heading(smoothH);
+        const double p = eye.Pitch();
+        heading = float(h);
+        pitch = float(p);
+        // Only the independently tracked head supplies the presented roll.
+        roll = float(.43 * head.Bank(smoothH));
+
+        const double responseXY = -std::expm1(-11.2 * seconds);
+        x = float(-.006 * side.Track(Wrap(aimHeading - h) / (3. * rad), responseXY));
+        y = float(.0033 * lift.Track(Wrap(aimPitch - p) / (2. * rad), responseXY));
+    }
+
+private:
+    static constexpr double pi = 3.14159265358979323846;
+    static constexpr double rad = pi / 180.;
+    static double Unit(double t) { return std::clamp(t, 0., 1.); }
+    static double Wrap(double angle) { return std::remainder(angle, 2. * pi); }
+    static double Approach(double value, double target, double alpha)
+    {
+        const double error = target - value;
+        return std::abs(error) < 1.e-4 ? target : value + Unit(alpha) * error;
+    }
+
+    struct Offset
+    {
+        double prior{}, goal{}, position{};
+
+        double Track(double error, double alpha)
+        {
+            const bool sameSide = error * prior > 0.;
+            if (sameSide && std::abs(error) < std::abs(prior) && position * error >= 0.)
+            {
+                // Transport the offset with the closing angle. Cancel any
+                // outstanding outward travel without snapping on reversal.
+                position *= (std::max)(1. - alpha, error / prior);
+                goal = position;
+            }
+            else
+            {
+                const double change = sameSide ? goal - prior : 0.;
+                goal = std::clamp(error + change, -1., 1.);
+                position += alpha * (goal - position);
+            }
+            prior = error;
+            return position;
+        }
+    };
+
+    // Unit quaternion in X-Ray coordinates. Spherical interpolation keeps
+    // coupled horizontal, vertical and banking motion on a single short arc.
+    struct Orientation
+    {
+        double i{}, j{}, k{}, w{1.};
+
+        static Orientation FromHPB(double h, double p, double b)
+        {
+            // Ry(-heading) Rx(-pitch) Rz(-bank), matching Fmatrix::setHPB.
+            const double sh = std::sin(-.5 * h), ch = std::cos(.5 * h);
+            const double sp = std::sin(-.5 * p), cp = std::cos(.5 * p);
+            const double sb = std::sin(-.5 * b), cb = std::cos(.5 * b);
+            return {ch * sp * cb + sh * cp * sb, sh * cp * cb - ch * sp * sb,
+                    ch * cp * sb - sh * sp * cb, ch * cp * cb + sh * sp * sb};
+        }
+
+        void Towards(Orientation goal, double t)
+        {
+            double dot = i * goal.i + j * goal.j + k * goal.k + w * goal.w;
+            if (dot < 0.)
+            {
+                dot = -dot;
+                goal = {-goal.i, -goal.j, -goal.k, -goal.w};
+            }
+            if ((std::max)({std::abs(i - goal.i), std::abs(j - goal.j),
+                            std::abs(k - goal.k), std::abs(w - goal.w)}) <= 1.e-4)
+            {
+                *this = goal;
+                return;
+            }
+
+            double a = 1. - t, b = t;
+            if (dot < .9999)
+            {
+                const double angle = std::acos(dot);
+                const double scale = 1. / std::sin(angle);
+                a = std::sin(angle * a) * scale;
+                b = std::sin(angle * b) * scale;
+            }
+            const double di = a * i + b * goal.i, dj = a * j + b * goal.j;
+            const double dk = a * k + b * goal.k, dw = a * w + b * goal.w;
+            const double inv = 1. / std::sqrt(di * di + dj * dj + dk * dk + dw * dw);
+            *this = {di * inv, dj * inv, dk * inv, dw * inv};
+        }
+
+        double Heading(double atPole) const
+        {
+            const double right = 2. * (i * k + w * j);
+            const double forward = 1. - 2. * (i * i + j * j);
+            return right * right + forward * forward < 1.e-20 ? atPole : std::atan2(-right, forward);
+        }
+        double Pitch() const { return std::asin(std::clamp(2. * (j * k - w * i), -1., 1.)); }
+        double Bank(double atPole) const
+        {
+            const double elevation = 2. * (j * k - w * i);
+            if (std::abs(elevation) > .999999)
+                return Wrap((elevation > 0. ? -1. : 1.) * Heading(atPole) - 2. * std::atan2(k, w));
+            return std::atan2(-2. * (i * j + w * k), 1. - 2. * (i * i + k * k));
+        }
+    };
+
+    bool ready{};
+    double previousH{}, previousP{}, smoothH{}, smoothP{};
+    double leanDemand{}, lean{}, bankDegrees{}, headRate{2.};
+    Orientation eye{}, head{};
+    Offset side{}, lift{};
+};
+} // namespace pipads
