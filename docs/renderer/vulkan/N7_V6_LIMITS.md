@@ -171,6 +171,17 @@ From the R4 pictures of the scouting run on `928e23e9e` (`D:\VKN7\V6\scout4\<vie
 | The AS Val is in hand | `N7PLACE at update=100` and `600` of `scout4val\day-r4-a\game.log` show `item=wpn_val` |
 | The Val HUD model names that texture | vanilla `w_val.ltx`: `[wpn_val]` has `hud = wpn_val_hud`, whose `visual` is `weapons\val\wpn_val_hud.ogf` (SHA-256 `a3c85bc1bb21b4dc5711c55465471f60cb14d43156fa8bcd13feccc56d264f19`); it names `wpn\wpn_vss`, `wpn\wpn_bullet1_545`, `wpn\wpn_upgrade` and `act\act_arm_perchatka`, and no `wpn\wpn_val` |
 
+## The `sun` view moved (revision of 28 December 2026)
+
+Reason: the first `sun` camera (08:00, `day` spot) faced away from the sun, so `no_shafts` changed no pixel above the rule and no bright area existed. The view is now config 12 of [the sun search](N7_V6_SUNSEARCH.md), chosen by a rule committed before its runs.
+
+| | |
+|---|---|
+| Spot | -194, -18.52, -210, yaw -99, pitch 0, **21:00**, replay without input; the sun is in the picture |
+| Shafts | vanilla's 0.15, unchanged. `no_shafts` stays the fault. In R4 the shafts are a veil over the whole frame, strongest round the sun, not narrow beams: the fault shows that the pass was switched, not the shape of a shaft |
+| Candidates, minimums | unchanged (800 to 1200; `opaque`, `unlit`, `grass`, `sky`, `weapon`, `ui` 20000) |
+| Seen in game | no: spot from collision data, judged from R4 captures |
+
 ## Control and planted fault in one run
 
 The test DLL runs once per viewpoint with `OGSR_VK_V5_FAULT=<name>` and `OGSR_VK_V5_FAULT_FROM=<play>`: four scored frames F1 to F4, F1 and F2 before that play, F3 and F4 from it on. `vk`, `vk-b` and the R4 runs capture all four.
@@ -259,7 +270,7 @@ At step 3, before anything is hashed: `python -B tools/vulkan_research/trim_v6_r
 | View | Game clock |
 |---|---|
 | `day`, `shots`, `lamp` | 13:05 |
-| `sun` | 08:00 |
+| `sun` | 21:00 |
 | `night` | 23:00 |
 | preview video | 10:00 |
 
@@ -281,7 +292,7 @@ V6 makes no claim about any of these unless the owner session records it.
 | Equipment and combat | sidearm, knife, bolt, grenade, iron-sight transition, reload, sprint and holster; a moving NPC unless scouting finds one in `day` |
 | Lights and interiors | flashlight, doorway transition, near-wall shadows, lamp flares |
 | Menus and overlays | inventory drag, trade, dialogue, loot, map text, damage feedback, interaction prompts, focus loss |
-| Weather and time | dusk, low sun shafts, dry haze, changing wind, rain and thunder (refused by name) |
+| Weather and time | dusk other than the one `sun` spot at 21:00, dry haze, changing wind, rain and thunder (refused by name) |
 | Effects | moon, scope lens, near-terrain parallax, temporal AA, distortion surfaces, levels other than Cordon |
 | Settings | restart-only options (texture LOD, AO, fullscreen, inactive window) and menu persistence, beyond what the option tests list |
 | Foliage | distant LOD under changing wind |

@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 28 December 2026. Replaces the partial freeze of `94d8060e8` (same author, 27 December 2026). Offscreen run and build tests by worker D; animation checks by worker B (all Claude Sonnet 5.6 unless their files say otherwise).
 
-**Status: not signable yet. Scouting has to be repeated on these binaries before anything is signed.** `v6_r4_limits.json` is `draft`; its binary and launcher pins are those of this list. No game or GPU run was made to write this list.
+**Status: step 3 done, waiting for the lead's signature.** Scouting was repeated on these binaries; `v6_r4_limits.json` is `draft`. No game or GPU run was made to write this list.
 
 ## Source
 
@@ -26,42 +26,41 @@ Build head `928e23e9e` on `vulkan-n7-v6-d`. The later commits (to `e7ad37476`) c
 
 `v6_freeze.py pins` accepted `xrEngine.exe` and both DLLs (no fault names in the release DLL, fault-from switch in the test DLL); the limits file pins these three.
 
-## Run inputs, as they are now
+## Run inputs, as they are now (step 3, 28 December 2026)
 
-| Input | SHA-256 | Check |
-|---|---|---|
-| `V6\Run-V6.ps1` | `4f6f3bc46da5add29c0eaff23b0c9ec14e8a2f235e716a7999076430feb44d1d` | equals the limits pin |
-| `V6d\Run-V6Val.ps1` | `52156b8a66fcb0595d72d9691d431e69fb134f8bc57b20c9df834811aae9d915` | equals the limits pin |
-| `V6\lamp\Run-V6Lamp.ps1` (lamp spot search only) | `5fbe0259a4becdf4a8e4cfdce58216a01983eaf6c094c8b19c6bd6db7a22d6ea` | equals `expected.sha256`; not pinned in the limits |
-| `V6\tools\make_view_script.py` | `c5b1192123fe2b3984886238c113551f35b9b74fef4ef92b9cf65fa2f209aa6b` | |
-| `v6_r4_limits.json` | `08c0d3361a5dced07930764d3f51b1ec5e45b03125a6614ec26fb3cd54e14139` | binary pins re-pinned; `must_plays` added (day 900, shots 995); `val_weapon_texture` corrected |
-| `check_run.py` | `c15da097fa90a2d7b0f7622bb5d1d7e3cec7c12f576ad7ba865a7732aec593f4` | |
-| replay `views\day.imr`, `views\lamp.imr` | `9285e0e648e73294438fb304a08589a48698468cb1bb331b5fe249ef0a02437a` | `imr_sha256` still empty (untrimmed) |
-| replay `views\night.imr` | `03f0ea2eef5184aa788860203697af1686155621d1f012a362db76cc5533a082` | same |
-| replay `views\shots.imr` | `a00741794c91a43e34dbdcdc1633bcd44510fdfa1218c19ff0c9676a39106fdd` | same |
-| replay `views\sun.imr` | `8810ca1666a54692ea8873c403f17b3247778babcb5d8eaf8f1ca57b524d1c44` | same |
-| save `all.sav` | `0efb22eb6d401180b503e19435d2a99e568544844c112e9b8fb5b3df9fcf96dd` | limits pin and `expected.sha256` |
-| `v4.ltx` | `8d7e560f9e71740d28ae15d0a2fb078babf9037aa673d4549e886a77db23b7ec` | limits pin |
-| sunless ltx | `44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed` | limits pin |
-| `day` and `shots` script | `71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75` | regenerated, equals the pin |
-| `night` script | `9402cd7050c4b36d907a89d8461e15b7a3a9b80d9b75291a4d9eaa2ab739c021` | regenerated, equals the pin |
-| `sun` script | `8e96dc72dfb8cf3ca09709ae7f745e695f93fafbc63e835aff4864d59bb3dd17` | regenerated, equals the pin |
-| `lamp` script | `93222d7f854150151e8d98d26870c6316cc64efd52e1ea16cf06f0730e728852` | regenerated, equals the pin |
-| Val script | `40f04b840235df1d5688226434ffed5c6d86f43121a5d9766d08e7c7f6603dcc` | regenerated, equals the pin |
+| Input | SHA-256 |
+|---|---|
+| `v6_r4_limits.json` (`draft`) | `53e713d734c837212da35764835a12fcba58ab8457400b0c74571fe3ff09e53d` |
+| scorer digest, trimmed tree | `0d6b6e955e70d9008291f34bd5489f3a00e5039e8cfc9a85acec899c6a8aa720` |
+| `check_run.py` | `49f45ead89c99d043e8c59bd1f50ae61ea12b85a65a3e0efb921b50a7d55a5ce` |
+| `V6\Run-V6.ps1` | `4f6f3bc46da5add29c0eaff23b0c9ec14e8a2f235e716a7999076430feb44d1d` |
+| `V6d\Run-V6Val.ps1` | `52156b8a66fcb0595d72d9691d431e69fb134f8bc57b20c9df834811aae9d915` |
+| `V6\tools\make_view_script.py` | `6fbdc8be93e8e7dbf108c75a5eb444bed838aabe353d4043c74ea071399810b4` |
+| replay `views\\day.imr` (trimmed) | `8714b451eb46813bf42e9918a0824aba58511658eff6cb5c282d7daf32a51a58` |
+| replay `views\\night.imr` (trimmed) | `3355cda5992164f583e35067eaf8cc963c49e82813fb99d0c020d42cc0e6da64` |
+| replay `views\\sun.imr` (trimmed) | `a57b337c59013d47d2902452eab2a470532140ef4bfe7706c49208c620d39d92` |
+| replay `views\\shots.imr` (trimmed) | `027656f5a3dd5b3a0f98fa14a14e51054b624b15fa76182c71d71a149b10d341` |
+| replay `views\\lamp.imr` (trimmed) | `84518195994ea35b2d8bc46798de2b66aff0bb3cade91392af5ccdddbfccb84a` |
+| script `day` | `71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75` |
+| script `night` | `9402cd7050c4b36d907a89d8461e15b7a3a9b80d9b75291a4d9eaa2ab739c021` |
+| script `sun` | `e3801b13b77c45a201007893b62fdfd5838975b9f239858b1951c1f969f5f7fc` |
+| script `shots` | `71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75` |
+| script `lamp` | `93222d7f854150151e8d98d26870c6316cc64efd52e1ea16cf06f0730e728852` |
+| Val script | `40f04b840235df1d5688226434ffed5c6d86f43121a5d9766d08e7c7f6603dcc` |
+| census `v6_census/day.json` (LF) | `22850f2c080b3d4354d3f6417e34f7355ca335e254219938eea33f85a6b268f1` |
+| census `v6_census/night.json` (LF) | `4ec261e3f05eee6b69748664c8c5249d2a91ec3a0cd36c25f20356571c5c1263` |
+| census `v6_census/sun.json` (LF) | `714f19ecdee0cebb223e9b39ca1ccb2440f85f5ac4e2887669847c2bddda399e` |
+| census `v6_census/shots.json` (LF) | `659c54501a07461ad52c0f184dc574ede0a96f7069ea57f74072077c43124523` |
+| census `v6_census/lamp.json` (LF) | `771c6bea3021927cbf727816fbd25ae0b54e17a4193f9199eaf1116b54e3a5a3` |
+| save `all.sav` | `0efb22eb6d401180b503e19435d2a99e568544844c112e9b8fb5b3df9fcf96dd` |
+| `v4.ltx` | `8d7e560f9e71740d28ae15d0a2fb078babf9037aa673d4549e886a77db23b7ec` |
+| sunless ltx | `44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed` |
 
-Reference scorer digest (`score_v5.digest()`, untrimmed tree): `4c21226d0ae779f654a7ba59390ce23e10642bd1e1bb3b90f4394e8d161cae51`. `scorer_sha256` stays empty until the replays are trimmed. The ltx and save values were not regenerated; recent run records show the same `v4.ltx` and save.
+The binary, launcher and scorer pins in the limits are those of this list.
 
 ## Does not match
 
-| Where | Holds | Now |
-|---|---|---|
-| `expected.sha256` `V6\Run-V6.ps1` | `166c155f...` | `4f6f3bc4...` |
-| `expected.sha256` `make_view_script.py` | `44b76d19...` | `c5b11921...` |
-| `expected.sha256` `V6d\src\...\check_run.py` | `adcad8cc...` | `c15da097...` |
-| `expected.sha256` `V6d\src\bin_x64\xrEngine.exe` | `f9bf538c...` | `0a9c0b54...` (the 928e23e9e build output) |
-| `expected.sha256` | no entry for `cand-928e23e9e`, `off-cand-928e23e9e`, `Run-V6Val.ps1` or the limits file; still lists `views\pond.imr` (view removed) | |
-
-`expected.sha256` is `D:\VKN7\o\dispatch\expected.sha256`, read by `preflight.ps1`. It was not changed here (the coordinator updates it).
+`D:\VKN7\o\dispatch\expected.sha256` (the coordinator updates it) predates this step: the limits file, `check_run.py`, `make_view_script.py` and the replays have changed.
 
 ## Tests
 
@@ -83,12 +82,10 @@ Reference scorer digest (`score_v5.digest()`, untrimmed tree): `4c21226d0ae779f6
 
 | Item | Why | When |
 |---|---|---|
-| trimmed replays, `imr_sha256` | `trim_v6_replays.py` needs each view's signed frames | after scouting and the census |
-| `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers | after the trim |
-| `census_file`, `census_sha256`, `frames`, `fault_from`, `must_plays`, class minimums | scouting decides them | census, then the lead signs |
+| `status`, `approver` | the lead signs | step 4 |
 | `r4_empty_entries`, `val_r4_empty_entries` | measured on the final R4 references | after signing |
 
-Untrimmed replays in `D:\VKN7\V6\views` are what scouting runs. If a launcher or a scorer file changes later, its pin here is void. Earlier scouting (`V6\scout2`, on `4a90b639`) and the lamp spot runs (on `4a023411`) are not references for these binaries.
+If a launcher, a scorer file or a replay changes, its pin here is void.
 
 ## First scouting run
 

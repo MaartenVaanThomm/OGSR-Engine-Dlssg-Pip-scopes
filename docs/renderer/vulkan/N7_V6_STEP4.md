@@ -1,87 +1,29 @@
 # N7 V6 step 4 package (for the lead)
 
-Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 28 December 2026.
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 28 December 2026. Runs made by the Vulkan coordinator. Replaces the first package of the same day (commit `f76ca9a54`, two `sun` blockers, both resolved below).
 
-**Not signable as it stands: two `sun` blockers (below).** Everything here is from R4 alone: `D:\VKN7\V6\scout4` (25 runs on `928e23e9e`, all accepted) and `D:\VKN7\V6\noshafts\r4-noshafts`. No Vulkan run. Nothing below is applied to the limits file except `must_plays`; no replay is trimmed; no threshold or rule is changed.
+**For signing: frames, `fault_from`, class minimums and pins of all five views and Val.** The limits file holds them as a proposal (`status` `draft`, no approver). R4 only; no Vulkan run was made.
 
-## After the lead's review (28 December 2026)
-
-| Item | State |
+| Item | SHA-256 |
 |---|---|
-| `day`, `night`, `shots`, `lamp` | frames and `fault_from` accepted as proposals |
-| `lamp` `unlit` 20,000 | accepted |
-| `night` F1 to F3 tutorial hint over the fire | accepted |
-| `sun` | new R4 search: [N7_V6_SUNSEARCH.md](N7_V6_SUNSEARCH.md) |
-| Trim, scorer digest, pins | wait until `sun` is settled |
-
-### AS Val run (`D:\VKN7\V6\scout4val\day-r4-a`, run by the coordinator)
-
-This replaces deviation 2 and the "not verified" state of the Val texture below.
-
-| Check | Result |
-|---|---|
-| Exe, replay, ltx, save | those of `day`'s `r4-a`; the script equals the `val_script_sha256` pin |
-| `check_run.py` | accepted (`r4`) |
-| `hudparts` | `pm:wpn\wpn_vss` (also `pm:act\act_arm_perchatka`, `pm:wpn\wpn_bullet1_545`); `N7PLACE item=wpn_val` |
-| `val_weapon_texture` `wpn\wpn_val` | **does not match**: the drawn texture is `wpn\wpn_vss` |
-| World | depth equals `day`'s outside the two weapons on all eight plays |
-
-| Class | F1+F2 (900, 1050) | F3+F4 (1100, 1150) | `day` minimum |
-|---|---|---|---|
-| `sky` | 946,434 | 947,046 | 20,000 |
-| `weapon` | 738,918 | 713,838 | 20,000 |
-| `ui` | 359,780 | 352,577 | 20,000 |
-| `grass` (derived) | 242,952 | 240,691 | 20,000 |
-| `unlit` (derived) | 5,444,496 | 5,471,225 | 20,000 |
-
-**Applied after the lead's approval:** `val_weapon_texture` is `wpn\wpn_vss` (criteria, "The AS Val's texture"). The weapon is the AS Val; it shares the VSS texture. The lead also approved the two extra runs of the `sun` search.
-
-All met. `grass` is derived with `day`'s `r4-nograss` run, outside both weapons; `unlit` is the rest of the geometry, since `day` has no sunlit pixel. Script and numbers: `D:\VKN7\V6\census\val.py`, `val.txt`.
-
-## Blockers, both on `sun`
-
-| Finding | Measured | Needed | Cause |
-|---|---|---|---|
-| The `no_shafts` fault cannot be detected | R4 with shaft intensity 0 differs from R4 in **0** pixels under the bad-pixel rule, on all 9 candidate plays | 200 good to bad over F3+F4 | the shafts are there but faint: on plays 800, 1000 and 1200, the three compared raw, at most 4/255 in the presented picture (20,409 to 40,876 pixels of `combined` differ by any amount); the rule counts above 6/255. The log of the run shows `shafts=0.00000` |
-| The highlight check would be invalid | R4 `encoded` above 1.02: 3,220 pixels on the four chosen plays; the best four of all nine give 4,932 | 20,000 | this spot and hour have little bright area (largest play: 2,417) |
-
-Consequence of the first: a V6 pass says nothing about sun shafts at these settings, whichever fault `sun` uses.
-
-### Proposals (the lead decides; none applied)
-
-| # | For | Proposal | Cost |
-|---|---|---|---|
-| A (recommended) | both | a new `sun` spot or hour, chosen by a rule fixed beforehand (R4 only): H at least 20,000 over four plays and, with shafts 0, at least 200 pixels over the bad-pixel rule on two | R4 scouting and a new census of `sun`; no rule changes |
-| B | fault only | replace `no_shafts` on `sun` by another planted fault with an R4-measurable effect; state that shafts have no gate | a rule change; does not solve the highlight area |
-| C | highlight only | lower the 20,000 minimum | loosens a rule; not recommended |
-
-No other spot has been searched, so A is not known to be possible.
-
-## Observed events (`must_plays`, committed in `90bac6820` before the census)
-
-| View | Play | Event |
-|---|---|---|
-| `shots` | 995 | firing: muzzle flash, ammo 24 to 22 |
-| `day` (and Val) | 900 | the walking NPC, whole and largest |
-| `night`, `sun`, `lamp` | — | none required |
+| `v6_r4_limits.json` | `53e713d734c837212da35764835a12fcba58ab8457400b0c74571fe3ff09e53d` |
+| scorer digest (`scorer_sha256`, trimmed tree) | `0d6b6e955e70d9008291f34bd5489f3a00e5039e8cfc9a85acec899c6a8aa720` |
 
 ## Proposed frames
 
-| View | `must_plays` | F1 to F4 | `fault_from` | Smallest size/need | Replay would end at |
+| View | `must_plays` | F1 to F4 | `fault_from` | Smallest size/need | Replay ends at |
 |---|---|---|---|---|---|
 | `day` | 900 | 900, 1050, 1100, 1150 | 1100 | 12.18 | 1180 |
 | `night` | — | 800, 850, 900, 1100 | 900 | 2.46 | 1130 |
-| `sun` | — | 850, 1100, 1150, 1200 | 1150 | 9.62 | 1230 |
+| `sun` | — | 950, 1000, 1050, 1100 | 1050 | 21.39 | 1130 |
 | `shots` | 995 | 800, 900, 995, 1005 | 995 | 5.07 | 1035 |
-| `lamp` | — | 800, 850, 900, 950 | — | 2.89 | 980 |
+| `lamp` | — | 800, 850, 900, 950 | 900 (inert) | 2.89 | 980 |
 
-`lamp` has no control or fault run, so no `fault_from` (the census prints 900).
+Val uses `day`'s frames. `lamp` has no control or fault run; its `fault_from` is written because the scorer requires the third census frame, and nothing reads it otherwise.
 
 ## Class sizes (pixels) and minimums
 
-Proposed minimums are the listed ones, unchanged, plus one addition for `lamp`.
-
-| View | Class | F1+F2 | F3+F4 | Listed minimum |
+| View | Class | F1+F2 | F3+F4 | Minimum |
 |---|---|---|---|---|
 | `day` | `unlit` | 5,283,005 | 5,260,382 | 20,000 |
 | `day` | `grass` | 243,576 | 240,764 | 20,000 |
@@ -95,83 +37,113 @@ Proposed minimums are the listed ones, unchanged, plus one addition for `lamp`.
 | `night` | `weapon` | 901,286 | 924,013 | — |
 | `night` | `ui` | 401,131 | 386,686 | — |
 | `night` | `effects` | 48,179 | 98,418 | — |
-| `night` | `self_lit` | 0 | 5 | — |
-| `sun` | `unlit` | 1,649,910 | 1,637,846 | 20,000 |
-| `sun` | `opaque` | 2,359,088 | 2,338,719 | 20,000 |
-| `sun` | `grass` | 192,435 | 193,969 | 20,000 |
-| `sun` | `sky` | 2,253,631 | 2,277,271 | 20,000 |
-| `sun` | `weapon` | 917,736 | 924,995 | 20,000 |
-| `sun` | `ui` | 408,445 | 407,768 | 20,000 |
-| `sun` | `effects` | 503,844 | 65,400 | — |
+| `sun` | `unlit` | 1,036,227 | 1,038,290 | 20,000 |
+| `sun` | `opaque` | 2,404,213 | 2,405,919 | 20,000 |
+| `sun` | `grass` | 718,603 | 729,285 | 20,000 |
+| `sun` | `sky` | 2,293,077 | 2,292,785 | 20,000 |
+| `sun` | `weapon` | 920,680 | 906,521 | 20,000 |
+| `sun` | `ui` | 427,895 | 427,821 | 20,000 |
+| `sun` | `effects` | 2,088 | 2,110 | — |
 | `shots` | `unlit` | 3,989,286 | 4,328,193 | 20,000 |
 | `shots` | `grass` | 183,450 | 226,320 | — |
 | `shots` | `sky` | 2,275,787 | 1,812,549 | 20,000 |
 | `shots` | `weapon` | 924,277 | 1,005,738 | 20,000 |
 | `shots` | `ui` | 385,897 | 367,916 | 20,000 |
 | `shots` | `effects` | 897,148 | 202,990 | 20,000 |
-| `lamp` | `unlit` | 6,462,896 | 6,453,621 | — |
+| `lamp` | `unlit` | 6,462,896 | 6,453,621 | 20,000 |
 | `lamp` | `weapon` | 909,904 | 919,179 | 20,000 |
 | `lamp` | `ui` | 389,604 | 389,647 | 20,000 |
 | `lamp` | `self_lit` | 57,826 | 57,826 | 20,000 |
 
-| Point | |
-|---|---|
-| Every listed measurable minimum | met in all five views |
-| `lamp` addition (the criteria require `unlit` or `opaque` from this census) | propose `unlit` 20,000; `opaque` is 0 |
-| `self_lit` | listed only in `lamp`: 20,000 (floor 2,000); 28,913 on every candidate play. Elsewhere at most 4 |
-| `trees` (`day`), `local_lit` (`night`) | not measurable from R4; first checked by the blind check |
+Every measurable minimum is met. Changed since the first draft: `lamp` gains `unlit` 20,000 (accepted). `self_lit` is listed only in `lamp` (20,000; 28,913 on every candidate play). `trees` (`day`) and `local_lit` (`night`) are first checked by the blind check.
+
+### AS Val (`D:\VKN7\V6\scout4val\day-r4-a`)
+
+`check_run.py` accepted; same exe, replay, ltx and save as `day`; script equals `val_script_sha256`; `N7PLACE item=wpn_val`; `pm` entry `wpn\wpn_vss` (the texture is shared with the VSS; the weapon is the AS Val). That run was made before the replays were trimmed.
+
+| Class | F1+F2 | F3+F4 | `day` minimum |
+|---|---|---|---|
+| `sky` | 946,434 | 947,046 | 20,000 |
+| `weapon` | 738,918 | 713,838 | 20,000 |
+| `ui` | 359,780 | 352,577 | 20,000 |
+| `grass` (derived with `day`'s `r4-nograss`) | 242,952 | 240,691 | 20,000 |
+| `unlit` (derived: the rest of the geometry) | 5,444,496 | 5,471,225 | 20,000 |
 
 ## Fault sizes
 
-| View | Fault | R4 `effects` on F3+F4 | Required | Vulkan would have to turn |
-|---|---|---|---|---|
-| `night` | `no_particles` | 98,418 (the campfire view; not separated by source) | at least 40,000: **met** | at least 49,209 pixels |
-| `shots` | `no_particles` | 202,990 | at least 40,000: met | at least 101,495 pixels |
-| `day` | `blend_linear` | (no class) | 200 good to bad | not measurable from R4 |
-| `sun` | `no_shafts` | 0 pixels in R4 | 200 good to bad | **blocker** |
+| View | Fault | R4 figure on F3+F4 | Needed |
+|---|---|---|---|
+| `night` | `no_particles` | 98,418 `effects` pixels | at least 40,000: met; Vulkan must turn at least 49,209 |
+| `shots` | `no_particles` | 202,990 `effects` pixels | at least 40,000: met; Vulkan must turn at least 101,495 |
+| `day` | `blend_linear` | no class | 200 good to bad, not measurable from R4 |
+| `sun` | `no_shafts` | 7,348,754 pixels bad with shafts 0 | 200 good to bad (search asked 400): met |
 
-`night` `effects` varies with the flame (16,779 to 75,838 per play); play 900 carries most of F3+F4.
+## Highlight check and `sun`
 
-## Repeat and `lamp` negative control (chosen frames)
+| Item | |
+|---|---|
+| Highlight check | moved to `lamp`, rules unchanged; R4 area on the four chosen plays 115,850 pixels (the decision text says 115,870), needed 20,000 |
+| H on `sun`, information only | 1,422 |
+| `sun` view | search config 12 (spot D, 21:00); smallest ratio 10.70 (`ui`), configs 9 and 10 at 10.69 and 10.60; `r4-b` passed the repeat gate |
+
+## Repeat and `lamp` control
 
 | Check | Result |
 |---|---|
-| `r4-a` against `r4-b`, every view, every stage | 0 bad pixels, exposure identical |
-| `lamp` `self_lit` control, `encoded`, plays 800, 850, 900, 950 | `r4-noemissive` fails and `r4-b` passes on every play |
-| Dry weather lines | `rain=0 wetness=0 thunderbolt=0` |
-| `N7PLACE applied` | exactly once in each of the 25 logs |
+| `r4-a` against `r4-b`, `day`, `night`, `shots`, `lamp`, chosen plays, every stage | 0 bad pixels, exposure identical |
+| `sun` (config 12), chosen plays | repeat gate passed |
+| `lamp` `self_lit` control, plays 800 to 950 | `r4-noemissive` fails and `r4-b` passes on each |
 
 ## Weapon textures
 
-| Key | Value | State |
-|---|---|---|
-| `weapon_texture` | `wpn\wpn_ak74` | verified: `st` entry in the `hudparts` lines of the five `r4-a` runs (45 lines, one part list) |
-| `val_weapon_texture` | `wpn\wpn_val` | **not verified on these binaries** |
+`weapon_texture` `wpn\wpn_ak74` (verified in the `r4-a` logs); `val_weapon_texture` `wpn\wpn_vss` (verified, above).
+
+## Step 3 as done
+
+| Done | |
+|---|---|
+| Limits | `frames`, `fault_from`, `census_file`, `census_sha256`, `imr_sha256`, `scorer_sha256`; `sun` time and script pin; `lamp` `unlit` |
+| Census reports | committed in `tools\vulkan_research\v6_census\` |
+| Replays | trimmed in `D:\VKN7\V6\views` (backups `*.bak-pretrim`); `check_run.py` `PLAY_FRAMES` rewritten |
+| Pins | `v6_freeze.py pins` on `cand-928e23e9e`: binary and launcher pins unchanged |
+| Tests | 184 tool tests OK after the trim; 109 (limits, freeze, scorer) OK after the last census edit |
+| Scorer's own checks | `check_census`, `check_sizes`, fault frames: pass for all five views |
+
+| View | Script pin | Replay pin | Census pin (first 16 hex) |
+|---|---|---|---|
+| `day` | `71d680096abbd8c0` | `8714b451eb46813b` | `22850f2c080b3d43` |
+| `night` | `9402cd7050c4b36d` | `3355cda5992164f5` | `4ec261e3f05eee6b` |
+| `sun` | `e3801b13b77c45a2` | `a57b337c59013d47` | `714f19ecdee0cebb` |
+| `shots` | `71d680096abbd8c0` | `027656f5a3dd5b3a` | `659c54501a07461a` |
+| `lamp` | `93222d7f85415015` | `84518195994ea35b` | `771c6bea3021927c` |
+
+## Still open before or at signing
+
+| # | Item |
+|---|---|
+| 1 | No run has used the pinned `sun` view script or any trimmed replay. The `sun` census runs loaded the search script, which differs from the pinned one only by the read-only creature log and by `-194` written for `-194.0`. A check run of `sun` before signing is recommended (command below); step 5 covers the trimmed replays of all views |
+| 2 | `o\dispatch\expected.sha256` needs the new limits file, `check_run.py`, `make_view_script.py` (`6fbdc8be…`), the five replays |
+| 3 | The Astra review of the complete package |
+
+`pwsh -NoProfile -File D:\VKN7\V6\Run-V6.ps1 -Stage r4 -Exe D:\VKN7\V6d\cand-928e23e9e\xrEngine.exe -Viewpoints sun -Only r4-a -OutRoot D:\VKN7\V6\pincheck` (four frames, about 1.1 GB). Its planes should equal those of `sunsearch\cfg12-r4-a` at plays 950 to 1100.
 
 ## Deviations
 
 | # | Deviation |
 |---|---|
-| 1 | the two `sun` blockers above |
-| 2 | no AS Val run is in `scout4`: the Val texture, its `pm` entry and its class sizes are unchecked (the frames are `day`'s) |
-| 3 | `night` F1 to F3 (800, 850, 900) have a tutorial hint in the middle of the screen, over the campfire |
-| 4 | `must_plays` changed the limits file (now `55247d11fe20f7008b216da5ac5ef176091a8181cfc45557d7b21e150c958289`); the freeze list shows it, `o\dispatch\expected.sha256` is the coordinator's |
-| 5 | step 3 is not done (below) |
+| 1 | The highlight check was moved and the `sun` winner rule revised after R4 counts were seen, before any Vulkan run (lead's decision) |
+| 2 | The `sun` search used two more runs per candidate than first decided (`r4-sunless`, `r4-nograss`; approved) |
+| 3 | `sun` search, during the runs: `$Run` in `Run-V6Sun.ps1` fixed to `$RunName`; a dry run of `cfg01-r4-a` ran for real and was kept; the coordinator fixed the role name `nograss` in `score_sunsearch.py` line 85 (before-copy `score_sunsearch.before-role.py`) |
+| 4 | Screening configs 3, 7 and 11 (spot C) were refused: a stalker in the picture |
+| 5 | The `day`, `night` and `shots` census was rerun without `--noemissive`: with it the report lists `self_lit` among the needs and the scorer refuses it. Frames and sizes are the same |
+| 6 | `lamp` `fault_from` 900 (inert) |
+| 7 | `night` F1 to F3 have a tutorial hint over the fire (accepted) |
+| 8 | Val `grass` and `unlit` are derived, not measured with Val's own control runs |
 
-## What signing needs first (step 3 of the criteria)
+## Files
 
-The order in [N7_V6_LIMITS.md](N7_V6_LIMITS.md) puts trimming and hashing **before** the lead signs: `frames`, `fault_from`, `census_file` and `census_sha256` go into the limits file as a proposal, `trim_v6_replays.py --write` shortens the replays (it rewrites `check_run.py`, so the scorer digest changes) and `v6_freeze.py pins` hashes. None of this is done, because of the `sun` blockers and on instruction. It can be done for `day`, `night`, `shots` and `lamp` only together with `sun`: the trim refuses while any view has no frames.
-
-## Files (`D:\VKN7\V6\`)
-
-| File | SHA-256 |
+| File | |
 |---|---|
-| `census\census-day.json` | `8c211a4ab12c3584af68993ed71629fcbab006f3310e024313fb2fc095310ec0` |
-| `census\census-night.json` | `f45252d37a3cf0f2358c39efbb1d0e81a7eb7244f80e2730ce3573ea244e987f` |
-| `census\census-sun.json` | `012451c0156baa951862ff1f44e4b5ea0fb15e68dea6ec29b9a02c921be516a9` |
-| `census\census-shots.json` | `5be6f2d71dfca604b67283af029542bac6aafb7322cef486cf20abc7c046b2cd` |
-| `census\census-lamp.json` | `4c5a16c790925fa83b14de3df19b3b429815169989744f12686533b48692e1ce` |
-| `census\shafts.txt` | `b8f44a6a529326d1b33efecd2bdb68101ac39dc2b1c53a95bfacb053ce9612b9` |
-| `census\extra.txt` | `cea9cd6663e59f132d3fc7b801129e1224f4584fba19dba89140bbe9c95b3e99` |
-
-Also `census\highlight.txt`, the scripts `census\extra.py`, `highlight.py`, `sheet.py` and the contact sheets `census\sheet-<view>.png`.
+| `D:\VKN7\V6\scout4`, `scout4val`, `sunsearch` | the runs |
+| `D:\VKN7\V6\sunsearch\verdict.json`, `verdict-classes.json` | screening and winner |
+| `D:\VKN7\V6\census\` | repeat and control checks (`extra.txt`), Val (`val.txt`), contact sheets |
