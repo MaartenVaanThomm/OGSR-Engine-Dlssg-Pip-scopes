@@ -158,6 +158,19 @@ Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C,
 | Images loaded again after leaving the view: a frame of up to 1.64 s when FOV goes 5 -> 140 | `B1` serial 354: 1.64 s frame, 198 light images uploaded, 16 ms of it copying | Cause confirmed (lead): light images already on the GPU in the model cache are uploaded again, one at a time, because `lightImages` keeps only the last rebuild's list per frame slot. A retained pool is proposed for this case; not approved, not coded |
 | Images needed for the first time: the same kind of long frame | Serial 83 in `A` and `B1` (1.60 s and 1.53 s, 178 images); serials 171 and 186 in the V5 install runs (lead) | The retained pool does not cover this case. No fix proposed |
 
+## Lights on the held weapon (28 December 2026)
+
+Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker E.
+
+R4 can look up the held weapon's shadow through the wrong face of a six-face light, at a mirrored position (no w check), and falsely darkens some pixels; Vulkan uses the surface's own face and does not.
+
+| | |
+|---|---|
+| Measured | `shots` 995 and 1005: 2.8 / 3.0% of the weapon. `lamp`: 0.7 to 0.8%. The share of weapon pixels that differ by more than 6/255 at `presented` between shipped R4 and R4 with one corrected line |
+| Not shown | which tile or caster causes each pixel |
+| The one-line correction | a measuring tool, not a general repair of R4 |
+| Decision | the owner decided on 28 December 2026 to judge the weapon pixels of `shots` 995 and 1005 against R4 with that line |
+
 ## Level unload during a tutorial video (28 December 2026)
 
 Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D, after GPT-6.3 Astra's review. A level unload while a tutorial video plays leaves a frozen picture until the video's sound ends.
