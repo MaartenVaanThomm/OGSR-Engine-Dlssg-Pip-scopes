@@ -14,7 +14,7 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. 
 | 4 | The lead signs frames, `fault_from`, class minimums (`self_lit` at least 2000) and pins |
 | 5 | Final R4 references; measure R4's empty entries on them (`r4_empty_entries`, `val_r4_empty_entries`, null until then; no V5 numbers) |
 | 6 | `vk` run of each view and of Val; its colour is not opened |
-| 7 | `score_v5.py --r4-only --out` for the five views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included. Then `highlight_check.py --side repeat` on the blind `sun` report |
+| 7 | `score_v5.py --r4-only --out` for the five views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included. Then `highlight_check.py --side repeat` on the blind `lamp` report |
 | 8 | `v6_freeze.py blind` on the six reports and the highlight repeat: it writes `D:\VKN7\V6\blind.json` |
 | 9 | Everything else |
 
@@ -22,7 +22,7 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. 
 
 The scorer refuses frames that are not the recorded census choice (`census_file`, `census_sha256`). A class that turns out too small after signing is a failure, or a new signed cycle; a frame is never swapped. `trees` and `local_lit` are not measurable from R4: they are first checked at step 7.
 
-**Result:** `v6_freeze.py summary` with the five view reports, the Val report and `--highlight`, the `--side vulkan` check of the full `sun` report. It wants five full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
+**Result:** `v6_freeze.py summary` with the five view reports, the Val report and `--highlight`, the `--side vulkan` check of the full `lamp` report. It wants five full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
 
 ## Pins and run identity
 
@@ -225,9 +225,9 @@ The night-vision key is not tested: `r_pnv_mode` is set from the console.
 
 The grass cases need DX12's grass-off fix. Without it they are reported as not tested. Levels without `level.details` are not claimed.
 
-## Highlight range on `sun`
+## Highlight range on `lamp` (moved from `sun`, revision of 28 December 2026)
 
-`highlight_check.py --side repeat|vulkan --report sun.json`: it takes the runs from a `sun` score report that is `gate_passed` under the same limits file, with unchanged logs and distinct folders, and records the limits hash. `--side repeat` takes the blind (`--r4-only`) report and checks `r4-a` against `r4-b`, which must pass before Vulkan; `--side vulkan` takes the full report and checks both.
+It tests whether values above 1.0 survive to the display. `highlight_check.py --side repeat|vulkan --report lamp.json`: it takes the runs from a `lamp` score report that is `gate_passed` under the same limits file, with unchanged logs and distinct folders, and records the limits hash. `--side repeat` takes the blind (`--r4-only`) report and checks `r4-a` against `r4-b`, which must pass before Vulkan; `--side vulkan` takes the full report and checks both.
 
 | | |
 |---|---|
@@ -235,6 +235,10 @@ The grass cases need DX12's grass-off fix. Without it they are reported as not t
 | Minimum bright area | 20000 pixels; less is invalid, not a pass |
 | Stages and limits | at most 2% of H is 1.0 or below in the other side (lost); at most 2% of the H count is above 1.02 where R4 is 1.0 or below (extra); on H at most 2% bad pixels (the V5 pixel rule) and bias within 2/255 at `encoded`, `toned`, `combined`, `output` |
 | Clamped control | the other side's `encoded` clamped to 1.0 must fail, else the check is invalid |
+
+**Why it moved.** No `sun` picture reaches the minimum: the most seen in R4 was about 5,000 pixels (12 configs of the `sun` search: at most 1,461), against 115,850 on the four chosen `lamp` plays. All rules are unchanged, the 20,000 minimum included. H on `sun` is reported for information only, with no gate.
+
+**Limits of the check on `lamp`.** It covers one colour (a red lamp, so mostly the red channel) and a self-lit surface, not the sun's disc. **The move was made after the R4 counts were seen, before any Vulkan run.**
 
 ## Moon and night sun disc
 

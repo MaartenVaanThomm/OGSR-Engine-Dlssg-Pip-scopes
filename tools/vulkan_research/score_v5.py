@@ -632,7 +632,7 @@ def check_own_tags(runs, roles, frames):
 
 
 def check_blind(args, runs):
-    """B1: no Vulkan colour is read before the six blind checks and the sun R4 highlight repeat passed."""
+    """B1: no Vulkan colour is read before the six blind checks and the lamp R4 highlight repeat passed."""
     need(args.blind, "V6 scores Vulkan only with --blind, the record v6_freeze.py blind writes")
     record = json.loads(args.blind.read_text())
     need(record["limits_sha256"] == args.limits_file["sha256"], "--blind: written under another limits file")

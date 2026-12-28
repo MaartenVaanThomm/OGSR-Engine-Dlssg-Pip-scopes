@@ -1,14 +1,14 @@
 """N7 V6 highlight range check: values above 1.0 in the encoded scene reach the display on both sides.
-Offline, on FP16 captures of the `sun` view. H = pixels whose largest channel in R4 `encoded` > 1.0.
+Offline, on FP16 captures of the `lamp` view (moved from `sun`, lead's ruling of 28 December 2026). H = pixels whose largest channel in R4 `encoded` > 1.0.
 Pass (lead's rule): H >= 20000 px pooled, else invalid, where H = pixels whose largest channel in R4
 `encoded` > 1.02. At most 2% of H is <= 1.0 in the other side (lost) and at most 2% of the H count is
 > 1.02 in the other side where R4 is <= 1.0 (extra); on H at most 2% bad pixels (V5 pixel rule) and bias
 within 2/255 at encoded, toned, combined and output. The control clamps the other side's encoded scene
 to 1.0 and must FAIL, else the check is invalid.
-The runs are those of a `sun` score report: it must be gate_passed under this limits file, its logs
+The runs are those of a `lamp` score report: it must be gate_passed under this limits file, its logs
 unchanged. Two commands: `--side repeat` takes the blind (--r4-only) report and checks r4-a against r4-b;
 `--side vulkan` takes the full report, checks the repeat and then Vulkan.
-usage: highlight_check.py --side repeat|vulkan --report sun.json [--limits v6_r4_limits.json]
+usage: highlight_check.py --side repeat|vulkan --report lamp.json [--limits v6_r4_limits.json]
                           [--out highlight.json]
 Exit: 0 passed, 1 failed, 2 invalid.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker A. Moved into the repo and
@@ -96,16 +96,16 @@ def load(r4, other, frame, vulkan):
     return ref, ref_geometry, planes, geometry
 
 
-def sun_runs(report, limits, limits_sha256):
-    """The folders of r4-a, r4-b and, if it scored Vulkan, vk, from a validated sun report."""
-    s5.need(report["viewpoint"] == "sun" and not report["val"], "the report is not of the sun view")
-    s5.need(report["status"] == "gate_passed", f"the sun report is {report['status']}")
-    s5.need(report["limits_file"]["sha256"] == limits_sha256, "the sun report is of another limits file")
+def lamp_runs(report, limits, limits_sha256):
+    """The folders of r4-a, r4-b and, if it scored Vulkan, vk, from a validated lamp report."""
+    s5.need(report["viewpoint"] == "lamp" and not report["val"], "the report is not of the lamp view")
+    s5.need(report["status"] == "gate_passed", f"the lamp report is {report['status']}")
+    s5.need(report["limits_file"]["sha256"] == limits_sha256, "the lamp report is of another limits file")
     out = {}
     for name in ("r4-a", "r4-b") + (("vk",) if report["vulkan_scored"] else ()):
         run = Path(report["runs"][name]["path"])
         s5.need(hashlib.sha256((run / "game.log").read_bytes()).hexdigest() == report["runs"][name]["log_sha256"],
-                f"{name}: game.log changed since the sun report")
+                f"{name}: game.log changed since the lamp report")
         out[name] = run
     s5.need(len({r.resolve() for r in out.values()}) == len(out), "one run folder is given twice")
     return out
@@ -124,14 +124,14 @@ def main(argv=None):
         raw = args.limits.read_bytes()
         limits = json.loads(raw)
         sha = hashlib.sha256(raw).hexdigest()
-        signed = limits["viewpoints"]["sun"]["frames"]
+        signed = limits["viewpoints"]["lamp"]["frames"]
         s5.need(limits.get("status") == "approved" and limits.get("approver") and signed,
-                "the limits are not approved or sign no sun frames")
+                "the limits are not approved or sign no lamp frames")
         report = json.loads(args.report.read_text())
-        runs = sun_runs(report, limits, sha)
+        runs = lamp_runs(report, limits, sha)
         vulkan = args.side == "vulkan"
         s5.need(report["vulkan_scored"] == vulkan,
-                f"--side {args.side} wants the {'full' if vulkan else 'blind (--r4-only)'} sun report")
+                f"--side {args.side} wants the {'full' if vulkan else 'blind (--r4-only)'} lamp report")
         out = {"limits_sha256": sha, "side": args.side, "frames": signed,
                "runs": {n: str(r) for n, r in runs.items()}}
         for side, name in (("r4_repeat", "r4-b"),) + ((("vk", "vk"),) if vulkan else ()):

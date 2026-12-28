@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """V6 freeze: refuses a release DLL that still has the fault switches (or a test DLL without them), and
 prints the hashes and the scorer digest the limits pin. `blind` checks the six blind reports and the sun
-R4 highlight repeat, with lamp's self_lit negative control,
+R4 highlight repeat (on lamp), with lamp's self_lit negative control,
 and writes the record the full score and the preview need. `summary` is V6's result.
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
@@ -59,12 +59,12 @@ def six(reports):
 
 
 def check_highlight(highlight, reports, limits_sha256, side):
-    """The sun highlight result of that side, on the runs of the sun report."""
-    sun = next(r for r in reports if r["viewpoint"] == "sun" and not r["val"])
+    """The lamp highlight result of that side, on the runs of the lamp report."""
+    lamp = next(r for r in reports if r["viewpoint"] == "lamp" and not r["val"])
     if (highlight["side"] != side or highlight["status"] != "passed" or highlight["limits_sha256"] != limits_sha256
             or ("vk" in highlight) != (side == "vulkan")
-            or any(sun["runs"][n]["path"] != path for n, path in highlight["runs"].items())):
-        raise ValueError(f"the sun highlight check is not a passed --side {side} of these reports")
+            or any(lamp["runs"][n]["path"] != path for n, path in highlight["runs"].items())):
+        raise ValueError(f"the lamp highlight check is not a passed --side {side} of these reports")
 
 
 def blind(reports, highlight):
@@ -85,7 +85,7 @@ def blind(reports, highlight):
 
 
 def summary(reports, highlight):
-    """The result: five full gate_passed reports, the Val verdict and the full sun highlight check."""
+    """The result: five full gate_passed reports, the Val verdict and the full lamp highlight check."""
     main, limits_sha256, scorer_sha256 = six(reports)
     for report in reports:
         want = VAL_PASSED if report["val"] else "gate_passed"

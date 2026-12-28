@@ -73,8 +73,8 @@ class Highlight(unittest.TestCase):
     def test_unsigned_frames_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "limits.json"
-            for change in ({"status": "draft"}, {"approver": ""}, {"viewpoints": {"sun": {"frames": []}}}):
-                limits = {"status": "approved", "approver": "x", "viewpoints": {"sun": {"frames": [900]}}, **change}
+            for change in ({"status": "draft"}, {"approver": ""}, {"viewpoints": {"lamp": {"frames": []}}}):
+                limits = {"status": "approved", "approver": "x", "viewpoints": {"lamp": {"frames": [900]}}, **change}
                 path.write_text(json.dumps(limits))
                 with contextlib.redirect_stderr(io.StringIO()) as err:
                     self.assertEqual(hc.main(["--side", "repeat", "--report", tmp, "--limits", str(path)]), 2)

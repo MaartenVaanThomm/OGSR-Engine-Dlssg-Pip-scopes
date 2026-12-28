@@ -870,37 +870,37 @@ class Rules(Fixture):
 
     # B9
 
-    def sun_report(self, **change):
+    def lamp_report(self, **change):
         runs = {n: {"path": str(self.root / n),
                     "log_sha256": hashlib.sha256((self.root / n / "game.log").read_bytes()).hexdigest()}
                 for n in ("r4-a", "r4-b", "vk")}
-        return {"viewpoint": "sun", "val": False, "status": "gate_passed", "vulkan_scored": True,
+        return {"viewpoint": "lamp", "val": False, "status": "gate_passed", "vulkan_scored": True,
                 "limits_file": {"sha256": "L"}, "runs": runs, **change}
 
-    def test_highlight_takes_a_validated_sun_report(self):
-        self.assertEqual(set(hc.sun_runs(self.sun_report(), {}, "L")), {"r4-a", "r4-b", "vk"})
-        self.assertEqual(set(hc.sun_runs(self.sun_report(vulkan_scored=False), {}, "L")), {"r4-a", "r4-b"})
-        twice = self.sun_report()
+    def test_highlight_takes_a_validated_lamp_report(self):
+        self.assertEqual(set(hc.lamp_runs(self.lamp_report(), {}, "L")), {"r4-a", "r4-b", "vk"})
+        self.assertEqual(set(hc.lamp_runs(self.lamp_report(vulkan_scored=False), {}, "L")), {"r4-a", "r4-b"})
+        twice = self.lamp_report()
         twice["runs"]["r4-b"] = twice["runs"]["r4-a"]
-        for report, word in ((self.sun_report(viewpoint="day"), "not of the sun view"),
-                             (self.sun_report(status="gate_failed"), "is gate_failed"),
-                             (self.sun_report(limits_file={"sha256": "other"}), "another limits file"),
+        for report, word in ((self.lamp_report(viewpoint="day"), "not of the lamp view"),
+                             (self.lamp_report(status="gate_failed"), "is gate_failed"),
+                             (self.lamp_report(limits_file={"sha256": "other"}), "another limits file"),
                              (twice, "given twice")):
             with self.assertRaisesRegex(Exception, word):
-                hc.sun_runs(report, {}, "L")
+                hc.lamp_runs(report, {}, "L")
         self.add("r4-b", "x later")
-        stale = self.sun_report()
+        stale = self.lamp_report()
         self.add("r4-b", "x later still")
         with self.assertRaisesRegex(Exception, "changed since"):
-            hc.sun_runs(stale, {}, "L")
+            hc.lamp_runs(stale, {}, "L")
 
     def test_highlight_passes_the_repeat_before_it_reads_vulkan(self):
         limits = {"status": "approved", "approver": "x", "bad_pixel": {"rgb_255": 6},
-                  "viewpoints": {"sun": {"frames": [800]}}}
+                  "viewpoints": {"lamp": {"frames": [800]}}}
         path, report = self.root / "h.json", self.root / "sun.json"
         path.write_text(json.dumps(limits))
         sha = hashlib.sha256(path.read_bytes()).hexdigest()
-        report.write_text(json.dumps(self.sun_report(limits_file={"sha256": sha})))
+        report.write_text(json.dumps(self.lamp_report(limits_file={"sha256": sha})))
         read, repeat = [], {"status": "passed"}
         self.addCleanup(setattr, hc, "load", hc.load)
         self.addCleanup(setattr, hc, "check", hc.check)
@@ -914,7 +914,7 @@ class Rules(Fixture):
         self.assertEqual((main(), read), (0, ["r4-b", "vk"]))
         read.clear()
         full = report.read_text()
-        report.write_text(json.dumps(self.sun_report(limits_file={"sha256": sha}, vulkan_scored=False)))
+        report.write_text(json.dumps(self.lamp_report(limits_file={"sha256": sha}, vulkan_scored=False)))
         self.assertEqual((main(), read), (2, []))  # the blind report twice is no Vulkan check
         self.assertEqual((main("repeat"), read), (0, ["r4-b"]))
         read.clear()
