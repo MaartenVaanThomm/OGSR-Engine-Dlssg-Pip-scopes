@@ -152,6 +152,16 @@ Reason: **no visible self-lit surface in the views of that day (`day`, `night`, 
 
 This close-up shows **one lamp type** with a still texture. It is not proof for TVs or for other animated self-lit textures; the trader's TV is on the owner session route as a thing to look at.
 
+## Observed events, noted before the census (28 December 2026)
+
+From the R4 pictures of the scouting run on `928e23e9e` (`D:\VKN7\V6\scout4\<view>-r4-a`), committed before `census_r4.py` ran.
+
+| View | `must_plays` | Event |
+|---|---|---|
+| `shots` | 995 | firing: muzzle flash, the ammo counter has gone from 24 to 22 (1005 also shows a flash) |
+| `day` | 900 | the walking NPC, whole and at its largest of the candidates (800 and 850 also show it; 950 only part of it) |
+| `night`, `sun`, `lamp` | none | no event is required |
+
 ## Control and planted fault in one run
 
 The test DLL runs once per viewpoint with `OGSR_VK_V5_FAULT=<name>` and `OGSR_VK_V5_FAULT_FROM=<play>`: four scored frames F1 to F4, F1 and F2 before that play, F3 and F4 from it on. `vk`, `vk-b` and the R4 runs capture all four.
