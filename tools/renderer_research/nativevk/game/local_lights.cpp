@@ -285,6 +285,8 @@ struct LocalLightPass::State
                     throw std::runtime_error("local lights: sun quality");
             }
         }
+        // The shader reads t11 for held-weapon pixels only when the camera depth is bound.
+        b1.pad[0] = in.cameraDepth ? 1u : 0u;
         std::memcpy(constants.mapped, &c, sizeof(c));
         std::memcpy(receiver.mapped, &b1, sizeof(b1));
         std::memset(lights.mapped, 0, kLightBytes);
@@ -360,8 +362,9 @@ struct LocalLightPass::State
         {
             for (int c = 0; c < 3; ++c)
                 receiverImages[c] = {VK_NULL_HANDLE, in.cascades[c], VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
-            receiverImages[3] = {VK_NULL_HANDLE, in.cameraDepth, in.cameraDepthLayout};
         }
+        if (in.cameraDepth)
+            receiverImages[3] = {VK_NULL_HANDLE, in.cameraDepth, in.cameraDepthLayout};
         const std::array<std::pair<uint32_t, VkDescriptorImageInfo>, 10> images{{{16, sampled(in.objectId)},
             {17, sampled(in.albedoGloss)}, {18, sampled(in.position)}, {24, receiverImages[0]},
             {25, receiverImages[1]}, {26, receiverImages[2]}, {27, receiverImages[3]}, {28, depth},

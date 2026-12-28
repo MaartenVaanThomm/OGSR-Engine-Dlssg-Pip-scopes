@@ -728,6 +728,13 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
         acc += sunTerm;
     }
 
+#ifdef N7_HELD_WEAPON_LIGHT
+    // Held weapon (hardware depth <= 0.02) lies in front of every light volume, so R4's stencil picks the
+    // volume by the pixel's ray at the world near plane (point Q), not by the surface point P.
+    bool held = recvPad.x != 0u && P.z > 0.0f && recvDepth.Load(int3(px, 0)) <= 0.02f;
+    float3 Q = held ? P * ((-projection[3][2] / projection[2][2]) / P.z) : P;
+#endif
+
     for (uint i = 0; i < count; ++i)
     {
         // Raw loads at a loop-varying byte address: truly dynamic
@@ -771,6 +778,34 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
         {
             continue;
         }
+#ifdef N7_HELD_WEAPON_LIGHT
+        if (held)
+        {
+            float3 lightToQ = Q - lightPos;
+            float qDistance = length(lightToQ);
+            // The full range: invRange2 holds 0.95 of it (R4 att_R).
+            if (qDistance > asfloat(lightWords.Load(base + 56u)))
+            {
+                continue;
+            }
+            if (kind == 2 && dot(lightToQ, lightDir) < cosHalf * qDistance)
+            {
+                continue;
+            }
+            if (kind == 3)
+            {
+                // R4 draws Q's face; its shadow test fails for a surface on or behind that face's light plane.
+                float3 qWorld = N7ToWorld(lightToQ);
+                float3 pWorld = N7ToWorld(P + N * 0.015f - lightPos);
+                int face = N7FaceId(qWorld);
+                float along = pWorld[face / 2] * ((face & 1) != 0 ? -1.0f : 1.0f);
+                if (along <= 0.0f)
+                {
+                    continue;
+                }
+            }
+        }
+#endif
         float4 ag = albGloss;
         float3 Nl = N;
         if (abs(material - 0.15f) <= 0.05f)

@@ -2686,8 +2686,8 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     if (sections)
     {
         check(s.levelGpu != nullptr, "light sections without uploaded level");
-        if (sections->sun)
-            slot.targets[2].toSampled(cmd);
+        // The lights read the camera depth with and without the sun.
+        slot.targets[2].toSampled(cmd);
         auto& stage = s.lightStages[frame.slot];
         if (!stage)
             stage = std::make_unique<LightStage>(s.physicalDevice, s.device);
@@ -2716,7 +2716,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         std::function<void(VkCommandBuffer, const gamevk::Target&)> glow;
         if (emissive)
             glow = [&](VkCommandBuffer command, const gamevk::Target& accum) {
-                // The sun's receiver left the depth sampled; emissive tests it.
+                // The lights left the depth sampled; emissive tests it.
                 const auto depthLayout = [&](VkImageLayout from, VkImageLayout to) {
                     VkImageMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
                     barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
