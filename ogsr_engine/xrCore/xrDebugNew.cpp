@@ -166,11 +166,10 @@ void gather_info(const char* expression, const char* description, const char* ar
         }
     }
 
-#ifdef USE_OWN_MINI_DUMP
-    buffer += sprintf(buffer, "See log file and minidump for detailed information\r\n");
-#else
-    buffer += sprintf(buffer, "See log file for detailed information\r\n");
-#endif
+    if (XrLogToDisk())
+        buffer += sprintf(buffer, "See log file for detailed information\r\n");
+    else
+        buffer += sprintf(buffer, "File logging is off (xr_log 2 enables it for a new attempt).\r\n");
     LogStackTrace("!!stack trace:\n");
 }
 

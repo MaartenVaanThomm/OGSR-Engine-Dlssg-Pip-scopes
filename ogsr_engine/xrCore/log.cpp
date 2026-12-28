@@ -6,22 +6,21 @@
 #include <iomanip> //для std::strftime
 #include <array> //для std::array
 #include <iostream>
-#include <atomic>
+#include "log_sink.h"
 
 static LogCallback LogCB = nullptr;
 xr_vector<std::string> LogFile;
-static std::ofstream logstream;
 string_path logFName{};
 namespace
 {
-std::atomic<int> logMode{0};
+xr_logging::Sink sink;
 thread_local bool consoleReplies{};
 std::recursive_mutex logCS;
 string_path pendingLogName{};
 
 inline bool WantsMessage() noexcept
 {
-    return logMode.load(std::memory_order_relaxed) != 0 || consoleReplies;
+    return sink.Enabled(consoleReplies);
 }
 
 // Do not replace cout's buffer while other threads are writing. Install
@@ -36,7 +35,7 @@ public:
     {
         if (!XrLogToDisk()) return n;
         std::scoped_lock lock(logCS);
-        if (logstream.is_open()) logstream.write(data,n);
+        sink.Write(data,n);
         return n;
     }
     int_type overflow(int_type ch) override
@@ -52,13 +51,13 @@ public:
     {
         if (!XrLogToDisk()) return 0;
         std::scoped_lock lock(logCS);
-        if (logstream.is_open()) logstream.flush();
+        sink.Flush();
         return 0;
     }
 } logOutput;
 }
 
-int XrLogMode() noexcept { return logMode.load(std::memory_order_relaxed); }
+int XrLogMode() noexcept { return sink.Mode(); }
 
 bool XrConsoleReplies(bool active) noexcept
 {
@@ -70,30 +69,29 @@ bool XrConsoleReplies(bool active) noexcept
 int XrSetLogMode(int mode)
 {
     std::scoped_lock lock(logCS);
-    if (mode < 0 || mode > 2) return XrLogMode();
-    if (mode != 2)
-    {
-        logMode.store(mode);
-        if (logstream.is_open()) logstream.close();
-        logFName[0] = 0;
-        return mode;
-    }
-    if (!pendingLogName[0]) mode = 1; // -nolog
-    else if (!logstream.is_open())
-    {
-        try
-        {
-            VerifyPath(pendingLogName);
-            logstream.clear();
-            logstream.open(pendingLogName,std::ios::out|std::ios::app);
-        }
-        catch (...) { mode = 1; }
-        if (!logstream.is_open()) mode = 1;
-        if (mode == 2) strcpy_s(logFName,pendingLogName);
-    }
-    logMode.store(mode);
-    if (mode != 2) Msg("! xr_log 2 unavailable (-nolog or file open failed). Console only.");
-    return mode;
+    const int active = sink.SetMode(mode, pendingLogName, [](const char* path) { VerifyPath(path); });
+    if (active == 2) strcpy_s(logFName,pendingLogName);
+    else logFName[0] = 0;
+    if (mode == 2 && active != 2) Msg("! xr_log 2 unavailable (-nolog or file open failed). Console only.");
+    return active;
+}
+
+int XrLogScrollLimit()
+{
+    std::scoped_lock lock(logCS);
+    return xr_logging::ScrollLimit(static_cast<int>(LogFile.size()));
+}
+
+int XrLogRead(xr_vector<std::string>& lines, int scroll, int limit)
+{
+    std::scoped_lock lock(logCS);
+    return xr_logging::ReadLines(LogFile, lines, scroll, limit);
+}
+
+void XrLogClear()
+{
+    std::scoped_lock lock(logCS);
+    LogFile.clear();
 }
 
 static void AddOne(std::string& split, bool first_line)
@@ -160,13 +158,13 @@ static void AddOne(std::string& split, bool first_line)
     }
 
 
-    if (XrLogToDisk() && logstream.is_open())
+    if (XrLogToDisk())
     {
         insert_time();
 
         //Вывод в лог-файл
-        logstream << split;
-        logstream.flush();
+        sink.Write(split.data(),static_cast<std::streamsize>(split.size()));
+        sink.Flush();
     }
 }
 

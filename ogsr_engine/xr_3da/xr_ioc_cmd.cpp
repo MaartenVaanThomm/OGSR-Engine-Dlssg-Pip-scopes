@@ -464,7 +464,7 @@ public:
 
     virtual void Execute(LPCSTR args)
     {
-        LogFile.clear();
+        XrLogClear();
     }
     virtual void Status(TStatus& S) { S[0] = 0; }
     virtual void Info(TInfo& I) { xr_sprintf(I, sizeof(I), "clear console"); }

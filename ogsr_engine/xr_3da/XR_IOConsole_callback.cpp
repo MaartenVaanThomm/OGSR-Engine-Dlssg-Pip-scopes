@@ -57,11 +57,7 @@ void CConsole::Screenshot()
 
 void CConsole::Prev_log() // DIK_PRIOR=PAGE_UP
 {
-	scroll_delta++;
-	if (scroll_delta > int(LogFile.size()) - 1)
-	{
-		scroll_delta = LogFile.size() - 1;
-	}
+    scroll_delta = (std::min)(scroll_delta + 1, XrLogScrollLimit());
 }
 
 void CConsole::Next_log() // DIK_NEXT=PAGE_DOWN
@@ -75,7 +71,7 @@ void CConsole::Next_log() // DIK_NEXT=PAGE_DOWN
 
 void CConsole::Begin_log() // PAGE_UP+Ctrl
 {
-	scroll_delta = LogFile.size() - 1;
+	scroll_delta = XrLogScrollLimit();
 }
 
 void CConsole::End_log() // PAGE_DOWN+Ctrl

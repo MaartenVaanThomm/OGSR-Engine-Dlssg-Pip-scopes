@@ -16,6 +16,9 @@ void CreateLog(BOOL no_log = FALSE);
 int XRCORE_API XrLogMode() noexcept;
 int XRCORE_API XrSetLogMode(int mode);
 bool XRCORE_API XrConsoleReplies(bool active) noexcept;
+int XRCORE_API XrLogScrollLimit();
+int XRCORE_API XrLogRead(xr_vector<std::string>& lines, int scroll, int limit);
+void XRCORE_API XrLogClear();
 inline bool XrLogToDisk() noexcept { return XrLogMode() == 2; }
 
 extern XRCORE_API xr_vector<std::string> LogFile;

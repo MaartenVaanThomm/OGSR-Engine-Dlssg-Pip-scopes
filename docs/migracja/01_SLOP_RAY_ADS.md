@@ -32,7 +32,9 @@ Promienie są podane w pikselach przy wysokości ekranu 1080 i skalują się z r
 - `xr_log 1` włącza komunikaty w pamięci, bez zapisu pliku.
 - `xr_log 2` pozwala na zapis od chwili włączenia. Wcześniejsze komunikaty nie trafią do pliku. Parametr startowy `-nolog` blokuje zapis również w tym trybie.
 
-Do zapisu śladu ADS włącz najpierw `xr_log 2`, potem `g_pip_ads_log 1`. Zapis CSV DLSS-G, pomiarów PiP i powtórek wymaga trybu 2 oraz uruchomienia odpowiedniej diagnostyki. Wyłączenie zapisu przerywa aktywny pomiar. Zmiana trybu nie kasuje istniejących plików. Zrzuty awarii, dane gry, logi sterownika i zewnętrznych aplikacji są poza tym przełącznikiem.
+Do zapisu śladu ADS włącz najpierw `xr_log 2`, potem `g_pip_ads_log 1`. Zapis CSV DLSS-G, pomiarów PiP i powtórek wymaga trybu 2 oraz uruchomienia odpowiedniej diagnostyki. Wyłączenie zapisu przerywa aktywny pomiar. Zmiana trybu nie kasuje istniejących plików. W kompilacji debugowej polecenie `dbg_str_dump` również wymaga trybu 2 i korzysta z katalogu logów gry. Zrzuty awarii, dane gry, pamięć podręczna shaderów, logi sterownika i zewnętrznych aplikacji są poza tym przełącznikiem.
+
+Testy w `tests/test_xr_log.cpp` sprawdzają pustą konsolę po starcie i po wyczyszczeniu, odczyt widocznych wierszy, brak pliku w trybach 0 i 1, ponowne otwarcie bez utraty poprzednich wpisów oraz powrót do trybu 1 po błędzie otwarcia. Obejmują kod obsługi pliku używany przez silnik. Obsługa klawiatury i odczucia w ruchu wymagają sprawdzenia w grze.
 
 ## Wygładzanie i kolor po [buildzie 516](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/d04e2831cbbc864c46c263b3a07ec5afa76ac130)
 

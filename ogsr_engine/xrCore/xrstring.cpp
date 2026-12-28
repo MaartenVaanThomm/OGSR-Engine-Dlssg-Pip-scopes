@@ -192,11 +192,15 @@ void str_container::verify() const
 
 void str_container::dump() const
 {
+    if (!XrLogToDisk()) return;
+    string_path path{};
+    FS.update_path(path, "$logs$", "str_dump.txt");
+    FILE* file = fopen(path, "w");
+    if (!file) return;
     impl->cs.Enter();
-    FILE* F = fopen("d:\\$str_dump$.txt", "w");
-    impl->dump(F);
-    fclose(F);
+    impl->dump(file);
     impl->cs.Leave();
+    fclose(file);
 }
 
 size_t str_container::stat_economy() const

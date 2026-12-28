@@ -394,33 +394,24 @@ void CConsole::OnRender()
     }
 
 	// ---------------------
-	u32 log_line = LogFile.size() - 1;
-	ypos -= lineDistance;
-	for (int i = log_line - scroll_delta; i >= 0; --i)
-	{
-		ypos -= lineDistance;
-		if (ypos < -1.0f)
-		{
-			break;
-		}
-		LPCSTR ls = ((LogFile)[i]).c_str();
-
-		if (!ls)
-		{
-			continue;
-		}
-		Console_mark cm = (Console_mark)ls[0];
-		pFont->SetColor(get_mark_color(cm));
-		//u8 b = (is_mark( cm ))? 2 : 0;
-		//OutFont( ls + b, ypos );
-		OutFont(ls, ypos);
-	}
+    xr_vector<std::string> lines;
+    const int limit = 1 + static_cast<int>(1.f / (std::max)(.001f, lineDistance));
+    const int lineCount = XrLogRead(lines, scroll_delta, limit);
+    ypos -= lineDistance;
+    for (auto line = lines.rbegin(); line != lines.rend(); ++line)
+    {
+        ypos -= lineDistance;
+        if (ypos < -1.0f) break;
+        const char* ls = line->c_str();
+        pFont->SetColor(get_mark_color(static_cast<Console_mark>(ls[0])));
+        OutFont(ls, ypos);
+    }
 
 	string16 q;
-	_itoa(log_line, q, 10);
+	_itoa(lineCount, q, 10);
 	u32 qn = xr_strlen(q);
 	pFont->SetColor(total_font_color);
-    pFont->OutI(0.95f - 0.03f * qn, fMaxY - 2.0f * (LDIST), "[%d]", log_line + 1);
+    pFont->OutI(0.95f - 0.03f * qn, fMaxY - 2.0f * (LDIST), "[%d]", lineCount);
 
 	pFont->OnRender();
 	pFont2->OnRender();
