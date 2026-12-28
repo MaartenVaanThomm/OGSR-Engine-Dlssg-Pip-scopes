@@ -275,6 +275,8 @@ int ps_r_far_leaf_shadows{1}; // Screen space sun shadows of SSS on plants in th
 int ps_r_lamp_beams{2}; // Beams of spot lamps: 0 - only marked by the level designer, 1 - and strong reflectors, 2 - all
 int ps_r_ssr_far{}; // Reflections on wet surfaces reach 400 m instead of 150
 float ps_r_water_waves{1.f}; // Waves of all waters, their height and speed: 0 - a mirror, 1 - as in OGSR
+int ps_r_helmet_glass{1}; // The glass of the helmet on the actor's head, docs/HELMET_GLASS.md
+float ps_r_helmet_glass_power{1.f};
 float ps_r_fog_near{1.f}; // Mist around the player in the weathers with the key near_fog
 float ps_r_lamp_softness{}; // Size of lamps for the width of their shadows' edges, 0 - the old filter
 float ps_r_smoke_light{}; // Light of the sky, the sun and lamps on smoke and dust, 0 - always the same colour
@@ -1096,6 +1098,8 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r_ssr_far", &ps_r_ssr_far, 0, 1);
     CMD4(CCC_Float, "r_water_waves", &ps_r_water_waves, 0.f, 1.f);
     CMD4(CCC_Float, "r_fog_near", &ps_r_fog_near, 0.f, 1.f);
+    CMD4(CCC_Integer, "r_helmet_glass", &ps_r_helmet_glass, 0, 1);
+    CMD4(CCC_Float, "r_helmet_glass_power", &ps_r_helmet_glass_power, 0.f, 1.5f);
     CMD4(CCC_Float, "r_lamp_softness", &ps_r_lamp_softness, 0.f, 3.f);
     CMD4(CCC_Float, "r_smoke_light", &ps_r_smoke_light, 0.f, 1.f);
     CMD4(CCC_Float, "r_ssr_dry", &ps_r_ssr_dry, 0.f, 1.f);

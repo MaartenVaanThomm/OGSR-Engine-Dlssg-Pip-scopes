@@ -192,6 +192,7 @@ private:
 
     ref_shader s_rain_drops;
     ref_shader s_gasmask_dudv;
+    ref_shader s_helmet_glass;
     ref_shader s_fakescope; //crookr
     ref_shader s_nightvision;
     ref_shader s_heatvision;
@@ -277,6 +278,7 @@ public:
     void phase_dof(CBackend& cmd_list);
     void phase_lut(CBackend& cmd_list);
     void phase_gasmask_dudv(CBackend& cmd_list);
+    void phase_helmet_glass(CBackend& cmd_list);
     void phase_nightvision(CBackend& cmd_list);
     void phase_heatvision(CBackend& cmd_list); //--DSR-- HeatVision
     void phase_heatvision_overlay(CBackend& cmd_list);

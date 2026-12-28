@@ -275,6 +275,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         phase_gasmask_dudv(cmd_list);
     }
 
+    if (ps_r_helmet_glass && s_helmet_glass)
+        phase_helmet_glass(cmd_list);
+
     if (ps_pnv_mode == 1) // должен быть после дофа и после шлема
         phase_nightvision(cmd_list);
 

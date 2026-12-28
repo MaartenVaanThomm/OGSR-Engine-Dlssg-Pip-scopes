@@ -179,7 +179,8 @@ extern float ps_r_outdoor_shade;
 extern float ps_r_lamp_softness, ps_r_smoke_light, ps_r_ssr_dry;
 extern int ps_r_hdr;
 extern float ps_r_hdr_white, ps_r_hdr_peak, ps_r_hdr_ui, ps_r_hdr_highlights, ps_r_hdr_sky;
-extern int ps_r_lamp_beams, ps_r_ssr_far, ps_r_far_leaf_shadows;
+extern float ps_r_helmet_glass_power;
+extern int ps_r_helmet_glass, ps_r_lamp_beams, ps_r_ssr_far, ps_r_far_leaf_shadows;
 
 extern ECORE_API float ps_r__opt_dist;
 

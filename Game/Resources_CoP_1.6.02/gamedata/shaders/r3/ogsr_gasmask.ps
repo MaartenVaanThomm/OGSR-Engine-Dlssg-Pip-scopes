@@ -21,39 +21,39 @@ float4 main(p_screen I) : SV_Target
 
     I.tc0 = applyInertia(I.tc0);
 
-    if (m_actor_params.y > 0.9)
+    if (mask_control.x > 0.9)
     {
         gasmask_tex = s_mask_nm_1.Sample(smp_nofilter, I.tc0);
     }
-    else if (m_actor_params.y > 0.8)
+    else if (mask_control.x > 0.8)
     {
         gasmask_tex = s_mask_nm_2.Sample(smp_nofilter, I.tc0);
     }
-    else if (m_actor_params.y > 0.7)
+    else if (mask_control.x > 0.7)
     {
         gasmask_tex = s_mask_nm_3.Sample(smp_nofilter, I.tc0);
     }
-    else if (m_actor_params.y > 0.6)
+    else if (mask_control.x > 0.6)
     {
         gasmask_tex = s_mask_nm_4.Sample(smp_nofilter, I.tc0);
     }
-    else if (m_actor_params.y > 0.5)
+    else if (mask_control.x > 0.5)
     {
         gasmask_tex = s_mask_nm_5.Sample(smp_nofilter, I.tc0);
     }
-    else if (m_actor_params.y > 0.4)
+    else if (mask_control.x > 0.4)
     {
         gasmask_tex = s_mask_nm_6.Sample(smp_nofilter, I.tc0);
     }
-    else if (m_actor_params.y > 0.3)
+    else if (mask_control.x > 0.3)
     {
         gasmask_tex = s_mask_nm_7.Sample(smp_nofilter, I.tc0);
     }
-    else if (m_actor_params.y > 0.2)
+    else if (mask_control.x > 0.2)
     {
         gasmask_tex = s_mask_nm_8.Sample(smp_nofilter, I.tc0);
     }
-    else if (m_actor_params.y > 0.1)
+    else if (mask_control.x > 0.1)
     {
         gasmask_tex = s_mask_nm_9.Sample(smp_nofilter, I.tc0);
     }
@@ -62,11 +62,18 @@ float4 main(p_screen I) : SV_Target
         gasmask_tex = s_mask_nm_10.Sample(smp_nofilter, I.tc0);
     }
 
+    // mask_control: x - condition of the glass, y - drops of water, from the corners on. All textures contain the drops, the first one has no cracks
+    // addon_VControl: z - 1: only cracks and drops, without the haze of the dome, w - strength
+    const float4 no_cracks = s_mask_nm_1.Sample(smp_nofilter, I.tc0);
+    const float dry = saturate((0.8 * (1.0 - saturate(no_cracks.w * 1.2)) - mask_control.y) * 5.0 + 1.0);
+    gasmask_tex.xy -= (no_cracks.xy - 0.5) * dry;
+    gasmask_tex.w = max(gasmask_tex.w - no_cracks.w * addon_VControl.z, 0.0);
+
     float3 image;
     if (mask_control.w == 1) // R2FLAGEXT_MASK_CONTROL
     {
         // Prepare refracted texcoord
-        float2 refr_tc = I.tc0.xy + (gasmask_tex.xy * 2.0 - 1.0) * GM_DIST_INT;
+        float2 refr_tc = I.tc0.xy + (gasmask_tex.xy * 2.0 - 1.0) * GM_DIST_INT * addon_VControl.w;
 
         // Sample scene with refracted texcoord
         image = s_image.Sample(smp_nofilter, refr_tc.xy).xyz;
@@ -74,7 +81,7 @@ float4 main(p_screen I) : SV_Target
 
         float2 center = float2(0.5, 0.5);
         float distFromCenter = length(refr_tc.xy - center);
-        image = lerp(image, blurredImage, (m_actor_params.y / 10) * abs(distFromCenter * 1.5));
+        image = lerp(image, blurredImage, (mask_control.x / 10) * abs(distFromCenter * 1.5) * (1.0 - addon_VControl.z));
     }
     else
     {
@@ -100,7 +107,7 @@ float4 main(p_screen I) : SV_Target
     if (pnv_param_1.z == 0.f && (mask_control.z == 1 || mask_control.w == 1))
     {
         // Mix gasmask cracks with image
-        image += (gasmask_tex.w * image) * GM_DIFF_INT;
+        image += (gasmask_tex.w * image) * GM_DIFF_INT * addon_VControl.w;
     }
 
     // Output

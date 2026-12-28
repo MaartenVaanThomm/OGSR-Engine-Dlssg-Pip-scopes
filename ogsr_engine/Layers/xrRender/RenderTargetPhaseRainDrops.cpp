@@ -7,7 +7,7 @@ void CRenderTarget::phase_rain_drops(CBackend& cmd_list)
 
     // Чтобы по команде r2_rain_drops_control off/on эффект перезапускался.
     static bool saved_rain_drops_control = false;
-    const bool current_rain_drops_control = !!ps_r2_ls_flags_ext.test(R2FLAGEXT_RAIN_DROPS_CONTROL);
+    const bool current_rain_drops_control = !!ps_r2_ls_flags_ext.test(R2FLAGEXT_RAIN_DROPS_CONTROL) || (ps_r_helmet_glass && shader_exports.get_helmet_glass().x > 0.f);
     if (saved_rain_drops_control != current_rain_drops_control)
     {
         saved_rain_drops_control = current_rain_drops_control;

@@ -396,6 +396,7 @@ class ShExports final
     Ivector2 detector_params{};
     Fvector pda_params{}, actor_params{}, actor_params2{}, laser_params{};
     Fvector4 dof_params{};
+    Fvector2 helmet_glass{}; // The helmet on the actor's head: x - kind of its glass, 0 - none, y - condition. docs/HELMET_GLASS.md
 
     // [zoom_rotate_factor, NULL, NULL, NULL] - Параметры худа оружия
     Fvector4 hud_params{};
@@ -430,6 +431,9 @@ public:
     const Fvector& get_actor_params2() const { return actor_params2; }
     const Fvector& get_laser_params() const { return laser_params; }
     const Fvector4& get_dof_params() const { return dof_params; }
+
+    void set_helmet_glass(const Fvector2& v) { helmet_glass = v; };
+    const Fvector2& get_helmet_glass() const { return helmet_glass; }
 
     const Fvector4& get_hud_params() const { return hud_params; }
     const Fvector4& get_cam_inertia_smooth() const { return cam_inertia_smooth; }

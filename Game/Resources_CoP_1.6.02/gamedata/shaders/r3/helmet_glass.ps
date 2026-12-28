@@ -1,0 +1,125 @@
+// The thick edge of the glass of a helmet and the shade of its rim, docs/HELMET_GLASS.md
+// Written by Claude Opus 5.6
+
+#include "common.h"
+
+Texture2D s_glass_edge; // A tile for each kind: x - distance to the edge, > 0 in the glass, yz - direction out of the glass, w - strength along the edge
+
+uniform float4 helmet_glass; // x - kind, y - strength
+
+#define GAS_MASK 1
+#define STEEL_HELMET 2
+#define TACTICAL_HELMET 3
+#define EXOSKELETON 4
+
+#define TAPS 24
+
+// Lengths are in heights of the screen, light is linear. The shapes were drawn for 16:9 and keep their distance to the sides on other screens
+static const float HALF_16_9 = 16.0 / 18.0;
+
+float3 to_linear(float3 c) { return pow(max(c, 0.0), 2.2); }
+
+float3 image_at(float2 p) { return to_linear(s_image.SampleLevel(smp_rtlinear, p * float2(screen_res.y / screen_res.x, 1.0) + 0.5, 0).rgb); }
+
+// The picture moved along n by offset, ca - how much more for blue and less for red
+float3 refracted(float2 p, float2 n, float offset, float ca, float blur)
+{
+    const int taps = blur * screen_res.y < 0.4 ? 1 : TAPS;
+    float3 sum = 0.0;
+    for (int i = 0; i < taps; i++)
+    {
+        float s, c;
+        sincos(i * 2.39996, s, c);
+        const float2 q = p + float2(c, s) * (taps == 1 ? 0.0 : blur * sqrt(-2.0 * log(1.0 - (i + 0.5) / TAPS))); // A Gaussian
+        sum += float3(image_at(q + n * offset * (1.0 - ca)).r, image_at(q + n * offset).g, image_at(q + n * offset * (1.0 + ca)).b);
+    }
+    return sum / taps;
+}
+
+// Shade from the top fifth of the screen down, half as steep from the sides
+float rim_shade(float2 p, float half_width, float strength)
+{
+    const float from_top = p.y + 0.5;
+    const float top = pow(saturate(1.0 - smoothstep(0.0, 0.2, from_top)), 1.1);
+    const float side = (1.0 - smoothstep(0.0, 0.4, half_width - abs(p.x))) * (1.0 - smoothstep(0.02, 0.24, from_top));
+    return 1.0 - (1.0 - 0.72 * strength * top) * (1.0 - 0.55 * strength * side);
+}
+
+float gauss(float x, float width) { return exp(-x * x / (width * width)); }
+
+float4 main(p_screen I) : SV_Target
+{
+    const int kind = (int)helmet_glass.x;
+    const float power = helmet_glass.y;
+    const float half_width = 0.5 * screen_res.x / screen_res.y;
+    const float2 p = (I.tc0 - 0.5) * float2(2.0 * half_width, 1.0);
+
+    if (kind == STEEL_HELMET)
+    {
+        const float shade = saturate(rim_shade(p, half_width, 1.25 * power));
+        const float3 color = image_at(p) * lerp(1.0, float3(0.96, 0.98, 1.0), saturate(shade * 0.8 + 0.2 * power)) * (1.0 - shade);
+        return float4(pow(color, 1.0 / 2.2), 1.0);
+    }
+
+    // The right half of the shape
+    const float2 a = float2(max(abs(p.x) + HALF_16_9 - half_width, 0.0), p.y);
+    const float tile = kind == GAS_MASK ? 0.0 : kind == TACTICAL_HELMET ? 1.0 : 2.0;
+    const float4 edge = s_glass_edge.SampleLevel(smp_rtlinear, float2((tile + clamp(a.x / HALF_16_9, 0.5 / 480.0, 1.0 - 0.5 / 480.0)) / 3.0, a.y + 0.5), 0);
+    const float d = edge.x;
+    const float2 n = normalize(edge.yz + 1e-6) * float2(p.x < 0.0 ? -1.0 : 1.0, 1.0);
+
+    // width - how far the bend of the light reaches into the glass, bend - how strong it is, jump - how far the picture jumps behind the edge, fade - where it comes back
+    float width = 0.20, bend = 0.088, jump = 0.085, fade = 0.075, ca = 0.012, lines = 1.0, along = sqrt(edge.w), outside = along;
+    if (kind == TACTICAL_HELMET)
+    {
+        width = 0.14, bend = 0.055, jump = 0.055, lines = 0.75;
+    }
+    else if (kind == EXOSKELETON)
+    {
+        width = 0.15, bend = -0.045, jump = 0.110, fade = 0.090, ca = 0.028, lines = 1.3, along = edge.w, outside = 1.0;
+    }
+
+    // In the glass the picture is squeezed towards the edge, but never from outside of the screen
+    const float2 room2 = (float2(half_width, 0.5) - abs(p)) / max(abs(n), 1e-3) * (n * p > 0.0 ? 1.0 : 9.0);
+    const float room = 0.8 * max(min(room2.x, room2.y) - max(d, 0.0), 0.0);
+    const float t = saturate(1.0 - d / width);
+    const float limited = bend > 0.0 ? bend * room * pow(max(bend * bend * bend * bend + room * room * room * room, 1e-12), -0.25) : bend;
+    const float inside_offset = power * along * limited * (0.35 * pow(t, 1.5) + 0.65 * pow(t, 5.0));
+
+    // Behind the edge it jumps and comes back, losing sharpness
+    const float o = max(-d, 0.0);
+    const float outside_offset = -power * outside * (jump * exp(-o / fade) + 0.022 * gauss(o - 0.085, 0.030) + 0.010 * gauss(o - 0.165, 0.035));
+    const float blur = power * (d > 0.0 ? 0.0010 * (kind == EXOSKELETON ? 1.0 : along) * pow(t, 6.0) : outside * (0.0006 + 0.0065 * smoothstep(0.0, 0.26, o)));
+
+    const float in_glass = smoothstep(-0.0016, 0.0016, d);
+    float3 color = 0.0;
+    if (in_glass > 0.0)
+        color += in_glass * refracted(p, n, inside_offset, ca, blur);
+    if (in_glass < 1.0)
+        color += (1.0 - in_glass) * refracted(p, n, outside_offset, 0.8 * ca, blur);
+
+    // Lines of light and shade on the edge
+    const float up = saturate(0.45 - 1.1 * n.y);
+    const float shade = 0.26 * gauss(d - 0.0040, 0.0042) + 0.16 * gauss(d + 0.0070, 0.0055) + 0.07 * gauss(d + 0.085, 0.012);
+    const float light = 0.09 * gauss(d + 0.0004, 0.0020) + 0.12 * gauss(d + 0.019, 0.010) + 0.05 * gauss(d - 0.022, 0.010) + 0.05 * gauss(d + 0.105, 0.014);
+    color = color * (1.0 - power * along * lines * shade) + to_linear(s_blur_8.SampleLevel(smp_rtlinear, I.tc0, 0).rgb) * power * along * lines * light * up;
+
+    if (kind == TACTICAL_HELMET)
+    {
+        // Amber only around the edge
+        const float amber = edge.w * (d > 0.0 ? exp(-pow(max(d, 0.0) / 0.085, 1.35)) : 1.0 - 0.25 * smoothstep(0.0, 0.12, o));
+        color *= lerp(1.0, float3(1.05, 0.80, 0.45), saturate(0.78 * power * amber)) * (1.0 - saturate(rim_shade(p, half_width, 0.85 * power)));
+    }
+    else if (kind == EXOSKELETON)
+    {
+        // Violet grey, deeper towards two bowls at the bottom
+        const float2 bowls = 1.02 - float2(length(a - float2(0.46, -0.538)), length(a - float2(-0.46, -0.538)));
+        const float2 b = a.y > -0.538 ? bowls : 2.02;
+        const float h = smoothstep(-0.06, 0.06, b.y - b.x);
+        const float violet = pow(saturate(1.0 - (lerp(b.x, b.y, h) + 0.048 * h * (1.0 - h)) / 0.5), 1.6);
+        color = lerp(color, dot(color, float3(0.2126, 0.7152, 0.0722)), 0.14 * power);
+        color *= lerp(1.0, float3(0.96, 0.93, 1.0), power) * lerp(1.0, float3(0.80, 0.74, 0.94), saturate(0.75 * power * violet));
+    }
+
+    return float4(pow(max(color, 0.0), 1.0 / 2.2), 1.0);
+}

@@ -336,6 +336,8 @@ CRenderTarget::CRenderTarget()
     s_blur.create("ogsr_blur");
     s_dof.create("ogsr_dof");
     s_gasmask_dudv.create("ogsr_gasmask");
+    if (string_path fn; FS.exist(fn, "$game_shaders$", "r3\\helmet_glass", ".s"))
+        s_helmet_glass.create("helmet_glass");
     s_fakescope.create("ogsr_fakescope"); // crookr
     s_nightvision.create("ogsr_nightvision");
     s_heatvision.create("ogsr_heatvision");

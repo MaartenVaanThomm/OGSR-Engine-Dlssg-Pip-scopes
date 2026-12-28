@@ -906,6 +906,29 @@ void CActor::UpdateCL()
         shader_exports.set_actor_params(Fvector{this->conditions().GetHealth(), outfit_cond, wpn_cond});
     }
 
+    {
+        // The glass in front of the eyes: of the helmet, or of a suit with a helmet of its own. docs/HELMET_GLASS.md
+        static const auto helmets = [] {
+            string_path fn;
+            FS.update_path(fn, "$game_config$", "helmet_glass.ltx");
+            return FS.exist(fn) ? xr_new<CInifile>(fn) : nullptr;
+        }();
+        Fvector2 glass{};
+        if (helmets && g_Alive() && cam_Active() == cam_FirstEye())
+        {
+            for (const u16 slot : {HELMET_SLOT, OUTFIT_SLOT})
+            {
+                const auto item = inventory().ItemFromSlot(slot);
+                if (item && helmets->line_exist("helmet_glass", item->object().cNameSect_str()))
+                {
+                    glass.set(helmets->r_float("helmet_glass", item->object().cNameSect_str()), item->GetCondition());
+                    break;
+                }
+            }
+        }
+        shader_exports.set_helmet_glass(glass);
+    }
+
     // Обновление позиции актора для коллизии с травой/кустами
     // Не знаю что лучше использовать - позицию камеры или актора. Вроде для травы с позицией актора получше выглядит. Для кустов - не понятно, что лучше.
     g_pGamePersistent->GrassBendersSetActor(ps_ssfx_grass_interactive.x > 0.f ? &Position() : nullptr);
