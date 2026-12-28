@@ -148,3 +148,11 @@ Written by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker 
 | `intro_logo` videos | **M4 gap.** Opt-in via `-intro` (`GamePersistent.cpp:468`): Vulkan presents nothing before a menu or level, so the videos are not shown and nothing is logged, and the screen waits for Esc (the logo video never starts). From source, not run. Predates fix 2 |
 
 `CUIButtonHint` in the main menu is not drawn either: in R4 it runs before the menu, under the menu's full-screen background, and no vanilla menu button has a hint text.
+
+## Freezes in play (28 December 2026)
+
+Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, from the options run `D:\VKN7\o\v6-options\B1`. Named, not fixed here.
+
+| What a player sees | Evidence | State |
+|---|---|---|
+| A frame of up to 1.64 s when FOV goes 5 -> 140 | `B1` serial 354: 1.64 s frame, 198 light images uploaded; 1.32 s pass before the `R5VK light images` line, 16 ms of it copying. Same shape at serial 83 in `A` and `B1` (1.60 s and 1.53 s, 178 images) | cause of the 1.3 s under check |
