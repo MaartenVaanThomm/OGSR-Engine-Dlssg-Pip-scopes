@@ -357,7 +357,8 @@ ALLOWED_NAMES = Path(__file__).with_name('v6_owner_allowed.txt')
 OWNER_CODES = {'PASS': 0, 'FAIL': 1, 'OPEN': 3}
 
 
-OWNER_PROOFS = (('device ready ... validation=0', re.compile(r'R5VK game device ready .*\bvalidation=0\b')),
+OWNER_PROOFS = (('R5VK world first presented', re.compile(r'R5VK world first presented ')),
+                ('device ready ... validation=0', re.compile(r'R5VK game device ready .*\bvalidation=0\b')),
                 ('R5VK frame log off', re.compile(r'R5VK frame log off\b')),
                 ('upload verify=on', re.compile(r'R5VK light image upload verify=on\b')))
 
@@ -368,8 +369,6 @@ def check_owner(log_text, exit_text, renderer):
     if exit_text != '0':
         faults.append(f'exit={exit_text}')
     if renderer == 'Vulkan':
-        if not any(WORLD in line for line in lines):
-            faults.append(f'no "{WORLD.strip()}" line')
         # The owner session runs without the layer, without the frame log and with the upload read-back:
         # each must be in the log (Claude Sonnet 5.6).
         for what, proof in OWNER_PROOFS:
@@ -379,6 +378,8 @@ def check_owner(log_text, exit_text, renderer):
         if len(teardown) != 1 or not all(re.search(rf'\b{name}=0\b', teardown[0])
                                          for name in ('validationErrors', 'validationWarnings')):
             faults.append(f'no single clean teardown line ({len(teardown)} teardown lines)')
+        if not any(re.search(r'\bpresented=[1-9]', line) for line in teardown):
+            faults.append('no teardown line with presented frames (presented=>0)')
         faults += [f'validation message: {line}' for line in check_validation.check_log(log_text)[1]]
     else:
         if not any(R4_PROOF in line for line in lines):
