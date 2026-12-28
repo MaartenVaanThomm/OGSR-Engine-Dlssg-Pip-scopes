@@ -142,3 +142,17 @@ TEST(VkHudWeapons, RawTwoBoneVertexKeepsSlotOrderAndR4Rounding)
         CHECK(std::fabs(y - (2.f + static_cast<float>(code) / 255.f)) < 1e-6f);
     }
 }
+
+// A prefetch-list HUD model has the ordinary materials; the artefact's glow
+// parts are alpha-tested ones. Author: Claude Sonnet 5.6 (claude-sonnet-5-6).
+TEST(VkHudWeapons, OrdinaryArefFlatPartsNeedTheVulkanFlag)
+{
+    using level_preview::equipmentShaderIssue;
+    const char* ps = "deffer_base_aref_flat";
+    CHECK(equipmentShaderIssue("deffer_model_flat_1", ps, false, false, false, 1));
+    CHECK(!equipmentShaderIssue("deffer_model_flat_1", ps, false, false, false, 1, true));
+    CHECK(!equipmentShaderIssue("deffer_model_flat_0", ps, true, false, false, 1, true));
+    Mode mode{};
+    CHECK(level_model_surface::classify(ps, false, false, false, mode, true));
+    CHECK(mode == Mode::Aref);
+}
