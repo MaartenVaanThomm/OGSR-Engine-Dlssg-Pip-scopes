@@ -64,9 +64,7 @@ def modules():
         add(f"shadow_model{count}_VSMain", "shadow_model", "VSMain", f"INFLUENCES={count}")
         add(f"shadow_model{count}_aref_VSMain", "shadow_model", "VSMain", "USE_AREF=1", f"INFLUENCES={count}")
     add("shadow_model_aref_PSMain", "shadow_model", "PSMain", "USE_AREF=1")
-    plain("deferred", "VSMain", "PSDisplay", "PSDisplayLinear")
-    # N7_HELD_WEAPON_LIGHT: held-weapon pixels take R4's light-volume choice (Vulkan only).
-    add("deferred_PSAccum", "deferred", "PSAccum", "N7_HELD_WEAPON_LIGHT=1")
+    plain("deferred", "VSMain", "PSAccum", "PSDisplay", "PSDisplayLinear")
     # N7_SELF_LIT: R4 combine_1's self-lit term (accumulator alpha times albedo).
     for unit in ("deferred", "deferred_skyblend"):
         add(f"{unit}_PSResolve", unit, "PSResolve", "N7_SELF_LIT=1")
