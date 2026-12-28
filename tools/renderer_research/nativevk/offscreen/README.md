@@ -37,3 +37,5 @@ Build: `cmake -S tools/renderer_research -B <dir> -A x64 -DRESEARCH_VULKAN=ON`, 
 ## Module entry point check
 
 `n7_module_level <renderer_r5_vk.dll>` loads the module and calls `uploadLevel` for real: upload and unload, then a rejected second upload followed by a clean unload. It creates a GPU device and a hidden window: run it under the shared test lock. It exits 0 and ends with `RESULT pass failures=0`. The rejected upload is recorded as a module failure, so `destroy` returns false in that session by design.
+
+`n7_module_frames new <dll> <new outdir> <olddir> -r5_frame_log` needs the switch (the module reads the command line). `quiet <dll> <new outdir> <newdir>\world\f0` runs without it: no per-frame row, one "world first presented" line per generation, the same planes. (Claude Sonnet 5.6)

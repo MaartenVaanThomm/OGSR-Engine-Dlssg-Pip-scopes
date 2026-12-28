@@ -25,7 +25,6 @@
 // different shape is an alias conflict and throws. Ordinary frames copy
 // nothing: prepare() stages and uploads exactly the not-yet-resident entries.
 
-#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_model_assets.h"
 
 #include "buffers.h"
@@ -46,6 +45,8 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace gamevk
 {

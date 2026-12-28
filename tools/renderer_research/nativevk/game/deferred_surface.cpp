@@ -35,7 +35,6 @@
 // descriptor pool with its per-draw sets (reset only for the fenced slot)
 // and the prepared draw metadata.
 
-#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_surface.h"
 
 #include "n7_spv.h"
@@ -53,6 +52,8 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace gamevk
 {

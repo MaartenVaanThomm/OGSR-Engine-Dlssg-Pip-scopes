@@ -23,7 +23,6 @@
 // the shader entry names, bindings and 256-byte WeatherConstants layout
 // follow compile_deferred.py and the generated game_deferred_spv.h.
 
-#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_weather.h"
 
 #include "buffers.h"
@@ -40,6 +39,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 static_assert(vk_game::version == 17, "Vulkan DeferredWeather requires deferred packet ABI 17");
 static_assert(2 * sizeof(level_weather::Constants) == 512,

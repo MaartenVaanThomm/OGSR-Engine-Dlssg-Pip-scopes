@@ -35,7 +35,6 @@
 // level_model_surface::isPN, changing only when the selection changes, the
 // Vulkan translation of the DX12 PSO/topology pair.
 
-#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_models.h"
 
 #include "buffers.h"
@@ -56,6 +55,8 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace gamevk
 {

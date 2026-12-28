@@ -38,7 +38,6 @@
 // (288-byte constants mirror, 64 KiB raw light rows, flushed after fill) and
 // three descriptor sets updated only for the slot being recorded.
 
-#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_lighting.h"
 
 #include "buffers.h"
@@ -55,6 +54,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace gamevk
 {

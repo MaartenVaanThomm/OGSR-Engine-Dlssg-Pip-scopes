@@ -18,7 +18,6 @@
 // mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent), 15 December 2026.
 // N71Host2 deferred boot/generation gating & state-tracking fixes by
 // Gemini 4 Hydrogen (Medium), 15 December 2026.
-#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "display_chain.h"
 #include "display_stage.h"
 #include "planted.h"
@@ -58,6 +57,8 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace
 {

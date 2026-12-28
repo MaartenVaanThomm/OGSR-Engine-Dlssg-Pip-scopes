@@ -18,7 +18,6 @@
 // armed boot/re-arm ID sampled usage, N6 dynamic sentinel/packet-count/
 // capturePlay/draw-limit validation parity) by Gemini 4 Hydrogen (Medium),
 // 15 December 2026.
-#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "world.h"
 #include "flat.h"
 #include "level_gpu.h"
@@ -63,6 +62,8 @@
 #include <map>
 #include <unordered_map>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace gamevk
 {

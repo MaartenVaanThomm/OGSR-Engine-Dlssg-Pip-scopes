@@ -22,7 +22,6 @@
 // after the caller's fence wait. It never submits, never waits and never owns
 // queue objects.
 
-#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "light_targets.h"
 
 #include "buffers.h"
@@ -30,6 +29,8 @@
 #include <cstring>
 #include <stdexcept>
 #include <utility>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace gamevk
 {
