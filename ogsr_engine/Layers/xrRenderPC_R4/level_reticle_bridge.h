@@ -26,6 +26,7 @@
 #include "../../Include/level_rigid.h"
 #include "../../Include/level_view.h"
 #include "../../xr_3da/xr_object.h" // CObject for readObjectId (acyclic; cannot include level_shadow_bridge.h)
+#include "../../xr_3da/x_ray.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../xrRender/FVisual.h"
 #include "../xrRender/LightTrack.h"
@@ -700,6 +701,25 @@ inline void harvestItem(level_reticle::Stream& stream,
     draw.psName = std::string(psName);
     draw.gsVariant = gsVariant;
     draw.psVariant = psVariant;
+    if (HW.nativeOnly && IS_OGSR_GA && slot == ElementSlot::ReticleExpected) {
+        const auto* shader = item.pVisual->shader._get();
+        const auto* base = shader->E[0]._get();
+        const auto* restore = shader->E[1]._get();
+        // Check the elements on this visual. The sorted map may contain
+        // unrelated lenses and may omit the duplicate E[0]/E[1] entries.
+        const auto stages = [](const ShaderElement* element) -> level_reticle::HudDepthStages {
+            if (!element || element->passes.size() != 1u)
+                return {};
+            const auto* depthPass = element->passes[0]._get();
+            if (!depthPass || !depthPass->vs._get() || !depthPass->gs._get() || !depthPass->ps._get() ||
+                (depthPass->hs._get() && depthPass->hs->present) ||
+                (depthPass->ds._get() && depthPass->ds->present))
+                return {};
+            return {depthPass->vs->cName.c_str(), depthPass->gs->cName.c_str(), depthPass->ps->cName.c_str()};
+        };
+        draw.hasHudGlassDepthPair = base && base->flags.iScopeLense &&
+            level_reticle::matchesHudGlassDepthPair(stages(base), stages(restore), influences);
+    }
     draw.sBase = std::move(sBase);
     draw.sInside = std::move(sInside);
     draw.params = params;

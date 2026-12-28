@@ -4039,6 +4039,7 @@ private:
             blur2 = postBlur_.bloomBlur2(slotIndex);
         }
 
+        // Legacy generic restores can leave HUD Position over restored sky.
         auto* const glass = r5_audit::nativeOnlyRequested() && mapBeforeBlur &&
             main.scopeDepthRestored && main.lensExposure > 0.f &&
             r5_reticle::lensLayersEnabled() && r5_reticle::lensTraceMode() == 0
@@ -7100,18 +7101,26 @@ private:
             list->OMSetRenderTargets(3, geometryRtvs, FALSE, &dsv);
         }
 
+        auto hudViewport = viewport;
+        hudViewport.MinDepth = 0.f;
+        hudViewport.MaxDepth = 0.02f;
+
         // R4 copies world depth after LOD/detail geometry and before the
         // compressed main HUD draws. The companion PiP view has its own DSV.
         std::vector<level_scope_depth::Vertex> scopeDepthVertices;
+        std::vector<level_scope_depth::Vertex> scopePrimeVertices;
+        const bool primeScope = r5_audit::nativeOnlyRequested() &&
+            level_scope_depth::hasPrimeDraws(view.reticle);
         if (!view.pip && gradePresentEnabled() && !legacyN7Mode() &&
             !postTraceTestEnabled() && ScopeDepthPass::enabled() &&
-            level_reticle::hasEligibleGenericDraws(view.reticle))
+            (primeScope || level_reticle::hasEligibleGenericDraws(view.reticle)))
         {
             try
             {
                 std::string reticleError;
                 if (!level_reticle::validateStream(view.reticle, reticleError) ||
-                    !level_scope_depth::buildVertices(view.reticle, scopeDepthVertices))
+                    !level_scope_depth::buildVertices(view.reticle, scopeDepthVertices,
+                        primeScope ? &scopePrimeVertices : nullptr))
                     return E_INVALIDARG;
             }
             catch (const std::bad_alloc&)
@@ -7124,6 +7133,17 @@ private:
                     device, list, target.depth.Get(), target.scopeWorldDepth);
                 if (FAILED(hr))
                     return hr;
+                if (!scopePrimeVertices.empty())
+                {
+                    const HRESULT primeHr = scopePrime_.record(device, list, *arena,
+                        nullptr, dsv, hudViewport, scissor, scopePrimeVertices);
+                    if (FAILED(primeHr))
+                        return primeHr;
+                    list->RSSetViewports(1, &viewport);
+                    const HRESULT prepareHr = gbufferSurface_.prepare(device, list, true);
+                    if (FAILED(prepareHr))
+                        return prepareHr;
+                }
                 list->OMSetRenderTargets(3, geometryRtvs, FALSE, &dsv);
             }
         }
@@ -7137,10 +7157,7 @@ private:
         {
             if (!level_hands::validate(view))
                 return E_INVALIDARG;
-            D3D12_VIEWPORT handsViewport = viewport;
-            handsViewport.MinDepth = 0.0f;
-            handsViewport.MaxDepth = 0.02f;
-            list->RSSetViewports(1, &handsViewport);
+            list->RSSetViewports(1, &hudViewport);
             bool handsDrew = false;
             const bool particleHud = std::any_of(view.equipmentBindings.begin(),
                 view.equipmentBindings.end(), [](const auto& b) { return level_model_surface::hudParticle(b.mode); });
@@ -7186,8 +7203,10 @@ private:
         {
             // DOF keeps its post-HUD snapshot. Only the live DSV receives
             // the world depth under the glass, before deferred consumers.
-            const HRESULT hr = scopeDepth_.record(device, list, *arena, target.scopeWorldDepth.Get(),
-                dsv, viewport, scissor, scopeDepthVertices);
+            const bool primed = !scopePrimeVertices.empty();
+            auto& restore = primed ? scopeHudRestore_ : scopeDepth_;
+            const HRESULT hr = restore.record(device, list, *arena, target.scopeWorldDepth.Get(),
+                dsv, viewport, scissor, scopeDepthVertices, primed ? target.id.Get() : nullptr);
             if (FAILED(hr))
                 return hr;
             target.scopeDepthRestored = true;
@@ -10529,6 +10548,8 @@ private:
     void resetTargets()
     {
         scopeDepth_.reset();
+        scopePrime_.reset();
+        scopeHudRestore_.reset();
         postBlur_.reset();
         postBloom_.reset();
         postDof_.reset();
@@ -10650,6 +10671,8 @@ private:
     // Batch 3: true DX12 generic 3DSS reticle + glass composition pass.
     r5_reticle::ReticlePass<kNativeFrameSlots> reticle_;
     ScopeDepthPass scopeDepth_;
+    ScopeDepthPass scopePrime_{ScopeDepthPass::Mode::Prime};
+    ScopeDepthPass scopeHudRestore_{ScopeDepthPass::Mode::RestoreHud};
     BlurPass postBlur_;
     BloomPass postBloom_;
     DofPass postDof_;

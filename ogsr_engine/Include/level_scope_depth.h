@@ -4,11 +4,14 @@
 
 namespace level_scope_depth
 {
+inline constexpr std::uint32_t kCircleMask = 1u;
+inline constexpr std::uint32_t kPrimed = 2u;
+
 struct Vertex
 {
     level_reticle::Vec4 clip;
     level_reticle::Vec2 uv;
-    std::uint32_t maskUv;
+    std::uint32_t flags;
 };
 
 inline float holeScale(const level_reticle::Params& params)
@@ -21,7 +24,8 @@ inline float holeScale(const level_reticle::Params& params)
 }
 
 // 3dss_base.gs, using only the fields required by 3dss_zwrite.ps.
-// The native depth pass owns glass only, so omit marked triangles.
+// The native depth pass owns glass only. R4 can also pass marked housing
+// through this stage when pipParams.x <= kFlagThreshold.
 inline bool isMarked(const level_reticle::Vertex* in)
 {
     return in[0].tc0.x > level_reticle::kMarkedUvXThreshold ||
@@ -35,7 +39,7 @@ inline std::array<Vertex, 3> glassTriangle(const level_reticle::Vertex* in,
     using namespace level_reticle;
     const bool scaled = params.pipParams.y > kFlagThreshold &&
         params.pipParams.w > kScaleThreshold;
-    const auto maskUv = static_cast<std::uint32_t>(scaled);
+    const auto maskUv = scaled ? kCircleMask : 0u;
     std::array<Vertex, 3> out{{
         {in[0].hpos, in[0].tc0, maskUv},
         {in[1].hpos, in[1].tc0, maskUv},
@@ -63,19 +67,34 @@ inline std::array<Vertex, 3> glassTriangle(const level_reticle::Vertex* in,
     return out;
 }
 
-// The caller supplies a validated, zoomed stream harvested from the HUD.
-inline bool buildVertices(const level_reticle::Stream& stream, std::vector<Vertex>& out)
+inline bool canPrimeDraw(const level_reticle::Draw& draw)
 {
-    out.clear();
+    return draw.hasHudGlassDepthPair && !draw.vertices.empty();
+}
+
+inline bool hasPrimeDraws(const level_reticle::Stream& stream)
+{
+    return stream.active && std::any_of(stream.draws.begin(), stream.draws.end(), canPrimeDraw);
+}
+
+// The caller supplies a validated, zoomed HUD stream. Every primed triangle
+// also receives E[1]. Legacy generic restores remain unconditional on their
+// own coverage, including where an unprimed draw overlaps a primed draw.
+inline bool buildVertices(const level_reticle::Stream& stream, std::vector<Vertex>& restore,
+    std::vector<Vertex>* prime = nullptr)
+{
+    restore.clear();
+    if (prime)
+        prime->clear();
     for (const auto& draw : stream.draws)
     {
-        if (!level_reticle::isGenericDraw(draw) || draw.vertices.empty())
+        const bool primeDraw = prime && stream.active && canPrimeDraw(draw);
+        if (!primeDraw && (!level_reticle::isGenericDraw(draw) || draw.vertices.empty()))
             continue;
         const auto& params = draw.params;
         if (!level_reticle::isFiniteVec4(params.pipParams) ||
             !std::isfinite(params.eyecupCW) || !std::isfinite(params.eyecupFitZ))
         {
-            out.clear();
             return false;
         }
         const auto& input = draw.inputVertices;
@@ -84,16 +103,19 @@ inline bool buildVertices(const level_reticle::Stream& stream, std::vector<Verte
             const auto* triangle = input.data() + i;
             if (isMarked(triangle))
                 continue;
-            const auto glass = glassTriangle(triangle, params);
-            for (const Vertex& v : glass)
+            auto glass = glassTriangle(triangle, params);
+            for (Vertex& v : glass)
             {
                 if (!level_reticle::isFiniteVec4(v.clip) || !level_reticle::isFiniteVec2(v.uv))
                 {
-                    out.clear();
                     return false;
                 }
+                if (primeDraw)
+                    v.flags |= kPrimed;
             }
-            out.insert(out.end(), glass.begin(), glass.end());
+            restore.insert(restore.end(), glass.begin(), glass.end());
+            if (primeDraw)
+                prime->insert(prime->end(), glass.begin(), glass.end());
         }
     }
     return true;

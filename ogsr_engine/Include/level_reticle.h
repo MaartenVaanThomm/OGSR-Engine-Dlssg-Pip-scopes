@@ -537,6 +537,7 @@ struct Draw {
     std::string psName{};
     Variant gsVariant = Variant::Standard;
     PsVariant psVariant = PsVariant::Unknown;
+    bool hasHudGlassDepthPair = false;
     TextureIdentity sBase{};
     TextureIdentity sInside{};
     Params params{};
@@ -904,6 +905,24 @@ inline bool isKnownBaseOrZwritePass(std::string_view vsName,
     }
     const std::string ps = toLowerAscii(psName);
     return ps == "3dss_base" || ps == "3dss_zwrite";
+}
+
+struct HudDepthStages {
+    std::string_view vs, gs, ps;
+};
+
+inline bool matchesHudGlassDepthPair(const HudDepthStages& base,
+                                    const HudDepthStages& restore,
+                                    std::uint32_t influences) {
+    if (influences > 4u)
+        return false;
+    const auto matches = [influences](const HudDepthStages& stages, std::string_view pixel) {
+        const auto vs = toLowerAscii(stages.vs);
+        return isBaseVsName(vs) &&
+            (vs == "3dss_base" ? influences == 0u : vs.back() == static_cast<char>('0' + influences)) &&
+            toLowerAscii(stages.gs) == "3dss_base" && toLowerAscii(stages.ps) == pixel;
+    };
+    return matches(base, "3dss_base") && matches(restore, "3dss_zwrite");
 }
 
 // Validates that an SPass's VS/GS/PS resource names are a legitimate rigid
