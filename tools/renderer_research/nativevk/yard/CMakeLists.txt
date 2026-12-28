@@ -145,7 +145,7 @@ target_compile_options(renderer_r5_vk PRIVATE /utf-8 /W4 /permissive-)
 # renderer_r5_vk_planted.dll (module_frames' build). It loads
 # renderer_r5_vk_scoring.dll, whose marker export has another name, for the
 # control and fault runs of the scored views; its faults stay off until
-# OGSR_VK_V5_FAULT is set. Never ship either.
+# OGSR_VK_PLANT or OGSR_VK_V5_FAULT is set. Never ship either.
 option(OGSR_VK_PLANTED "Build the test-only planted and scoring modules" OFF)
 if(OGSR_VK_PLANTED)
     foreach(target renderer_r5_vk_planted renderer_r5_vk_scoring)

@@ -11,15 +11,17 @@
 
 namespace vk_prefetch_hud {
 
-// The model pool's name form: lower case, no extension.
+// The requested model's name as the pool compares it: no extension.
 inline std::string_view stem(std::string_view name) {
     const std::size_t dot = name.find_last_of("./\\");
     return dot != std::string_view::npos && name[dot] == '.' ? name.substr(0, dot) : name;
 }
 
-inline bool sameModel(std::string_view a, std::string_view b) {
-    a = stem(a);
-    b = stem(b);
+// R4's prefetch looks for "<key>.ogf", so a key written with an extension loads
+// nothing there: the key is compared as written (case aside), never stripped.
+inline bool keyNamesModel(std::string_view key, std::string_view model) {
+    const std::string_view a = key;
+    const std::string_view b = stem(model);
     if (a.size() != b.size())
         return false;
     for (std::size_t i = 0; i < a.size(); ++i)
@@ -37,7 +39,7 @@ bool loadWithoutHudFlag(bool vulkan, bool prefetch, bool hudLoading, const Keys&
     if (!vulkan || !prefetch || !hudLoading)
         return false;
     for (const auto& key : keys)
-        if (sameModel(name(key), model))
+        if (keyNamesModel(name(key), model))
             return true;
     return false;
 }

@@ -19,7 +19,7 @@ bool rule(bool vulkan, bool prefetch, bool hud, const char* model) {
 
 TEST(VkPrefetchHud, ListedAndInheritedModelsLoadWithoutTheFlag) {
     CHECK(rule(true, true, true, "weapons\\ak74\\wpn_ak74_hud"));
-    CHECK(rule(true, true, true, "Weapons\\Val\\WPN_VAL_HUD"));
+    CHECK(rule(true, true, true, "Weapons\\AK74\\WPN_AK74_HUD"));
     CHECK(rule(true, true, true, "actors\\stalker.ogf"));
 }
 
@@ -27,6 +27,13 @@ TEST(VkPrefetchHud, OtherModelsKeepTheFlag) {
     CHECK(!rule(true, true, true, "weapons\\ak74\\wpn_ak74_hud_2"));
     CHECK(!rule(true, true, true, "weapons\\ak74\\wpn_ak74"));
     CHECK(!rule(true, true, true, "weapons\\hands\\wpn_hand_01"));
+}
+
+// R4 finds no file "<key>.ogf" for such a key, so it prefetches nothing.
+TEST(VkPrefetchHud, AKeyWrittenWithAnExtensionMatchesNothing) {
+    CHECK(!rule(true, true, true, "weapons\\val\\wpn_val_hud"));
+    CHECK(!rule(true, true, true, "Weapons\\Val\\WPN_VAL_HUD"));
+    CHECK(!rule(true, true, true, "weapons\\val\\wpn_val_hud.ogf"));
 }
 
 TEST(VkPrefetchHud, NoPrefetchNoHudLoadOrR4RouteChangesNothing) {

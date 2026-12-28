@@ -9,6 +9,7 @@ namespace flat_ui
 {
 // entries: CRegistrator<pureRender>::R, already sorted by priority. A removed client keeps its entry with
 // the invalid priority until the next resort.
+// A visited client must not add or remove clients.
 template <class Entries, class Visit>
 void VisitLive(const Entries& entries, unsigned removedPriority, Visit&& visit)
 {
