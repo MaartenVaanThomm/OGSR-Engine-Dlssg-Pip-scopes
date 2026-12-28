@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 import score_v5 as s5
+import v6_seal
 
 STAGES = ("encoded", "toned", "combined", "output")
 MIN_H, MAX_SHARE, MAX_BIAS_255 = 20000, 0.02, 2
@@ -97,13 +98,16 @@ def load(r4, other, frame, vulkan):
 
 
 def lamp_runs(report, limits, limits_sha256):
-    """The folders of r4-a, r4-b and, if it scored Vulkan, vk, from a validated lamp report."""
+    """The folders of r4-a, r4-b and, if it scored Vulkan, vk, from a validated lamp report. Each run's
+    seal is verified before anything of it is read."""
     s5.need(report["viewpoint"] == "lamp" and not report["val"], "the report is not of the lamp view")
     s5.need(report["status"] == "gate_passed", f"the lamp report is {report['status']}")
     s5.need(report["limits_file"]["sha256"] == limits_sha256, "the lamp report is of another limits file")
     out = {}
     for name in ("r4-a", "r4-b") + (("vk",) if report["vulkan_scored"] else ()):
         run = Path(report["runs"][name]["path"])
+        s5.need(v6_seal.verify(run, limits) == report["runs"][name]["seal_sha256"],
+                f"{name}: seal.json is not the one of the lamp report")
         s5.need(hashlib.sha256((run / "game.log").read_bytes()).hexdigest() == report["runs"][name]["log_sha256"],
                 f"{name}: game.log changed since the lamp report")
         out[name] = run
@@ -112,28 +116,30 @@ def lamp_runs(report, limits, limits_sha256):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser()
+    s5.drop_output(argv)
+    p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--report", type=Path, required=True)
     p.add_argument("--side", required=True, choices=("repeat", "vulkan"))
     p.add_argument("--limits", type=Path, default=Path(__file__).with_name("v6_r4_limits.json"))
     p.add_argument("--out", type=Path)
     args = p.parse_args(argv)
     try:
-        if args.out:
-            args.out.unlink(missing_ok=True)
         raw = args.limits.read_bytes()
         limits = json.loads(raw)
         sha = hashlib.sha256(raw).hexdigest()
         signed = limits["viewpoints"]["lamp"]["frames"]
         s5.need(limits.get("status") == "approved" and limits.get("approver") and signed,
                 "the limits are not approved or sign no lamp frames")
-        report = json.loads(args.report.read_text())
+        data = args.report.read_bytes()
+        report = json.loads(data)
         runs = lamp_runs(report, limits, sha)
         vulkan = args.side == "vulkan"
         s5.need(report["vulkan_scored"] == vulkan,
                 f"--side {args.side} wants the {'full' if vulkan else 'blind (--r4-only)'} lamp report")
         out = {"limits_sha256": sha, "side": args.side, "frames": signed,
-               "runs": {n: str(r) for n, r in runs.items()}}
+               "report_sha256": hashlib.sha256(data).hexdigest(),
+               "runs": {n: str(r) for n, r in runs.items()},
+               "logs": {n: report["runs"][n]["log_sha256"] for n in runs}}
         for side, name in (("r4_repeat", "r4-b"),) + ((("vk", "vk"),) if vulkan else ()):
             if out.get("status", "passed") != "passed":
                 continue  # Vulkan is not read after a failed repeat

@@ -25,7 +25,6 @@ Exit: 0 four frames chosen, 1 no set reaches every need, 2 bad input.
 """
 import argparse
 import hashlib
-import itertools
 import json
 import sys
 from pathlib import Path
@@ -33,29 +32,19 @@ from pathlib import Path
 import numpy as np
 
 import score_v5 as s
+import v6_seal
 from score_v3_r4 import Bad, need
 
 
 
-def select(sizes, wanted, fault_kind, must=()):
-    """sizes: {frame: {class: pixels}}. Returns (four frames or None, smallest ratio of the best set)."""
-    best, ratio = None, -1.0
-    for four in itertools.combinations(sorted(sizes), 4):  # ascending, so the first of equals is earliest
-        if not set(must) <= set(four):
-            continue
-        got = [sum(sizes[f].get(n, 0) for f in four[:2]) / v for n, v in wanted.items()]
-        if fault_kind:
-            got.append(sum(sizes[f].get(fault_kind, 0) for f in four[2:]) / (2 * s.MIN_FAULT))
-        low = min(got, default=1.0)
-        if low > ratio:
-            best, ratio = list(four), low
-    return (best, ratio) if ratio >= 1 else (None, ratio)
+select = s.select  # the scorer recomputes the choice with the same rule
 
 
 def census(args, limits):
     view = limits["viewpoints"][args.viewpoint]
     must = view.get("must_plays", [])
-    need(args.viewpoint != "shots" or must, "limits: shots must name its recoil play in must_plays")
+    need(args.viewpoint not in ("day", "shots") or must,
+         "limits: day and shots must name their events (recoil play, NPC) in must_plays")
     need("self_lit" not in view["min_class_pixels"] or args.noemissive, "this view lists self_lit: give --noemissive")
     runs = {"r4-a": args.r4_a, "sunless": args.sunless, "nograss": args.nograss}
     if args.noemissive:
@@ -63,6 +52,8 @@ def census(args, limits):
         if "self_lit" not in view["min_class_pixels"]:  # scouting: measured before any view gates it
             view = {**view, "min_class_pixels": {**view["min_class_pixels"], "self_lit": 0}}
     seen = {}
+    for run in runs.values():  # first; a scouting run sealed after the fact counts here, nowhere else
+        v6_seal.verify(run, after_the_fact=True)
     for name, run in runs.items():
         need(seen.setdefault(run.resolve(), name) == name, f"{name}: the same folder as {seen[run.resolve()]}")
         need(not (run / "failed.txt").exists(), f"{name}: the run has failed.txt")
@@ -70,6 +61,8 @@ def census(args, limits):
         s.check_one_per_role(name, run)
         s.check_r4_command(name, run)
     base = s.v3.hashes(args.r4_a)
+    for key in ("exe", "imr", "sav", "script", "ltx"):
+        need(base.get(key), f"r4-a: hashes.json names no {key}")
     for name, run in runs.items():
         got = s.v3.hashes(run)
         for key in ("exe", "imr", "sav", "script") + (() if name == "sunless" else ("ltx",)):
@@ -105,7 +98,9 @@ def census(args, limits):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s.drop_output(argv)
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--viewpoint", required=True)
     p.add_argument("--r4-a", type=Path, required=True)
     p.add_argument("--sunless", type=Path, required=True)

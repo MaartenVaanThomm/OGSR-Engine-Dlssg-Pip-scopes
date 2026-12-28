@@ -18,6 +18,7 @@ import highlight_check as hc
 import score_v5 as s
 import test_score_v5 as base
 import v6_freeze
+import v6_seal
 from test_score_v6 import Fixture
 
 FOUR = [800, 1000, 1200, 1769]
@@ -27,6 +28,38 @@ R4 = ("r4-a", "r4-b", "sunless", "nograss", "noemissive")
 
 
 OK_CONTROL = {"noemissive": "failed", "r4_b": "passed"}
+RECORD_RUNS = ("r4-a", "r4-b", "sunless", "nograss", "vk")
+KEYS = (*s.VIEWS, "day val")
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def seal(run, launcher, after_the_fact=False):
+    """Seals a run folder as it is now, as the launcher does."""
+    (run / v6_seal.NAME).unlink(missing_ok=True)
+    (run / "args.txt").write_text("-x")
+    failed = run / "failed.txt"  # the launcher seals no such run; here the failed.txt rule is what is tested
+    reason = failed.read_bytes() if failed.exists() else None
+    failed.unlink(missing_ok=True)
+    v6_seal.write(run, None if after_the_fact else launcher)
+    if reason is not None:
+        failed.write_bytes(reason)
+
+
+def stub(root, key, name, launcher):
+    """A run of a view that is not scored here: all a record reader looks at."""
+    run = root / "rec" / key.replace(" ", "-") / name
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "game.log").write_text(f"{key} {name}\n")
+    (run / "hashes.json").write_text("[]")
+    seal(run, launcher)
+    return run
+
+
+def entry(run):
+    return {"path": str(run), "log_sha256": sha(run / "game.log"), "seal_sha256": sha(run / v6_seal.NAME)}
 
 
 class Rules(Fixture):
@@ -85,10 +118,14 @@ class Rules(Fixture):
                     script_sha256="script", ltx_sha256="ltx", imr_sha256="imr", val_script_sha256="script")
         table = {str(f): {"raw": {k: 0 if k == "glass" else 3 for k in s.KINDS},
                           "empty": dict.fromkeys(s.KINDS, 0)} for f in FOUR}
-        view.update(time="13:05", sunless_ltx_sha256="sunlessltx", candidates=FOUR, must_plays=[],
+        self.launcher = self.root / "Run-V6.ps1"
+        self.launcher.write_text("launcher")
+        limits["launcher_sha256"] = {self.launcher.name: sha(self.launcher)}
+        view.update(time="13:05", sunless_ltx_sha256="sunlessltx", candidates=FOUR, must_plays=[800],
                     census_file="census.json", r4_empty_entries=table, val_r4_empty_entries=table)
         limits["sav_sha256"] = "sav"
-        limits.update(viewpoints={"day": view}, fault={"min_good_to_bad": 1, "min_good_to_bad_per_bad_to_good": 20},
+        others = {v: {"frames": FOUR, "min_class_pixels": {}} for v in s.VIEWS if v != "day"}
+        limits.update(viewpoints={"day": view, **others}, fault={"min_good_to_bad": 1, "min_good_to_bad_per_bad_to_good": 20},
                       release_exe_sha256="exe", test_module_sha256=base.TEST, scorer_sha256=s.digest(),
                       weapon_texture=AK, val_weapon_texture="wpn\\wpn_val")
         s.LIMITS.write_text(json.dumps(limits))
@@ -100,8 +137,12 @@ class Rules(Fixture):
         """The census the limits record: its choice, and the minimums it was run with."""
         limits = json.loads(s.LIMITS.read_text())
         view = limits["viewpoints"]["day"]
-        report = {"viewpoint": "day", "chosen": view["frames"], "candidates": {str(f): {} for f in FOUR}, "must": [],
-                  "needs": {k: v for k, v in view["min_class_pixels"].items() if k not in s.NOT_IN_CENSUS}, **change}
+        needs = {k: v for k, v in view["min_class_pixels"].items() if k not in s.NOT_IN_CENSUS}
+        report = {"viewpoint": "day", "chosen": view["frames"],
+                  "candidates": {str(f): dict.fromkeys([*needs, *(x["class"] for x in view["faults"].values()
+                                                                  if x.get("class"))], 10**6) for f in FOUR},
+                  "must": view["must_plays"],
+                  "needs": needs, "fault_from": view["fault_from"], **change}
         data = json.dumps(report).encode()
         (self.root / "census.json").write_bytes(data)
         view["census_sha256"] = hashlib.sha256(data).hexdigest()
@@ -122,16 +163,23 @@ class Rules(Fixture):
         limits.update(top)
         limits["viewpoints"]["day"].update(view or {})
         s.LIMITS.write_text(json.dumps(limits))
-        if view and "min_class_pixels" in view:
+        if view and {"min_class_pixels", "faults"} & set(view):
             self.record_census()
 
-    def blind_record(self, **change):
-        """The record v6_freeze.py blind writes, of the logs as they will be scored."""
+    def seal_all(self):
         self.normalise("day")
-        hashes = {n: {"log_sha256": hashlib.sha256((self.root / n / "game.log").read_bytes()).hexdigest()}
-                  for n in (*R4, "vk")}
-        record = {"limits_sha256": hashlib.sha256(s.LIMITS.read_bytes()).hexdigest(), "scorer_sha256": s.digest(),
-                  "runs": {"day": hashes, "day val": hashes}, **change}
+        for name in (*R4, "vk", "vk-b", "shared"):
+            if (self.root / name).is_dir():
+                seal(self.root / name, self.launcher)
+
+    def blind_record(self, scored="day", **change):
+        """The record v6_freeze.py blind writes, of the runs as they will be scored: real ones for the
+        scored key, stubs for the others."""
+        self.seal_all()
+        runs = {key: {n: entry(self.root / n if key == scored else stub(self.root, key, n, self.launcher))
+                      for n in RECORD_RUNS + (("noemissive",) if key == "lamp" else ())} for key in KEYS}
+        record = {"limits_sha256": sha(s.LIMITS), "scorer_sha256": s.digest(),
+                  "frames": {key: FOUR for key in KEYS}, "runs": runs, **change}
         (self.root / "blind.json").write_text(json.dumps(record))
         return str(self.root / "blind.json")
 
@@ -142,7 +190,7 @@ class Rules(Fixture):
                               faults=(), control=False, viewpoint="day")
 
     def val(self, *extra):
-        extra = ("--blind", self.blind_record(), *extra)
+        extra = ("--blind", self.blind_record("day val"), *extra)
         return self.run_score("--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"), "--val", *extra, faults=(), control=False, viewpoint="day")
 
     def passes(self, how=None):
@@ -438,13 +486,16 @@ class Rules(Fixture):
         bare = lambda: self.run_score("--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"),
                                       "--control", run, "--fault", f"{self.fault}={run}", faults=(), control=False,
                                       viewpoint="day")
+        self.seal_all()
         self.refused("only with --blind", bare)
         for change, word in (({"limits_sha256": "x"}, "another limits file"), ({"scorer_sha256": "x"}, "another scorer")):
             path = self.blind_record(**change)
             self.refused(word, lambda: self.score(blind=path))
         path = self.blind_record()
         self.add("vk", "x a later run")  # a primary run replaced under the same pins
-        self.refused("vk is not the run the blind check read", lambda: self.score(blind=path))
+        self.normalise("day")  # as run_score will leave it
+        seal(self.root / "vk", self.launcher)
+        self.refused("vk is not the run", lambda: self.score(blind=path))
 
     # B4
 
@@ -759,6 +810,8 @@ class Rules(Fixture):
 
     def census(self, *extra, drop=()):
         out, err = io.StringIO(), io.StringIO()
+        for name in R4:
+            seal(self.root / name, self.launcher, after_the_fact=True)
         args = ["--viewpoint", "day", "--limits", str(s.LIMITS)]
         for flag, name in (("--r4-a", "r4-a"), ("--sunless", "sunless"), ("--nograss", "nograss"),
                            ("--noemissive", "noemissive")):
@@ -796,6 +849,7 @@ class Rules(Fixture):
         self.limits({"candidates": FOUR, "must_plays": [900]})
         self.assertIn("must play", self.census()[1])
         self.limits({"must_plays": []})
+        self.assertIn("must_plays", self.census()[1])
         limits = json.loads(s.LIMITS.read_text())
         limits["viewpoints"]["shots"] = limits["viewpoints"]["day"]
         s.LIMITS.write_text(json.dumps(limits))
@@ -829,57 +883,130 @@ class Rules(Fixture):
             with self.assertRaisesRegex(ValueError, word):
                 v6_freeze.pins(**paths)
 
-    def test_the_summary_wants_six_full_passes(self):
-        def report(view, val=False, **change):
-            return {"viewpoint": view, "val": val, "vulkan_scored": True, "failures": [], "not_run": [],
-                    "status": v6_freeze.VAL_PASSED if val else "gate_passed", "limits_file": {"sha256": "a"},
-                    "scorer_sha256": "b", "runs": {"vk": {"path": "p"}}, "not_covered": ["glass", "water"] if view != "sun" else ["glass"],
-                    "frames": {"800": {}, "850": {}},
-                    "self_lit_control": {f: dict(OK_CONTROL) for f in ("800", "850")} if view == "lamp" else {}, **change}
-        good = [report(v) for v in v6_freeze.VIEWS] + [report("day", True)]
-        full = {"side": "vulkan", "status": "passed", "limits_sha256": "a", "vk": {}, "runs": {"vk": "p"}}
-        self.assertEqual(v6_freeze.summary(good, full)["zero_in_all_views"], ["glass"])
-        repeat = {"side": "repeat", "status": "passed", "limits_sha256": "a", "runs": {"vk": "p"}}
-        for highlight in (repeat, {**full, "status": "failed"}, {**full, "limits_sha256": "z"},
-                          {**full, "runs": {"vk": "q"}}):
-            with self.assertRaisesRegex(ValueError, "--side vulkan"):
-                v6_freeze.summary(good, highlight)
-        blind = [{**r, "status": "gate_passed", "vulkan_scored": False} for r in good]
-        record = v6_freeze.blind(blind, repeat)
-        self.assertEqual(sorted(record["runs"]), sorted([*v6_freeze.VIEWS, "day val"]))
-        for bad, highlight, word in ((blind[1:], repeat, "want one report"), (good, repeat, "not a passed blind"),
-                                     (blind, full, "--side repeat"),
-                                     (blind[:5] + [{**blind[5], "status": "gate_failed"}], repeat, "not a passed blind"),
-                                     (blind[:5] + [{**blind[5], "scorer_sha256": "c"}], repeat, "2 limits files")):
-            with self.assertRaisesRegex(ValueError, word):
-                v6_freeze.blind(bad, highlight)
-        lamp = v6_freeze.VIEWS.index("lamp")
-        for control in (None, {}, {"800": OK_CONTROL},  # missing, empty, one frame short
-                        {"800": OK_CONTROL, "850": {**OK_CONTROL, "noemissive": "passed"}},  # wrongly passes
-                        {"800": OK_CONTROL, "850": {**OK_CONTROL, "r4_b": "failed"}}):
-            bad = [*blind[:lamp], {**blind[lamp], "self_lit_control": control}, *blind[lamp + 1:]]
+    def record_reports(self, full=True):
+        """Six reports over real, sealed folders, as the scorer writes them, and their lamp highlight."""
+        out = []
+        for key in KEYS:
+            view, val = key.split()[0], key == "day val"
+            names = RECORD_RUNS + (("noemissive",) if view == "lamp" else ())
+            out.append({
+                "viewpoint": view, "val": val, "vulkan_scored": full, "failures": [], "not_run": [],
+                "status": v6_freeze.VAL_PASSED if val and full else "gate_passed",
+                "limits_file": {"sha256": sha(s.LIMITS)}, "scorer_sha256": s.digest(),
+                "runs": {n: entry(stub(self.root, key, n, self.launcher)) for n in names},
+                "not_covered": ["glass", "water"] if view != "sun" else ["glass"],
+                "frames": {str(f): {} for f in FOUR}, "file_sha256": f"sha of {key}",
+                "self_lit_control": {str(f): dict(OK_CONTROL) for f in FOUR} if view == "lamp" else {}})
+        lamp = next(r for r in out if r["viewpoint"] == "lamp")
+        side, names = ("vulkan", ("r4-a", "r4-b", "vk")) if full else ("repeat", ("r4-a", "r4-b"))
+        part = {"status": "passed", "control_clamped": {"status": "failed"}}
+        highlight = {"side": side, "status": "passed", "limits_sha256": sha(s.LIMITS),
+                     "report_sha256": lamp["file_sha256"], "frames": FOUR, "r4_repeat": part,
+                     "runs": {n: lamp["runs"][n]["path"] for n in names},
+                     "logs": {n: lamp["runs"][n]["log_sha256"] for n in names}, **({"vk": part} if full else {})}
+        return out, highlight
+
+    def blinded(self):
+        """A blind record on disk and the full reports scored with it."""
+        reports, repeat = self.record_reports(full=False)
+        record = v6_freeze.blind(reports, repeat, s.LIMITS)
+        path = self.root / "blind.json"
+        path.write_text(json.dumps(record))
+        full, highlight = self.record_reports()
+        for report in full:
+            report["blind_sha256"] = sha(path)
+        return record, path, full, highlight
+
+    def test_the_blind_record_wants_everything(self):
+        blind, repeat = self.record_reports(full=False)
+        record = v6_freeze.blind(blind, repeat, s.LIMITS)
+        self.assertEqual(sorted(record["runs"]), sorted(KEYS))
+        lamp = s.VIEWS.index("lamp")
+
+        def changed(i, **change):
+            return [*blind[:i], {**blind[i], **change}, *blind[i + 1:]]
+        twice = {**blind[0]["runs"], "r4-b": blind[0]["runs"]["r4-a"]}
+        for bad, word in ((blind[1:], "want one report"),
+                          (changed(5, viewpoint="night"), "want one report"),
+                          ([{**r, "runs": {}} for r in blind], "want the runs"),  # empty run maps
+                          (changed(lamp, runs={n: v for n, v in blind[lamp]["runs"].items() if n != "noemissive"}),
+                           "want the runs"),
+                          (changed(0, frames={"800": {}}), "the limits sign"),
+                          (changed(0, runs=twice), "given twice"),
+                          (changed(0, status="gate_failed"), "not a passed blind"),
+                          (changed(0, scorer_sha256="c"), "2 limits files"),
+                          ([{**r, "scorer_sha256": "c"} for r in blind], "another scorer"),
+                          ([{**r, "limits_file": {"sha256": "z"}} for r in blind], "another limits file")):
+            with self.subTest(word), self.assertRaisesRegex(Exception, word):
+                v6_freeze.blind(bad, repeat, s.LIMITS)
+        for control in (None, {}, {"800": OK_CONTROL},
+                        {**blind[lamp]["self_lit_control"], "800": {**OK_CONTROL, "noemissive": "passed"}}):
             with self.assertRaisesRegex(ValueError, "negative control"):
-                v6_freeze.blind(bad, repeat)
+                v6_freeze.blind(changed(lamp, self_lit_control=control), repeat, s.LIMITS)
+        for name, word in (("game.log", "game.log"), ("seal.json", "seal.json")):
+            path = Path(blind[1]["runs"]["vk"]["path"]) / name
+            old = path.read_bytes()
+            path.write_bytes(old + b" ")
+            with self.assertRaisesRegex(Exception, f"not the run it was written from .{word}"):
+                v6_freeze.blind(blind, repeat, s.LIMITS)
+            path.write_bytes(old)
+
+    def test_the_highlight_is_of_this_report_and_its_parts(self):
+        blind, repeat = self.record_reports(full=False)
+        v6_freeze.blind(blind, repeat, s.LIMITS)
+        lamp = s.VIEWS.index("lamp")
+        rerun = [*blind[:lamp], {**blind[lamp], "file_sha256": "a rerun into the same folders"}, *blind[lamp + 1:]]
+        with self.assertRaisesRegex(ValueError, "--side repeat"):
+            v6_freeze.blind(rerun, repeat, s.LIMITS)
+        clamp_passed = {"status": "passed", "control_clamped": {"status": "passed"}}
+        for change in ({"status": "failed"}, {"limits_sha256": "z"}, {"frames": [800]}, {"logs": {}},
+                       {"runs": {}}, {"r4_repeat": clamp_passed},
+                       {"r4_repeat": {"status": "failed", "control_clamped": {"status": "failed"}}}):
+            with self.subTest(change), self.assertRaisesRegex(ValueError, "--side repeat"):
+                v6_freeze.blind(blind, {**repeat, **change}, s.LIMITS)
+
+    def test_the_summary_wants_six_full_passes_under_one_record(self):
+        record, path, good, full = self.blinded()
+        got = v6_freeze.summary(good, full, path, s.LIMITS)
+        self.assertEqual((got["zero_in_all_views"], got["blind_sha256"]), (["glass"], sha(path)))
+
+        def changed(i, **change):
+            return [*good[:i], {**good[i], **change}, *good[i + 1:]]
         for bad, word in ((good[:5], "one --val report"), (good[1:], "want one report"),
-                          (good[:5] + [report("day", True, vulkan_scored=False)], "not a full pass"),
-                          (good[:3] + [report("shots", status="incomplete"), *good[4:]], "not a full pass"),
-                          (good[:3] + [report("shots", not_run=["control"]), *good[4:]], "not run"),
-                          (good[:3] + [report("shots", scorer_sha256="c"), *good[4:]], "2 limits files or scorers")):
-            with self.assertRaisesRegex(ValueError, word):
-                v6_freeze.summary(bad, full)
+                          (changed(5, vulkan_scored=False), "not a full pass"),
+                          (changed(3, status="incomplete"), "not a full pass"),
+                          (changed(3, not_run=["control"]), "not run"),
+                          (changed(3, scorer_sha256="c"), "2 limits files or scorers"),
+                          ([{**r, "scorer_sha256": "c"} for r in good], "current limits file and scorer"),
+                          (changed(3, blind_sha256="another record"), "not scored with this blind record"),
+                          (changed(3, runs={**good[3]["runs"], "vk": {"log_sha256": "x", "seal_sha256": "x"}}),
+                           "not the run of the blind record")):
+            with self.subTest(word), self.assertRaisesRegex(ValueError, word):
+                v6_freeze.summary(bad, full, path, s.LIMITS)
+        with self.assertRaisesRegex(ValueError, "--side vulkan"):
+            v6_freeze.summary(good, {**full, "vk": {"status": "passed", "control_clamped": {"status": "passed"}}},
+                              path, s.LIMITS)
+        path.write_text(json.dumps({**record, "runs": {}}))
+        with self.assertRaisesRegex(Exception, "want"):
+            v6_freeze.summary(good, full, path, s.LIMITS)
 
     # B9
 
-    def lamp_report(self, **change):
-        runs = {n: {"path": str(self.root / n),
-                    "log_sha256": hashlib.sha256((self.root / n / "game.log").read_bytes()).hexdigest()}
-                for n in ("r4-a", "r4-b", "vk")}
+    def lamp_report(self, sealed=True, **change):
+        for n in ("r4-a", "r4-b", "vk"):
+            if sealed:
+                seal(self.root / n, self.launcher)
+        runs = {n: entry(self.root / n) for n in ("r4-a", "r4-b", "vk")}
         return {"viewpoint": "lamp", "val": False, "status": "gate_passed", "vulkan_scored": True,
                 "limits_file": {"sha256": "L"}, "runs": runs, **change}
 
+    def pinned(self):
+        return {"launcher_sha256": {self.launcher.name: sha(self.launcher)}}
+
     def test_highlight_takes_a_validated_lamp_report(self):
-        self.assertEqual(set(hc.lamp_runs(self.lamp_report(), {}, "L")), {"r4-a", "r4-b", "vk"})
-        self.assertEqual(set(hc.lamp_runs(self.lamp_report(vulkan_scored=False), {}, "L")), {"r4-a", "r4-b"})
+        limits = self.pinned()
+        self.assertEqual(set(hc.lamp_runs(self.lamp_report(), limits, "L")), {"r4-a", "r4-b", "vk"})
+        self.assertEqual(set(hc.lamp_runs(self.lamp_report(vulkan_scored=False), limits, "L")), {"r4-a", "r4-b"})
         twice = self.lamp_report()
         twice["runs"]["r4-b"] = twice["runs"]["r4-a"]
         for report, word in ((self.lamp_report(viewpoint="day"), "not of the lamp view"),
@@ -887,34 +1014,39 @@ class Rules(Fixture):
                              (self.lamp_report(limits_file={"sha256": "other"}), "another limits file"),
                              (twice, "given twice")):
             with self.assertRaisesRegex(Exception, word):
-                hc.lamp_runs(report, {}, "L")
-        self.add("r4-b", "x later")
+                hc.lamp_runs(report, limits, "L")
         stale = self.lamp_report()
-        self.add("r4-b", "x later still")
-        with self.assertRaisesRegex(Exception, "changed since"):
-            hc.lamp_runs(stale, {}, "L")
+        self.add("r4-b", "x later")
+        with self.assertRaisesRegex(Exception, "not as sealed"):
+            hc.lamp_runs(stale, limits, "L")
+        with self.assertRaisesRegex(Exception, "seal.json is not the one"):
+            seal(self.root / "r4-b", self.launcher)
+            hc.lamp_runs(stale, limits, "L")
 
     def test_highlight_passes_the_repeat_before_it_reads_vulkan(self):
         limits = {"status": "approved", "approver": "x", "bad_pixel": {"rgb_255": 6},
-                  "viewpoints": {"lamp": {"frames": [800]}}}
+                  "viewpoints": {"lamp": {"frames": [800]}}, **self.pinned()}
         path, report = self.root / "h.json", self.root / "sun.json"
         path.write_text(json.dumps(limits))
-        sha = hashlib.sha256(path.read_bytes()).hexdigest()
-        report.write_text(json.dumps(self.lamp_report(limits_file={"sha256": sha})))
+        digest = sha(path)
+        report.write_text(json.dumps(self.lamp_report(limits_file={"sha256": digest})))
         read, repeat = [], {"status": "passed"}
         self.addCleanup(setattr, hc, "load", hc.load)
         self.addCleanup(setattr, hc, "check", hc.check)
         hc.load = lambda r4, other, frame, vulkan: read.append(Path(other).name)
         hc.check = lambda frames, limits: dict(repeat)
 
-        def main(side="vulkan"):
+        def main(side="vulkan", *extra):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                return hc.main(["--side", side, "--report", str(report), "--limits", str(path)])
+                return hc.main(["--side", side, "--report", str(report), "--limits", str(path), *extra])
         self.assertEqual((main("repeat"), read), (2, []))  # the full report is no repeat check
-        self.assertEqual((main(), read), (0, ["r4-b", "vk"]))
+        out = self.root / "highlight.json"
+        self.assertEqual((main("vulkan", "--out", str(out)), read), (0, ["r4-b", "vk"]))
+        got = json.loads(out.read_text())
+        self.assertEqual((got["report_sha256"], sorted(got["logs"])), (sha(report), ["r4-a", "r4-b", "vk"]))
         read.clear()
         full = report.read_text()
-        report.write_text(json.dumps(self.lamp_report(limits_file={"sha256": sha}, vulkan_scored=False)))
+        report.write_text(json.dumps(self.lamp_report(limits_file={"sha256": digest}, vulkan_scored=False)))
         self.assertEqual((main(), read), (2, []))  # the blind report twice is no Vulkan check
         self.assertEqual((main("repeat"), read), (0, ["r4-b"]))
         read.clear()
@@ -922,6 +1054,131 @@ class Rules(Fixture):
         repeat["status"] = "failed"
         self.assertEqual((main(), read), (1, ["r4-b"]))
 
+    # Step 4 review: the seal
+
+    def test_a_dump_replaced_after_the_blind_check(self):
+        blind = self.blind_record()
+        self.passes(lambda: self.score(blind=blind))
+        path = self.root / "r4-a" / "dump" / "f800_pre_aa_scene_color.raw"
+        path.write_bytes(bytes(len(path.read_bytes())))  # the log is untouched
+        self.refused("not as sealed", lambda: self.score(blind=blind))
+        seal(self.root / "r4-a", self.launcher)  # a new seal is not the one the record names
+        self.refused("r4-a is not the run", lambda: self.score(blind=blind))
+
+    def test_a_run_is_what_was_sealed(self):
+        run = self.root / "vk"
+        seal(run, self.launcher)
+        limits = self.pinned()
+        v6_seal.verify(run, limits)
+        v6_seal.verify(run, launcher=self.launcher)
+        (run / "new.txt").write_text("x")
+        with self.assertRaisesRegex(Exception, "not as sealed"):
+            v6_seal.verify(run, limits)
+        (run / "new.txt").unlink()
+        (run / "m" / "f800" / "main.id.raw").unlink()
+        with self.assertRaisesRegex(Exception, "not as sealed"):
+            v6_seal.verify(run, limits)
+        seal(run, self.launcher)
+        self.launcher.write_text("edited")
+        with self.assertRaisesRegex(Exception, "today's"):
+            v6_seal.verify(run, launcher=self.launcher)
+        with self.assertRaisesRegex(Exception, "pinned"):
+            v6_seal.verify(run, self.pinned())
+        with self.assertRaisesRegex(Exception, "already sealed"):
+            v6_seal.write(run, self.launcher)
+        seal(run, self.launcher, after_the_fact=True)
+        v6_seal.verify(run, after_the_fact=True)
+        with self.assertRaisesRegex(Exception, "census only"):
+            v6_seal.verify(run, limits)
+
+    def test_the_scorer_takes_no_seal_made_after_the_fact(self):
+        blind = self.blind_record()
+        seal(self.root / "r4-b", self.launcher, after_the_fact=True)
+        self.refused("census only", lambda: self.score(blind=blind))
+
+    def test_planes_are_read_from_the_runs_own_folder(self):
+        path = self.root / "r4-b" / "dump" / "manifest.jsonl"
+        rows = path.read_text()
+        other = f"../../r4-a/dump/f800_pre_aa_scene_color.raw"
+        path.write_text(rows.replace('"f800_pre_aa_scene_color.raw"', f'"{other}"'))
+        self.refused("outside its own dump folder")
+        path.write_text(rows.replace('"f800_pre_aa_scene_color.raw"', '"f800_post_pp_base_color.raw"'))
+        self.refused("two dumps name the file")
+        path.write_text(rows)
+        self.edit("vk", f"OGSR_VK_WORLD_CAPTURE={self.root / 'vk' / 'm'}",
+                  f"OGSR_VK_WORLD_CAPTURE={self.root / 'vk' / 'other'}")
+        self.refused("its own m folder")
+
+    # D
+
+    def test_the_census_needs_the_script_hash(self):
+        for name in R4:
+            path = self.root / name / "hashes.json"
+            path.write_text(json.dumps([e for e in json.loads(path.read_text()) if not e["Path"].endswith("script")]))
+        self.assertIn("names no script", self.census()[1])
+
+    def test_the_scorer_recomputes_the_census_choice(self):
+        needs = {"opaque": 1, "self_lit": 1}
+        sizes = {str(f): dict.fromkeys(needs, 10) for f in (800, 900, 1000, 1200, 1769)}
+        sizes["900"] = dict.fromkeys(needs, 1000)
+        self.limits({"candidates": [800, 900, 1000, 1200, 1769]})
+        self.record_census(candidates=sizes)
+        self.refused("its counts give the frames")
+        self.limits({"candidates": FOUR})
+        self.record_census(fault_from=1000)
+        self.refused("fault_from")
+        self.limits({"must_plays": []})
+        self.record_census()
+        self.refused("names no must play")
+
+    # E
+
+    def test_self_lit_holds_on_each_half(self):
+        self.limits({"min_class_pixels": {"opaque": 1, "self_lit": 3 * base.N}})  # 2 * N on each frame
+        self.passes()
+        self.limits({"min_class_pixels": {"opaque": 1, "self_lit": 5 * base.N}})
+        self.failed("self_lit pixels over F3 and F4")
+
+    def test_a_fault_shows_on_each_of_its_frames(self):
+        self.change("shared", "main.scene.encoded.raw", slice(48, 50), value=0.5, frames=FOUR[3:])
+        self.failed("not detected on each of its frames")
+
+    # F
+
+    def test_one_fault_and_one_control(self):
+        run = str(self.root / "shared")
+        self.refused("names one fault twice", lambda: self.score("--fault", f"{self.fault}={run}"))
+        with self.assertRaises(SystemExit):
+            self.score("--control", run)
+
+    def test_fault_state_rows_are_counted_by_tag(self):
+        for line in ("x R5VK collect fault play=800 switched", "x R5VK collect fault play=800 state=off state=on"):
+            with self.restored("shared"):
+                self.add("shared", line)
+                self.refused("must log the fault")
+
+    def test_a_forbidden_key_is_refused_however_empty(self):
+        for key in ("reused_r4_exe_sha256", "validation_off"):
+            old = s.LIMITS.read_text()
+            self.limits(**{key: ""})
+            self.refused(f"allows no {key}")
+            s.LIMITS.write_text(old)
+
+    def test_the_sunless_ltx_is_compared_line_by_line(self):
+        (self.root / "sunless" / "run.ltx").write_text("r2_sun_lumscale 0\na 1\n")
+        self.refused("line by line")
+
+    def test_the_old_output_goes_first(self):
+        out = self.root / "old.json"
+        for main, argv in ((s.main, ["--limits", str(self.root / "none.json"), "--out", str(out)]),
+                           (s.main, ["--out", str(out)]),
+                           (census_r4.main, ["--out", str(out)]),
+                           (hc.main, ["--out", str(out)]),
+                           (v6_freeze.main, ["blind", "--out", str(out)])):
+            out.write_text("yesterday")
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.suppress(SystemExit):
+                main(argv)
+            self.assertFalse(out.exists(), argv)
 
 if __name__ == "__main__":
     unittest.main()

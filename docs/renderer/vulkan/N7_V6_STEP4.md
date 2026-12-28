@@ -6,8 +6,8 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 
 | Item | SHA-256 |
 |---|---|
-| `v6_r4_limits.json` | `53e713d734c837212da35764835a12fcba58ab8457400b0c74571fe3ff09e53d` |
-| scorer digest (`scorer_sha256`, trimmed tree) | `0d6b6e955e70d9008291f34bd5489f3a00e5039e8cfc9a85acec899c6a8aa720` |
+| `v6_r4_limits.json` | `101c4acface82a6c0181cea54fa398a0b9ad45ee945393c3922316cb7acc9a91` |
+| scorer digest (`scorer_sha256`, trimmed tree) | `8ff67e3d2ebc8c1cf2f2221ca792ef4b29f3928f9f9bb2a92b22fd68804ba47c` |
 
 ## Proposed frames
 
@@ -73,7 +73,7 @@ Every measurable minimum is met. Changed since the first draft: `lamp` gains `un
 
 | View | Fault | R4 figure on F3+F4 | Needed |
 |---|---|---|---|
-| `night` | `no_particles` | 98,418 `effects` pixels | at least 40,000: met; Vulkan must turn at least 49,209 |
+| `night` | `no_particles` (a whole-scene particle check, not a campfire check) | 98,418 `effects` pixels | at least 40,000: met; Vulkan must turn at least 49,209 |
 | `shots` | `no_particles` | 202,990 `effects` pixels | at least 40,000: met; Vulkan must turn at least 101,495 |
 | `day` | `blend_linear` | no class | 200 good to bad, not measurable from R4 |
 | `sun` | `no_shafts` | 7,348,754 pixels bad with shafts 0 | 200 good to bad (search asked 400): met |
@@ -106,7 +106,7 @@ Every measurable minimum is met. Changed since the first draft: `lamp` gains `un
 | Census reports | committed in `tools\vulkan_research\v6_census\` |
 | Replays | trimmed in `D:\VKN7\V6\views` (backups `*.bak-pretrim`); `check_run.py` `PLAY_FRAMES` rewritten |
 | Pins | `v6_freeze.py pins` on `cand-928e23e9e`: binary and launcher pins unchanged |
-| Tests | 184 tool tests OK after the trim; 109 (limits, freeze, scorer) OK after the last census edit |
+| Tests | after the review changes: 82 rule tests and 117 others of the V6 tool set, all OK |
 | Scorer's own checks | `check_census`, `check_sizes`, fault frames: pass for all five views |
 
 | View | Script pin | Replay pin | Census pin (first 16 hex) |
@@ -123,7 +123,21 @@ Every measurable minimum is met. Changed since the first draft: `lamp` gains `un
 |---|---|
 | 1 | Closed: the `sun` pin check below. The trimmed replays of the other four views are first run in step 5 |
 | 2 | `o\dispatch\expected.sha256` needs the new limits file, `check_run.py`, `make_view_script.py` (`6fbdc8be…`), the five replays |
-| 3 | The Astra review of the complete package |
+| 3 | A new review of this change set, then the lead's signature |
+
+## Changes after the Astra review (lead's ruling; the lead did not sign the first package)
+
+| Ruling | Done |
+|---|---|
+| A, blind record | one validator, `score_v5.check_record`, used by the scorer, `blind`, `summary` and `Make-V6Preview.ps1` |
+| B, highlight and summary | the highlight result stores the report's SHA-256, frames and log hashes; its parts are checked; full reports store the record's SHA-256; `summary` takes `--blind` |
+| C, seal | `v6_seal.py`; both launchers write it and check it on reuse; scorer, census and highlight verify it first; planes only from the run's own folders |
+| D, census | script hash required; `day` and `shots` need a must play; the scorer recomputes the choice |
+| E, stricter sizes | `self_lit` on each half; 200 good-to-bad pixels on each fault frame |
+| F, small | duplicate `--control`/`--fault`; fault-state rows counted by tag; forbidden keys by presence; sunless ltx by ordered lines; old `--out` removed first; sentences corrected |
+| G, text | corrected in the criteria; the half-tile hole and the lead's picture review added |
+
+17 scouting runs (the census sources) are sealed after the fact. `census_r4.py` was rerun on them: all five reports are byte-identical to the committed ones, so the census pins stand. No frame, minimum or tolerance changed. No game run was made for this change set. **Not exercised in a game run yet:** the launchers' seal step (tried on a copy of a small run folder).
 
 ## `sun` pin check
 

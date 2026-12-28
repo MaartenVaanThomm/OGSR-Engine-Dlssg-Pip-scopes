@@ -19,7 +19,7 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 | # | Run | Command or script | Passes when |
 |---|---|---|---|
 | 1 | Commit `candidates` per view | the limits file | before any scouting run |
-| 2 | Scouting: `r4-a`, `r4-sunless`, `r4-nograss` (and `r4-noemissive`) at the candidate plays | `Run-V6.ps1 -Exe $B\xrEngine.exe -Stage r4 -Only r4-a,r4-sunless,r4-nograss,r4-noemissive -Frames '<candidates>'` | positions, campfire `effects` size (at least 40,000 on two frames), weapon texture names, night sun disc, emissive surfaces recorded |
+| 2 | Scouting: `r4-a`, `r4-sunless`, `r4-nograss` (and `r4-noemissive`) at the candidate plays | `Run-V6.ps1 -Exe $B\xrEngine.exe -Stage r4 -Only r4-a,r4-sunless,r4-nograss,r4-noemissive -Frames '<candidates>'` | positions, `night` `effects` size (at least 40,000 on two frames), weapon texture names, night sun disc, emissive surfaces recorded |
 | 2b | Note the observed events (recoil, NPC) with their play numbers as `must_plays` | the limits file | committed before the census |
 | 3 | Census | `census_r4.py --viewpoint <v> --r4-a <run> --sunless <run> --nograss <run> [--noemissive <run>] --out census\<v>.json` | exit 0; report committed beside the limits |
 | 4 | Trim, run the tests, commit; then hash and fill the pins | `trim_v6_replays.py --views D:\VKN7\V6\views --write`; `v6_freeze.py pins ... --launcher Run-V6.ps1 --launcher Run-V6Val.ps1` | |
@@ -28,11 +28,12 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 | 7 | `vk` of every view and Val; colour not opened | `Run-V6.ps1 -Stage vk -Only vk ...`; `Run-V6Val.ps1 -Stage vk -Viewpoints day -Only vk ...` | launcher accepts |
 | 8 | Blind check, all six | `score_v5.py --limits v6_r4_limits.json ... --r4-only --out blind\<v>.json` (Val: add `--val`) | exit 0, all six |
 | 9 | Highlight repeat on `lamp` | `highlight_check.py --side repeat --report blind\lamp.json --out blind\highlight.json` | exit 0 |
-| 9b | The blind record | `v6_freeze.py blind <six blind reports> --highlight blind\highlight.json --out D:\VKN7\V6\blind.json` | exit 0 |
+| 9b | The blind record | `v6_freeze.py blind <six blind reports> --highlight blind\highlight.json --out D:\VKN7\V6\blind.json` (`v6_freeze.py check --blind` repeats the validation) | exit 0 |
 | 10 | Vulkan: `vk-b`, shared control and fault run | `Run-V6.ps1 -Stage vk -Module ... -TestModule ...`; `score_v5.py --limits v6_r4_limits.json ... --blind D:\VKN7\V6\blind.json --out <v>.json` | `gate_passed` |
 | 11 | PM comparison | `Run-V6Val.ps1 -Stage vk -Viewpoints day -Only vk-b ...`; `score_v5.py --limits v6_r4_limits.json --viewpoint day --val ... --blind D:\VKN7\V6\blind.json --out val.json` | `comparison passed, no control or fault run` |
 | 12 | Highlight Vulkan on `lamp` | `highlight_check.py --side vulkan --report lamp.json --out highlight.json` | exit 0 |
-| 13 | Result | `v6_freeze.py summary <five view reports> val.json --highlight highlight.json` | `passed` |
+| 13 | Result | `v6_freeze.py summary <five view reports> val.json --blind D:\VKN7\V6\blind.json --highlight highlight.json` | `passed` |
+| 13b | **Required before signing the result** | The lead looks at every scored frame of all views and Val: R4, Vulkan, difference | signed |
 | 14 | V3 set on the old install (`D:\V3J`, fixture weather script) | `Run-V6V3.ps1 -Exe $B\xrEngine.exe -Module $B\renderer_r5_vk.dll` | `score_v3_r4.py` |
 | 15 | Option tests (worker B), `v6-options-0-restart` first, then `a`, `b1`, `b2`, `g`, then `v6-owner-rehearsal` | `D:\VKN7\V6opt\jobs\v6-options-<part>.ps1 -Bin <frozen bin> -Expected <freeze hash list>` | criteria, "Option tests" |
 | 16 | Owner play session (worker B): a route with a result per action. Its "do not change" and "ends the session" lists are filled from the B2 `check.txt` before the owner gets it | `D:\VKN7\V6\v6session.md` | criteria, "Owner session" |
@@ -60,6 +61,7 @@ Keep the commits only if the box count of "with" is 134 or less **and** its whol
 
 | Item | Who |
 |---|---|
-| `hudparts`, `fault pass` and `-r4_no_emissive`: one code branch from the `v6-d` head with `vulkan-n7-v6-shared-fault` merged | worker C, when the coordinator says |
+| `hudparts`, `fault pass`: the Vulkan lines not yet seen in a game run | first `vk` runs |
+| The pictures for step 13b: no tool makes them yet | coordinator to assign |
 | `self_lit`: view and minimum after scouting; camera spot if no planned frame shows one | worker A scouting, lead signs |
 | Grass-off fix from DX12 | waiting for their lead's acceptance |

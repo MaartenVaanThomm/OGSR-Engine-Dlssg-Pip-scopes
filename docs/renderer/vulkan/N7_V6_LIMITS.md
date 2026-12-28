@@ -17,12 +17,23 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. 
 | 7 | `score_v5.py --r4-only --out` for the five views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included. Then `highlight_check.py --side repeat` on the blind `lamp` report |
 | 8 | `v6_freeze.py blind` on the six reports and the highlight repeat: it writes `D:\VKN7\V6\blind.json` |
 | 9 | Everything else |
+| 10 | **Required before the result is signed:** the lead looks at every scored frame of all five views and Val, R4 beside Vulkan beside the difference picture, and signs that |
 
-**Embargo, one rule:** all six blind checks pass before any V6 Vulkan colour is opened, any full score is run or any preview picture or video of a scored view is made. The full score (`--blind`) and `Make-V6Preview.ps1` refuse without the record, or when a run they reuse has another log hash than the blind check read.
+**A known hole of the numbers.** A tile fails only when more than half of it is bad, and the pooled shares are small over a whole class: a wrong block smaller than half a tile (64 x 32 pixels, for example) can pass every gate. Step 10 is there because of it; `v6_freeze.py summary` names it as `still_to_sign`.
+
+**Embargo, one rule:** all six blind checks pass before any V6 Vulkan colour is opened, any full score is run or any preview picture or video of a scored view is made. The full score (`--blind`) and `Make-V6Preview.ps1` refuse without the record. Both use one validator (`score_v5.check_record`) on the whole record: `day`, `night`, `sun`, `shots`, `lamp` and Val (viewpoint `day`); the four signed frames of each; exactly the runs `r4-a`, `r4-b`, `r4-sunless`, `r4-nograss`, `vk` (`lamp` also `r4-noemissive`), each folder once; the current limits file and scorer digest; each run's `game.log` and `seal.json` as recorded. Each full report stores the record's SHA-256.
 
 The scorer refuses frames that are not the recorded census choice (`census_file`, `census_sha256`). A class that turns out too small after signing is a failure, or a new signed cycle; a frame is never swapped. `trees` and `local_lit` are not measurable from R4: they are first checked at step 7.
 
-**Result:** `v6_freeze.py summary` with the five view reports, the Val report and `--highlight`, the `--side vulkan` check of the full `lamp` report. It wants five full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
+**Result:** `v6_freeze.py summary` with the five view reports, the Val report, `--blind` (all six must have been scored with that record, under the current limits and scorer) and `--highlight`, the `--side vulkan` check of the full `lamp` report. It wants five full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
+
+## Run seals
+
+After `check_run.py` accepts a run, the launcher writes `seal.json` (`v6_seal.py`): path, size and SHA-256 of every file in the run folder, the launcher and helper scripts' hashes, the arguments, exe and module, and the start time. The run folder does not exist before its run (an older one is renamed away). The scorer, `census_r4.py` and `highlight_check.py` verify the seal of every run before they read it, and read planes only from that run's own `dump`, `m` and `l`; a manifest path or capture folder elsewhere is refused. The scorer also requires the seal's launcher to be the pinned one, and a launcher reuses a run only if its seal holds and names that launcher as it is now.
+
+The scouting runs the census uses were made before seals existed. They are sealed **after the fact** (28 December 2026): such a seal shows only that the files have not changed since then, and it is accepted for the census only, never for a final reference.
+
+The seals guard against our own stale, partial or mixed evidence, not against forgery.
 
 ## Pins and run identity
 
@@ -37,23 +48,24 @@ The scorer refuses a V6 run set unless every one of these holds; the launchers `
 | `sav_sha256` | the save |
 | `launcher_sha256` | by file name, checked by the launcher itself |
 | per view `script_sha256`, `ltx_sha256`, `sunless_ltx_sha256`, `imr_sha256` | placement script, input ltx, the exact sunless ltx, replay, after trimming |
-| per view `census_file`, `census_sha256` | the frame choice |
+| per view `census_file`, `census_sha256` | the frame choice: the scorer recomputes it from the committed counts and compares the frames and `fault_from`; `day` and `shots` must name a must play |
 | day `val_script_sha256` | the AS Val placement script |
 
 | Also refused |
 |---|
-| `reused_r4_exe_sha256` or `validation_off` in V6 limits |
+| the key `reused_r4_exe_sha256` or `validation_off` in V6 limits, whatever its value |
+| `--control` given twice, or one `--fault` name twice |
 | one run folder given in two roles (the shared control and fault run is the one exception) |
 | two runs with a byte-identical `game.log` |
 | a run folder with `failed.txt` |
-| `r4-sunless` whose `run.ltx` differs from `r4-a`'s in anything but `r2_sun_lumscale`, whose ltx pin or hash is the baseline's, or whose value is not exactly 0; `r4-a` with a value not above 0 |
+| `r4-sunless` whose `run.ltx`, line by line in order, differs from `r4-a`'s in anything but `r2_sun_lumscale`, whose ltx pin or hash is the baseline's, or whose value is not exactly 0; `r4-a` with a value not above 0 |
 | a capture or dump folder outside its own run folder; two `hashes.json` entries for one input |
 | `r4-nograss` without `-r4_no_grass` on its command line, or another run with it |
 | `r4-noemissive` without `-r4_no_emissive` on its command line, or another run with it |
 | an R4 run without `-r4_reference_pose`, `-r4_attach_dump_frames` and `-r4_attach_dump_dir`; a command line switch counts only as a whole word |
 | a Vulkan presented line without generation and serial, or one counted twice; a capture that did not write every section it has (`written` equal to `sun`, `lights=1`) |
 
-The scorer deletes an earlier report at `--out` before it starts. These guard against honest mistakes, not against forged evidence.
+The scorer, `census_r4.py`, `highlight_check.py` and `v6_freeze.py blind` delete an earlier file at `--out` before any check can return. These guard against honest mistakes, not against forged evidence.
 
 **Freeze condition:** the build merges the fault-from switch of `vulkan-n7-v6-shared-fault` (`51e367722`). The release DLL holds no `OGSR_VK_V5_FAULT` string; the test DLL holds `OGSR_VK_V5_FAULT_FROM`. `v6_freeze.py pins` refuses otherwise.
 
@@ -78,9 +90,9 @@ A run that breaks one is refused and repeated.
 | `g_actor_shadow` is off | the launcher refuses such an ltx; `check_run.py` refuses a run whose log or `run.ltx` has it on |
 | at least 40 GB free on D: | the launchers, before every launch |
 | exactly one `CommandLine` line, naming the renderer of the run's role | `check_run.py`, the scorer |
-| exactly one record per scored frame and key (capture, `R4DUMP display`, wind, draw counts, lens, `hudparts`, fault state), every row with the tag and play counted before it is read; no draw kind and no weather value named twice | `check_run.py`, the scorer |
+| exactly one record per scored frame and key (capture, `R4DUMP display`, wind, draw counts, lens, `hudparts`, fault state and fault pass). Fault state, fault pass, draw counts, lens and `hudparts` rows are counted by tag and play before they are parsed; capture, display and wind rows are counted by their expected form, so a second, malformed row of those is not seen. No draw kind and no weather value named twice | `check_run.py`, the scorer |
 | wind and presented lines only under the run's own tag | the scorer |
-| the `N7PLACE at update=100` line shows weather `default`, the view's game clock (up to 2 minutes later) and the held weapon (`wpn_ak74`, Val `wpn_val`); both `N7ENV update=100` lines show shafts 0.15 | the scorer |
+| the `N7PLACE at update=100` line shows weather `default`, the view's game clock (up to 2 minutes later) and the held weapon (`wpn_ak74`, Val `wpn_val`); the `N7ENV update=100` lines with a readable shaft value are one per descriptor and show 0.15 | the scorer |
 
 ## Validation layer
 
@@ -111,7 +123,7 @@ Added 2026-12-27, after two night runs failed because the placement hook never r
 | `noemissive` | `emissive` |
 | `no_particles`, on its fault frames | `particles` |
 
-`<tag>` is `R4DUMP` or `R5VK`. **The engine does not log `hudparts` or `fault pass` yet.** Both are freeze conditions; until then the scorer refuses. The texture names `wpn\wpn_ak74` and, for the Val, `wpn\wpn_vss` (see "The AS Val's texture") were verified at scouting.
+`<tag>` is `R4DUMP` or `R5VK`. Both lines are implemented; R4's `hudparts` is in the R4 logs, the Vulkan lines have not yet been seen in a game run. The texture names `wpn\wpn_ak74` and, for the Val, `wpn\wpn_vss` (see "The AS Val's texture") were verified at scouting.
 
 ## Classes and sizes
 
@@ -119,7 +131,7 @@ Every size is a whole number above 0.
 
 **`self_lit`:** pixels with geometry, less the weapon, where the `r4-noemissive` picture fails the scorer's own bad-pixel rule against `r4-a` at the `encoded` stage. A renderer that leaves the emissive term out therefore fails the class. 2% limit as the other classes, gated at any size. At least one view must list a minimum for it, signed after scouting and never below 2000; if no planned frame shows a lit surface, the nearest Cordon camera spot that does is proposed to the lead before scouting ends.
 
-`r4-noemissive` is one extra R4 run, only for a view that gates `self_lit` (`--noemissive`), with `-r4_no_emissive`: the switch skips both R4 emissive passes (accumulator and forward), under the guards of `-r4_no_grass`, and leaves normal R4 unchanged. **The switch does not exist yet; it is a freeze condition.** The number of pixels whose Vulkan accumulator alpha is not 0 is reported beside the class (`vk_accum_alpha_pixels`); it is not the class.
+`r4-noemissive` is one extra R4 run, only for a view that gates `self_lit` (`--noemissive`), with `-r4_no_emissive`: the switch skips both R4 emissive passes (accumulator and forward), under the guards of `-r4_no_grass`, and leaves normal R4 unchanged. The switch exists and was used in the `lamp` scouting runs. The number of pixels whose Vulkan accumulator alpha is not 0 is reported beside the class (`vk_accum_alpha_pixels`); it is not the class.
 
 **Foliage:** the limit of `trees` and `grass` stays 5%. The report lists every frame and stage above 2% (`foliage_above_2pct`).
 
@@ -139,7 +151,7 @@ Reason: **vanilla Cordon has no water; the `pond` spot is a dry hollow** (confir
 
 ## The `lamp` view (revision of 28 December 2026)
 
-Reason: **no visible self-lit surface in the views of that day (`day`, `night`, `sun`, `pond`, `shots`), measured in R4 before any Vulkan run.** `r4-a` and `r4-noemissive` differed in 0 pre-tonemap pixels in `day`, `sun` and `shots` and in at most 4 in `night`. The rules are unchanged; a sixth view is added so that the `self_lit` rule has something to gate.
+Reason: **no visible self-lit surface in the views of that day (`day`, `night`, `sun`, `pond`, `shots`), measured in R4 before any Vulkan run.** `r4-a` and `r4-noemissive` differed in 0 pre-tonemap pixels in `day`, `sun` and `shots` and in at most 4 in `night`. The rules are unchanged; `lamp` is added so that the `self_lit` rule has something to gate (with `pond` removed it is the fifth view).
 
 | | |
 |---|---|
@@ -173,7 +185,7 @@ From the R4 pictures of the scouting run on `928e23e9e` (`D:\VKN7\V6\scout4\<vie
 
 ## The `sun` view moved (revision of 28 December 2026)
 
-Reason: the first `sun` camera (08:00, `day` spot) faced away from the sun, so `no_shafts` changed no pixel above the rule and no bright area existed. The view is now config 12 of [the sun search](N7_V6_SUNSEARCH.md), chosen by a rule committed before its runs.
+Reason: the first `sun` camera (08:00, `day` spot) faced away from the sun, so `no_shafts` changed no pixel above the rule and no bright area existed. The view is now config 12 of [the sun search](N7_V6_SUNSEARCH.md). The search rule was committed before its screening runs; the winner rule was revised after screening, with the H counts seen, and committed before any class run was scored.
 
 | | |
 |---|---|
@@ -188,15 +200,17 @@ The test DLL runs once per viewpoint with `OGSR_VK_V5_FAULT=<name>` and `OGSR_VK
 
 | Rule | |
 |---|---|
-| Class sizes | F1 and F2 together meet the viewpoint's class minimums |
+| Class sizes | F1 and F2 together meet the viewpoint's class minimums. `lamp`'s `self_lit` 20000 holds on F1+F2 and on F3+F4 each |
 | Log | `R5VK collect fault play=<n> state=off\|on` and the `fault pass` line, once per captured frame |
-| Control | F1 and F2: every capture file byte-identical to `vk`. If it fails, the fault part does not count |
+| Control | F1 and F2: every file of `m\f<play>` and `l\f<play>\main.vp`, `main.lights` byte-identical to `vk`. If it fails, the fault part does not count |
 | Fault | F3 and F4: the files of earlier stages byte-identical to `vk`; counts summed over these two |
 
 | Viewpoint | Fault | Passes when |
 |---|---|---|
-| `night`, `shots` | `no_particles` (`effects`) | pixels turned bad inside the class are at least the fault size |
-| `day`, `sun` | `blend_linear`, `no_shafts` (no class) | at least 200 good to bad in the picture |
+| `night`, `shots` | `no_particles` (`effects`) | pixels turned bad inside the class are at least the fault size over F3+F4, and at least 200 on each of the two |
+| `day`, `sun` | `blend_linear`, `no_shafts` (no class) | at least 200 good to bad in the picture, on each of F3 and F4 |
+
+**Every planted fault must turn at least 200 pixels from good to bad on each of its two frames**, on top of the pooled rule. `night`'s `no_particles` is a **whole-scene particle check**, not a campfire check: its class is every forward effect in the picture, and nothing certifies the fire itself.
 
 `blend_linear` and `no_shafts` are a check that the scorer sees a switched pass. No claim of sensitivity is made from them.
 
@@ -206,7 +220,7 @@ Fault size, computed by the scorer (`fault_sizes` in the report; `min_pixels` st
 |---|---|---|
 | `effects` | max(20000, half the R4 class on F3+F4, rounded up) | at least 40,000 pixels |
 
-If the night campfire cannot reach 40,000 `effects` pixels, the lead is told at scouting, before anything is signed.
+If the night view cannot reach 40,000 `effects` pixels, the lead is told at scouting, before anything is signed.
 
 The share is from V5 numbers: `no_particles` turned 414,379 pixels bad against 414,195 class pixels in `shots`, 693 against 718 in `fire`, so half holds. The share was set before any V6 colour existed and does not move. Every fault also needs 20 good to bad per bad to good. Changes outside the class are reported (`outside_class`), not counted.
 
@@ -238,7 +252,7 @@ The grass cases need DX12's grass-off fix. Without it they are reported as not t
 
 ## Highlight range on `lamp` (moved from `sun`, revision of 28 December 2026)
 
-It tests whether values above 1.0 survive to the display. `highlight_check.py --side repeat|vulkan --report lamp.json`: it takes the runs from a `lamp` score report that is `gate_passed` under the same limits file, with unchanged logs and distinct folders, and records the limits hash. `--side repeat` takes the blind (`--r4-only`) report and checks `r4-a` against `r4-b`, which must pass before Vulkan; `--side vulkan` takes the full report and checks both.
+It tests the encoded range (values above 1.0) and the agreement of the two sides at four stages at those pixels. It does not test the presented picture, and its clamped control changes only `encoded`: no later stage is rendered again. `highlight_check.py --side repeat|vulkan --report lamp.json`: it takes the runs from a `lamp` score report that is `gate_passed` under the same limits file, with unchanged logs and distinct folders, and records the limits hash. `--side repeat` takes the blind (`--r4-only`) report and checks `r4-a` against `r4-b`, which must pass before Vulkan; `--side vulkan` takes the full report and checks both.
 
 | | |
 |---|---|
@@ -247,9 +261,9 @@ It tests whether values above 1.0 survive to the display. `highlight_check.py --
 | Stages and limits | at most 2% of H is 1.0 or below in the other side (lost); at most 2% of the H count is above 1.02 where R4 is 1.0 or below (extra); on H at most 2% bad pixels (the V5 pixel rule) and bias within 2/255 at `encoded`, `toned`, `combined`, `output` |
 | Clamped control | the other side's `encoded` clamped to 1.0 must fail, else the check is invalid |
 
-**Why it moved.** No `sun` picture reaches the minimum: the most seen in R4 was about 5,000 pixels (12 configs of the `sun` search: at most 1,461), against 115,850 on the four chosen `lamp` plays. All rules are unchanged, the 20,000 minimum included. H on `sun` is reported for information only, with no gate.
+**Why it moved.** No `sun` picture reaches the minimum: the most seen in R4 was about 5,000 pixels (12 configs of the `sun` search: at most 1,461), against 115,850 on the four chosen `lamp` plays. All rules are unchanged, the 20,000 minimum included. H on `sun` is a scouting figure only: it has no gate and no final tool computes it.
 
-**Limits of the check on `lamp`.** It covers one colour (a red lamp, so mostly the red channel) and a self-lit surface, not the sun's disc. **The move was made after the R4 counts were seen, before any Vulkan run.**
+**Limits of the check on `lamp`.** It covers one lamp and a self-lit surface, not the sun's disc. In H the red and green channels are above 1.02 (115,850 and 115,655 samples on the four chosen plays); **no blue sample is**. **The move was made after the R4 counts were seen, before any Vulkan run.**
 
 ## Moon and night sun disc
 
