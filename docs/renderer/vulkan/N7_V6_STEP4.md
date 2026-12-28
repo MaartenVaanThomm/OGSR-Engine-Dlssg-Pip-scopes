@@ -4,6 +4,40 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 
 **Not signable as it stands: two `sun` blockers (below).** Everything here is from R4 alone: `D:\VKN7\V6\scout4` (25 runs on `928e23e9e`, all accepted) and `D:\VKN7\V6\noshafts\r4-noshafts`. No Vulkan run. Nothing below is applied to the limits file except `must_plays`; no replay is trimmed; no threshold or rule is changed.
 
+## After the lead's review (28 December 2026)
+
+| Item | State |
+|---|---|
+| `day`, `night`, `shots`, `lamp` | frames and `fault_from` accepted as proposals |
+| `lamp` `unlit` 20,000 | accepted |
+| `night` F1 to F3 tutorial hint over the fire | accepted |
+| `sun` | new R4 search: [N7_V6_SUNSEARCH.md](N7_V6_SUNSEARCH.md) |
+| Trim, scorer digest, pins | wait until `sun` is settled |
+
+### AS Val run (`D:\VKN7\V6\scout4val\day-r4-a`, run by the coordinator)
+
+This replaces deviation 2 and the "not verified" state of the Val texture below.
+
+| Check | Result |
+|---|---|
+| Exe, replay, ltx, save | those of `day`'s `r4-a`; the script equals the `val_script_sha256` pin |
+| `check_run.py` | accepted (`r4`) |
+| `hudparts` | `pm:wpn\wpn_vss` (also `pm:act\act_arm_perchatka`, `pm:wpn\wpn_bullet1_545`); `N7PLACE item=wpn_val` |
+| `val_weapon_texture` `wpn\wpn_val` | **does not match**: the drawn texture is `wpn\wpn_vss` |
+| World | depth equals `day`'s outside the two weapons on all eight plays |
+
+| Class | F1+F2 (900, 1050) | F3+F4 (1100, 1150) | `day` minimum |
+|---|---|---|---|
+| `sky` | 946,434 | 947,046 | 20,000 |
+| `weapon` | 738,918 | 713,838 | 20,000 |
+| `ui` | 359,780 | 352,577 | 20,000 |
+| `grass` (derived) | 242,952 | 240,691 | 20,000 |
+| `unlit` (derived) | 5,444,496 | 5,471,225 | 20,000 |
+
+**Proposal (not applied): set `val_weapon_texture` to `wpn\wpn_vss`.** Vanilla's AS Val draws the VSS texture. With the present value `check_hud` in the scorer refuses every Val run, so this must be decided before the Val runs.
+
+All met. `grass` is derived with `day`'s `r4-nograss` run, outside both weapons; `unlit` is the rest of the geometry, since `day` has no sunlit pixel. Script and numbers: `D:\VKN7\V6\census\val.py`, `val.txt`.
+
 ## Blockers, both on `sun`
 
 | Finding | Measured | Needed | Cause |
