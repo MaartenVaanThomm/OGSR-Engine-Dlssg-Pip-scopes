@@ -71,3 +71,10 @@ F1 and Vulkan: the setting replaces the weather's value in the environment (`Env
 | `r4-nograss` | 0.1 GB | 2.4 GB |
 
 Screening keeps about 27 GB; stage 2 adds 0.4 GB per config and 1.5 GB for the repeat. The dump has no plane filter, so a run writes all planes and the job deletes what the verdict never reads (`tools\prune.py`).
+
+## Deviations while running (reported by the coordinator, 28 December 2026)
+
+| # | Deviation |
+|---|---|
+| 1 | `Run-V6Sun.ps1` used `$Run` inside the lock block, where that name is the lock script's own `-Run` block, so `prune.py` and the `.old` rename got the wrong value. The coordinator changed both to `$RunName` during the search (new SHA-256 `e561f42d6c52b8cbccb3c900d6d20d75d1396b903434596d50bedd9e00e17b9d`; before-copy `Run-V6Sun.before-runname.ps1`). `tools\make_launcher.py` now generates that exact file |
+| 2 | The job files did not forward `-DryRun`, so a dry run of `cfg01-r4-a` ran for real, under the lock, and was accepted. The coordinator pruned it by hand; it stays as config 1's `r4-a`. `make_jobs.ps1` now writes jobs that forward `-DryRun`; jobs already written are unchanged |
