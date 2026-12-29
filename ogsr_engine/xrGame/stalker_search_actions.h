@@ -10,6 +10,7 @@
 #define STALKER_SEARCH_ACTIONS_H_INCLUDED
 
 #include "stalker_combat_action_base.h"
+#include "memory_space.h"
 
 class CCoverPoint;
 
@@ -22,6 +23,11 @@ class CStalkerActionReachEnemyLocation : public CStalkerActionCombatBase
 private:
     CPropertyStorage* m_combat_storage;
     u32 m_last_hit_time;
+    // the search around the last place of the player (g_ai_search_time)
+    u32 m_around{};
+    u32 m_around_vertex{u32(-1)};
+    u32 m_contact_time{};
+    void look_around(MemorySpace::SObjectParams& place, u32 contact_time);
 
 protected:
     typedef CStalkerActionCombatBase inherited;

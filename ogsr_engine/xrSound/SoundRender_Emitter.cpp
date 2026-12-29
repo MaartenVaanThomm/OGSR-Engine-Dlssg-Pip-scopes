@@ -96,7 +96,7 @@ void CSoundRender_Emitter::Event_Propagade()
     // Calculate range
     float clip = p_source.max_ai_distance * p_source.volume;
     float range = _min(p_source.max_ai_distance, clip);
-    if (range < 0.1f)
+    if (range < 0.01f) // steps in a crouch are 0.08 m, the game may have another distance for them (ai_stealth.cpp)
         return;
 
     // Inform objects

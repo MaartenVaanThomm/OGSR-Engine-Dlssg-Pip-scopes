@@ -283,6 +283,7 @@ protected:
     bool use_Vehicle(CHolderCustom* object);
     bool use_MountedWeapon(CHolderCustom* object);
     void ActorUse();
+    bool can_drag(const CPhysicsShellHolder* object) const;
     // cars, DayZ style: a tap of the use key opens / closes doors and the trunk, holding it gets in / out
     u16 m_car_use_id{u16(-1)}; // the car the pressed use key goes to, -1: none
     u32 m_car_use_time{};

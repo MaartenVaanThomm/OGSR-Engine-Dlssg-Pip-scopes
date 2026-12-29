@@ -74,6 +74,9 @@ private:
     s32 ticks_to_update;
     s32 sky_rays_uptodate;
 
+    float lamps{};
+    u32 lamps_time{};
+
 public:
     virtual float get_luminocity()
     {
@@ -100,6 +103,7 @@ public:
     }
     // How open the sky is above the object: 0 in a closed room, 0.8 in the open
     float get_sky() override { return sky_smooth; }
+    float get_luminocity_lamps(const Fvector& position) override;
 
     const float* get_hemi_cube()
     {

@@ -35,6 +35,7 @@
 #include "../../agent_corpse_manager.h"
 #include "../../object_handler_planner.h"
 #include "../../object_handler_space.h"
+#include "../../ai_stealth.h"
 #include "../../memory_manager.h"
 #include "../../sight_manager.h"
 #include "../../ai_object_location.h"
@@ -441,7 +442,9 @@ void CAI_Stalker::Die(CObject* who)
     if (m_death_sound_enabled)
     {
         sound().set_sound_mask((u32)eStalkerSoundMaskDie);
-        if (is_special_killer(who))
+        if (ai_stealth::on(g_ai_bodies) && m_player_headshot && ai_stealth::is_player(who))
+            ; // no cry
+        else if (is_special_killer(who))
             sound().play(eStalkerSoundDieInAnomaly);
         else
             sound().play(eStalkerSoundDie);

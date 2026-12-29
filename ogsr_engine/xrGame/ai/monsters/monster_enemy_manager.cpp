@@ -7,6 +7,11 @@
 #include "../../visual_memory_manager.h"
 #include "../../Actor.h"
 #include "../../actor_memory.h"
+#include "../../ai_stealth.h"
+#include "../../ai_space.h"
+#include "../../level_graph.h"
+#include "dog/dog.h"
+#include "pseudodog/pseudodog.h"
 
 CMonsterEnemyManager::CMonsterEnemyManager()
 {
@@ -141,6 +146,32 @@ void CMonsterEnemyManager::update()
 
     m_time_updated = time();
 }
+
+static bool chase_blind(const CMonsterEnemyManager& manager, const CBaseMonster* monster)
+{
+    if (!ai_stealth::on(g_ai_mutant_lost) || !ai_stealth::is_player(manager.get_enemy()) || manager.see_enemy_recently())
+        return false;
+    const bool dog = smart_cast<const CAI_Dog*>(monster) || smart_cast<const CAI_PseudoDog*>(monster);
+    return !dog || manager.get_enemy_time_last_seen() + u32(g_ai_mutant_dogs * 1000.f) < Device.dwTimeGlobal;
+}
+
+Fvector CMonsterEnemyManager::chase_position() const
+{
+    if (!chase_blind(*this, monster))
+        return enemy->Position();
+    if (position.distance_to(monster->Position()) < 1.f) // the attacks need a direction
+        return Fvector().mad(monster->Position(), monster->Direction(), 1.f);
+    return position;
+}
+
+u32 CMonsterEnemyManager::chase_vertex() const
+{
+    if (!chase_blind(*this, monster))
+        return enemy->ai_location().level_vertex_id();
+    return ai().level_graph().valid_vertex_id(vertex) ? vertex : ai().level_graph().vertex(monster->ai_location().level_vertex_id(), position);
+}
+
+bool CMonsterEnemyManager::chase_failed() const { return chase_blind(*this, monster) && position.distance_to_xz(monster->Position()) < 3.f; }
 
 void CMonsterEnemyManager::force_enemy(const CEntityAlive* enemy)
 {

@@ -64,6 +64,7 @@ public:
     void add(const CEntityAlive* who);
     void add(float amount, const Fvector& local_direction, const CObject* who, s16 element);
     void add(const CHitObject& hit_object);
+    void place(const CEntityAlive* who, const MemorySpace::SObjectParams& place); // where the last hit came from, for ai_stealth.h
 
 public:
     IC const HITS& objects() const;

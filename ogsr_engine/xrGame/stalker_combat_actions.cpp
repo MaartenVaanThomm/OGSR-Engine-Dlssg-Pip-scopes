@@ -129,7 +129,7 @@ void CStalkerActionMakeItemKilling::initialize()
     object().sight().clear();
     object().sight().add_action(eSightActionTypeWatchItem, xr_new<CSightControlAction>(1.f, 3000, CSightAction(SightManager::eSightTypePathDirection)));
     object().sight().add_action(eSightActionTypeWatchEnemy,
-                                xr_new<CSightControlAction>(1.f, 3000, CSightAction(SightManager::eSightTypePosition, object().memory().enemy().selected()->Position(), false)));
+                                xr_new<CSightControlAction>(1.f, 3000, CSightAction(SightManager::eSightTypePosition, object().memory().enemy_position(object().memory().enemy().selected()), false)));
 
     object().movement().set_mental_state(eMentalStateDanger);
 }
@@ -165,7 +165,7 @@ void CStalkerActionMakeItemKilling::execute()
     object().movement().set_detail_path_type(DetailPathManager::eDetailPathTypeSmooth);
     object().movement().set_body_state(eBodyStateStand);
     object().movement().set_movement_type(eMovementTypeWalk);
-    object().sight().action(eSightActionTypeWatchEnemy).set_vector3d(object().memory().enemy().selected()->Position());
+    object().sight().action(eSightActionTypeWatchEnemy).set_vector3d(object().memory().enemy_position(object().memory().enemy().selected()));
     object().set_goal(eObjectActionIdle);
 }
 

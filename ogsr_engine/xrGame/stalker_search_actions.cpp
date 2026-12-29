@@ -23,6 +23,9 @@
 #include "stalker_movement_restriction.h"
 #include "cover_point.h"
 #include "detail_path_manager_space.h"
+#include "ai_stealth.h"
+#include "ai_space.h"
+#include "level_graph.h"
 
 using namespace StalkerSpace;
 using namespace StalkerDecisionSpace;
@@ -49,6 +52,10 @@ void CStalkerActionReachEnemyLocation::initialize()
 
     object().agent_manager().member().member(m_object).cover(0);
 
+    m_around = m_storage->property(eWorldPropertyLookedAround) ? m_around + 1 : 0;
+    m_around_vertex = u32(-1);
+    m_contact_time = Device.dwTimeGlobal;
+
     const MemorySpace::CHitObject* hit = object().memory().hit().hit(object().memory().enemy().selected());
     if (!hit)
         m_last_hit_time = 0;
@@ -56,6 +63,38 @@ void CStalkerActionReachEnemyLocation::initialize()
         m_last_hit_time = hit->m_level_time;
 
     //	object().sniper_update_rate			(true);
+}
+
+// After the first look at the place the search goes on around it, further with each time
+void CStalkerActionReachEnemyLocation::look_around(MemorySpace::SObjectParams& place, u32 contact_time)
+{
+    if (!m_around)
+        return;
+
+    if (contact_time > m_contact_time) // seen or heard again
+    {
+        m_around = 0;
+        if (object().movement().accessible(place.m_level_vertex_id))
+            object().movement().set_level_dest_vertex(place.m_level_vertex_id);
+        return;
+    }
+
+    const auto& graph = ai().level_graph();
+    const float radius = _min(5.f + 6.f * m_around, 30.f);
+    for (int i = 0; i < 10 && m_around_vertex == u32(-1); ++i)
+    {
+        const float angle = ::Random.randF(PI_MUL_2), distance = ::Random.randF(0.4f, 1.f) * radius;
+        const Fvector position = Fvector().set(place.m_position.x + _cos(angle) * distance, place.m_position.y, place.m_position.z + _sin(angle) * distance);
+        const u32 vertex = graph.valid_vertex_position(position) ? graph.vertex_id(position) : u32(-1);
+        if (graph.valid_vertex_id(vertex) && object().movement().accessible(vertex) && _abs(graph.vertex_plane_y(vertex) - position.y) < 4.f)
+            m_around_vertex = vertex;
+    }
+    if (m_around_vertex == u32(-1))
+        return;
+
+    place.m_level_vertex_id = m_around_vertex;
+    place.m_position = graph.vertex_position(m_around_vertex);
+    place.m_position.y += 1.f;
 }
 
 void CStalkerActionReachEnemyLocation::finalize()
@@ -86,6 +125,8 @@ void CStalkerActionReachEnemyLocation::execute()
         m_combat_storage->set_property(eWorldPropertyEnemyDetoured, false);
         return;
     }
+
+    look_around(mem_object.m_object_params, mem_object.m_level_time);
 
     if (object().movement().path_completed())
     {
@@ -175,6 +216,12 @@ void CStalkerActionReachAmbushLocation::execute()
         return;
     }
 
+    if (m_storage->property(eWorldPropertyLookedAround))
+    {
+        m_storage->set_property(eWorldPropertyAmbushLocationReached, true);
+        return;
+    }
+
     object().m_ce_ambush->setup(mem_object.m_object_params.m_position, mem_object.m_self_params.m_position, 10.f);
     const CCoverPoint* point = ai().cover_manager().best_cover(mem_object.m_object_params.m_position, 10.f, *object().m_ce_ambush, CStalkerMovementRestrictor(m_object, true));
     if (!point)
@@ -220,6 +267,7 @@ void CStalkerActionHoldAmbushLocation::initialize()
     else
         m_last_hit_time = hit->m_level_time;
 
+    set_inertia_time(m_storage->property(eWorldPropertyLookedAround) ? 6000 : 15000);
     object().movement().set_body_state(eBodyStateCrouch);
     object().sight().setup(CSightAction(SightManager::eSightTypeCoverLookOver, true));
 }
@@ -247,7 +295,18 @@ void CStalkerActionHoldAmbushLocation::execute()
     if (!completed())
         return;
 
-    if (mem_object.m_last_level_time + 60000 < Device.dwTimeGlobal)
+    if (g_ai_stealth && g_ai_search_time > 0.f)
+    {
+        const CEntityAlive* enemy = object().memory().enemy().selected();
+        if (ai_stealth::is_player(enemy) && object().memory().memory_time(enemy) + ai_stealth::ms(g_ai_search_time) > Device.dwTimeGlobal)
+        {
+            m_storage->set_property(eWorldPropertyLookedAround, true);
+            m_storage->set_property(eWorldPropertyEnemyLocationReached, false);
+            m_storage->set_property(eWorldPropertyAmbushLocationReached, false);
+            return;
+        }
+    }
+    else if (mem_object.m_last_level_time + 60000 < Device.dwTimeGlobal) // so whoever searches longer never forgets
         return;
 
     object().memory().enable(object().memory().enemy().selected(), false);

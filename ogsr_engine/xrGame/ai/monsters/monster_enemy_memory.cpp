@@ -11,6 +11,7 @@
 #include "ai_monster_squad_manager.h"
 #include "../../Actor.h"
 #include "../../actor_memory.h"
+#include "../../ai_stealth.h"
 
 CMonsterEnemyMemory::CMonsterEnemyMemory()
 {
@@ -66,6 +67,8 @@ void CMonsterEnemyMemory::update()
         SoundElem sound;
         bool dangerous;
         monster->SoundMemory.GetSound(sound, dangerous);
+        if (ai_stealth::on(g_ai_mutant_shot) && ai_stealth::is_player(sound.who))
+            dangerous = false; // it goes to look at the place, as for a player who does not look at it
         if (dangerous && Device.dwTimeGlobal < sound.time + 2000)
         {
             if (CEntityAlive const* enemy = smart_cast<CEntityAlive const*>(sound.who))
@@ -92,14 +95,21 @@ void CMonsterEnemyMemory::update()
     for (const auto& enemy : objects)
     {
         const CEntityAlive* ea_enemy = enemy;
-        const bool feel_enemy = monster->Position().distance_to(ea_enemy->Position()) < monster->get_feel_enemy_max_distance();
+        bool feel_enemy = monster->Position().distance_to(ea_enemy->Position()) < monster->get_feel_enemy_max_distance();
+        if (feel_enemy && ai_stealth::on(g_ai_mutant_feel) && ai_stealth::is_player(ea_enemy))
+            feel_enemy = feels_player();
 
         if (feel_enemy || monster->memory().visual().visible_now(ea_enemy))
             add_enemy(ea_enemy);
     }
 
     float const feel_enemy_max_distance = monster->get_feel_enemy_max_distance();
-    if (g_actor)
+    if (g_actor && ai_stealth::on(g_ai_mutant_feel))
+    {
+        if (monster->memory().enemy().is_useful(g_actor) && feels_player())
+            add_enemy(g_actor);
+    }
+    else if (g_actor)
     {
         float const xz_dist = monster->Position().distance_to_xz(g_actor->Position());
         float const y_dist = _abs(monster->Position().y - g_actor->Position().y);
@@ -122,6 +132,17 @@ void CMonsterEnemyMemory::update()
         const float dist = monster->Position().distance_to(it.second.position);
         it.second.danger = (1 + relation_value * relation_value * relation_value) / (1 + dist);
     }
+}
+
+// Close enough and without a wall between them, whether the player looks at the monster or not
+bool CMonsterEnemyMemory::feels_player() const
+{
+    if (monster->Position().distance_to(g_actor->Position()) >= monster->get_feel_enemy_max_distance())
+        return false;
+    Fvector from, to;
+    monster->Center(from);
+    g_actor->Center(to);
+    return ai_stealth::no_wall(from, to);
 }
 
 void CMonsterEnemyMemory::add_enemy(const CEntityAlive* enemy)

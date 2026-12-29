@@ -2,6 +2,7 @@
 #include "../xr_3da/XR_IOConsole.h"
 #include "../xr_3da/xr_ioc_cmd.h"
 #include "../xr_3da/CustomHUD.h"
+#include "ai_stealth.h"
 #include "../xr_3da/FDemoRecord.h"
 #include "../xr_3da/FDemoPlay.h"
 #include "xrMessages.h"
@@ -84,6 +85,8 @@ extern string256 hud_hide_messages;
 int g_sprint_log = 0; // 1: a line in the log each time the sprint ends, with the reason
 extern int g_ai_vision, g_ai_fog, g_ai_mutant_fog, g_ai_mutant_plants, g_ai_vision_log;
 extern float g_ai_fog_calm, g_ai_fog_fight, g_ai_bush, g_ai_body, g_ai_grass, g_ai_fire_memory;
+extern int g_ai_hunt, g_ai_witness, g_ai_quests;
+extern float g_ai_hear_rifle, g_ai_hear_sniper, g_ai_hear_mg, g_ai_hear_pistol, g_ai_hear_shotgun, g_ai_hear_silenced, g_ai_hear_special, g_ai_hear_run, g_ai_hear_walk, g_ai_hear_crouch, g_ai_hear_low, g_ai_rain, g_ai_storm, g_ai_rain_shots;
 extern int g_bHudAdjustItemIdx;
 extern float g_bHudAdjustDeltaPos;
 extern float g_bHudAdjustDeltaRot;
@@ -2387,6 +2390,45 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_ai_mutant_fog", &g_ai_mutant_fog, 0, 1);
     CMD4(CCC_Integer, "g_ai_mutant_plants", &g_ai_mutant_plants, 0, 1);
     CMD4(CCC_Integer, "g_ai_vision_log", &g_ai_vision_log, 0, 1);
+    CMD4(CCC_Integer, "g_ai_stealth", &g_ai_stealth, 0, 1);
+    CMD4(CCC_Integer, "g_ai_save_fix", &g_ai_save_fix, 0, 1);
+    CMD4(CCC_Integer, "g_ai_danger_fix", &g_ai_danger_fix, 0, 1);
+    CMD4(CCC_Integer, "g_ai_memory_fix", &g_ai_memory_fix, 0, 1);
+    CMD4(CCC_Integer, "g_ai_hit_memory", &g_ai_hit_memory, 0, 1);
+    CMD4(CCC_Float, "g_ai_hit_error", &g_ai_hit_error, 0.f, 50.f);
+    CMD4(CCC_Float, "g_ai_share", &g_ai_share, 0.f, 300.f);
+    CMD4(CCC_Float, "g_ai_search_time", &g_ai_search_time, 0.f, 1800.f);
+    CMD4(CCC_Float, "g_ai_alarm_time", &g_ai_alarm_time, 0.f, 1800.f);
+    CMD4(CCC_Float, "g_ai_close", &g_ai_close, 0.f, 10.f);
+    CMD4(CCC_Float, "g_ai_close_time", &g_ai_close_time, 0.05f, 10.f);
+    CMD4(CCC_Float, "g_ai_close_dark", &g_ai_close_dark, 0.05f, 20.f);
+    CMD4(CCC_Float, "g_ai_notice_fade", &g_ai_notice_fade, 0.f, 60.f);
+    CMD4(CCC_Integer, "g_ai_light", &g_ai_light, 0, 1);
+    CMD4(CCC_Integer, "g_ai_mutant_lost", &g_ai_mutant_lost, 0, 1);
+    CMD4(CCC_Float, "g_ai_mutant_dogs", &g_ai_mutant_dogs, 0.f, 20.f);
+    CMD4(CCC_Integer, "g_ai_mutant_feel", &g_ai_mutant_feel, 0, 1);
+    CMD4(CCC_Integer, "g_ai_mutant_shot", &g_ai_mutant_shot, 0, 1);
+    CMD4(CCC_Integer, "g_ai_hear", &g_ai_hear, 0, 1);
+    CMD4(CCC_Float, "g_ai_hear_rifle", &g_ai_hear_rifle, 0.f, 300.f);
+    CMD4(CCC_Float, "g_ai_hear_sniper", &g_ai_hear_sniper, 0.f, 300.f);
+    CMD4(CCC_Float, "g_ai_hear_mg", &g_ai_hear_mg, 0.f, 300.f);
+    CMD4(CCC_Float, "g_ai_hear_pistol", &g_ai_hear_pistol, 0.f, 300.f);
+    CMD4(CCC_Float, "g_ai_hear_shotgun", &g_ai_hear_shotgun, 0.f, 300.f);
+    CMD4(CCC_Float, "g_ai_hear_silenced", &g_ai_hear_silenced, 0.f, 300.f);
+    CMD4(CCC_Float, "g_ai_hear_special", &g_ai_hear_special, 0.f, 300.f);
+    CMD4(CCC_Float, "g_ai_hear_run", &g_ai_hear_run, 0.f, 100.f);
+    CMD4(CCC_Float, "g_ai_hear_walk", &g_ai_hear_walk, 0.f, 100.f);
+    CMD4(CCC_Float, "g_ai_hear_crouch", &g_ai_hear_crouch, 0.f, 100.f);
+    CMD4(CCC_Float, "g_ai_hear_low", &g_ai_hear_low, 0.f, 100.f);
+    CMD4(CCC_Float, "g_ai_rain", &g_ai_rain, 0.f, 1.f);
+    CMD4(CCC_Float, "g_ai_storm", &g_ai_storm, 0.f, 1.f);
+    CMD4(CCC_Float, "g_ai_rain_shots", &g_ai_rain_shots, 0.f, 1.f);
+    CMD4(CCC_Integer, "g_ai_walls", &g_ai_walls, 0, 1);
+    CMD4(CCC_Integer, "g_ai_bodies", &g_ai_bodies, 0, 1);
+    CMD4(CCC_Integer, "g_ai_drag", &g_ai_drag, 0, 1);
+    CMD4(CCC_Integer, "g_ai_hunt", &g_ai_hunt, 0, 1);
+    CMD4(CCC_Integer, "g_ai_witness", &g_ai_witness, 0, 1);
+    CMD4(CCC_Integer, "g_ai_quests", &g_ai_quests, 0, 1);
     CMD1(CCC_LocalPropsStats, "local_props_stats");
     CMD4(CCC_Integer, "g_shells_3d", &g_shells_3d, 0, 1);
     CMD4(CCC_Integer, "g_shells_3d_npc", &g_shells_3d_npc, 0, 1);

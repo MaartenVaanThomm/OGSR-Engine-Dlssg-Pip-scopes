@@ -15,6 +15,10 @@ extern BOOL g_bLoaded;
 
 int g_silent_draw = 0; // the AI does not hear the player: 1 - drawing a weapon, 2 - putting it away too
 
+// xrGame/ai_stealth.cpp
+bool ai_player_sound(int type, float& distance);
+float ai_player_sound_walls(const Fvector& ear, const Fvector& sound);
+
 void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
 {
     if (!g_bLoaded)
@@ -46,6 +50,17 @@ void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
 
     VERIFY(p && _valid(range));
     range = _min(range, p->max_ai_distance);
+
+    // How far the enemies hear the player (docs/AI_STEALTH.md)
+    const bool of_player = S->g_object && S->g_object == CurrentViewEntity();
+    float max_distance = p->max_ai_distance;
+    const bool own_distance = of_player && ai_player_sound(S->g_type, max_distance);
+    if (max_distance < 0.1f)
+        return;
+    if (own_distance)
+        range = max_distance;
+    else if (of_player)
+        range *= max_distance / p->max_ai_distance;
     VERIFY(_valid(snd_position));
     VERIFY(_valid(p->max_ai_distance));
     VERIFY(_valid(p->volume));
@@ -70,15 +85,16 @@ void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
         // Energy and signal
         VERIFY(_valid((*it)->spatial.sphere.P));
         float dist = snd_position.distance_to((*it)->spatial.sphere.P);
-        if (dist > p->max_ai_distance)
+        if (dist > max_distance)
             continue;
         VERIFY(_valid(dist));
         VERIFY(!fis_zero(p->max_ai_distance), S->handle->file_name());
-        float Power = (1.f - dist / p->max_ai_distance) * p->volume;
+        float Power = own_distance ? 1.f - 0.9f * dist / max_distance : (1.f - dist / max_distance) * p->volume;
         VERIFY(_valid(Power));
         if (Power > EPS_S)
         {
-            const float occ = Sound->get_occlusion_to((*it)->spatial.sphere.P, snd_position);
+            const float occ = of_player && !Sound->has_geometry_som() ? ai_player_sound_walls((*it)->spatial.sphere.P, snd_position) :
+                                                                         Sound->get_occlusion_to((*it)->spatial.sphere.P, snd_position);
             VERIFY(_valid(occ));
             Power *= occ;
             if (Power > EPS_S)

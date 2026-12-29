@@ -100,6 +100,7 @@ public:
     virtual float get_luminocity_hemi() = 0;
     virtual const float* get_luminocity_hemi_cube() = 0;
     virtual float get_sky() = 0; // How open the sky is above the object: 0 in a closed room, 0.8 in the open
+    virtual float get_luminocity_lamps(const Fvector& position) = 0; // Light of lamps, fires, torches and shots there, for the sight of the enemies
 
     virtual ~IRender_ObjectSpecific(){};
 };

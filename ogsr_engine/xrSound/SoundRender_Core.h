@@ -131,6 +131,7 @@ public:
     virtual void object_relcase(CObject* obj);
 
     virtual float get_occlusion_to(const Fvector& hear_pt, const Fvector& snd_pt, float dispersion = 0.2f);
+    bool has_geometry_som() const override { return geom_SOM != nullptr; }
     float get_occlusion(Fvector& P, float R, Fvector* occ);
     CSoundRender_Environment* get_environment_def();
     CSoundRender_Environment* get_environment(const Fvector& P);

@@ -42,6 +42,10 @@ protected:
     CAI_Stalker* m_stalker;
 
 private:
+    CMemoryInfo* m_player; // the last report about the player from the squad (g_ai_share)
+    CMemoryInfo report(const CMemoryInfo& info) const;
+
+private:
     void update_enemies(const bool& registered_in_combat);
 
 protected:
@@ -63,7 +67,8 @@ public:
     CMemoryInfo memory(const CObject* object) const;
     u32 memory_time(const CObject* object) const;
     Fvector memory_position(const CObject* object) const;
-    void make_object_visible_somewhen(const CEntityAlive* enemy);
+    void make_object_visible_somewhen(const CEntityAlive* enemy, const CMemoryInfo* source = nullptr);
+    Fvector enemy_position(const CEntityAlive* enemy) const; // where the enemy is as far as this one knows (g_ai_memory_fix)
 
 public:
     template <typename T, typename _predicate>

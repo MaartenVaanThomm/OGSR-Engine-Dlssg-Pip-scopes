@@ -33,6 +33,7 @@ public:
 
 private:
     void remove_non_actual();
+    bool feels_player() const;
 
     ENEMIES_MAP_IT find_best_enemy();
 };

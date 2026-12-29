@@ -52,6 +52,7 @@
 #include "../../Inventory.h"
 
 #include "../../trajectories.h"
+#include "../../ai_stealth.h"
 
 using namespace StalkerSpace;
 
@@ -325,6 +326,24 @@ void CAI_Stalker::Hit(SHit* pHDS)
     {
         float const damage_factor = invulnerable() ? 0.f : 100.f;
         memory().hit().add(damage_factor * HDS.damage(), HDS.direction(), HDS.who, HDS.boneID);
+
+        // A silenced shot or a grenade of the player tells only the direction (g_ai_hit_memory)
+        if (ai_stealth::on(g_ai_hit_memory) && ai_stealth::is_player(HDS.who) && !memory().visual().visible_now(Actor()))
+        {
+            const CWeapon* weapon = smart_cast<const CWeapon*>(Level().Objects.net_Find(HDS.weaponID));
+            if (!weapon || ai_stealth::silenced(weapon))
+            {
+                const MemorySpace::CHitObject* hit = memory().hit().hit(Actor());
+                if (hit && hit->m_level_time == Device.dwTimeGlobal)
+                {
+                    MemorySpace::SObjectParams place = hit->m_object_params;
+                    ai_stealth::blur(place, this, g_ai_hit_error);
+                    memory().hit().place(Actor(), place);
+                }
+            }
+        }
+        const auto part = m_bones_body_parts.find(HDS.boneID);
+        m_player_headshot = ai_stealth::is_player(HDS.who) && part != m_bones_body_parts.end() && part->second == critical_wound_type_head;
     }
 
     // conditions().health()			= 1.f;
@@ -668,7 +687,7 @@ IC float CAI_Stalker::start_pick_distance() const
     if (!memory().enemy().selected())
         return (result);
 
-    return (_max(result, memory().enemy().selected()->Position().distance_to(Position()) + 1.f));
+    return (_max(result, memory().enemy_position(memory().enemy().selected()).distance_to(Position()) + 1.f));
 }
 
 float CAI_Stalker::pick_distance()
@@ -762,10 +781,11 @@ bool CAI_Stalker::fire_make_sense()
     if (!enemy)
         return (false);
 
-    if ((pick_distance() + PRECISE_DISTANCE) < Position().distance_to(enemy->Position()))
+    const Fvector enemy_position = memory().enemy_position(enemy);
+    if ((pick_distance() + PRECISE_DISTANCE) < Position().distance_to(enemy_position))
         return (false);
 
-    if (_abs(Position().y - enemy->Position().y) > FLOOR_DISTANCE)
+    if (_abs(Position().y - enemy_position.y) > FLOOR_DISTANCE)
         return (false);
 
     if (pick_distance() < NEAR_DISTANCE)

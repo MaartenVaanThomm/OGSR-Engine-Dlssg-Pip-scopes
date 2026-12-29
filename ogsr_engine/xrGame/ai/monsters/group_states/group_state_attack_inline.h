@@ -108,7 +108,7 @@ void CStateGroupAttackAbstract::execute()
 
     bool const enemy_is_actor = !!smart_cast<CActor*>(enemy);
 
-    const Fvector3 enemy_pos = enemy->Position();
+    const Fvector3 enemy_pos = this->object->EnemyMan.chase_position();
 
     const bool enemy_at_max_home = this->object->Home->at_home(enemy_pos);
     const bool enemy_at_mid_home = this->object->Home->at_mid_home(enemy_pos);
@@ -207,7 +207,15 @@ void CStateGroupAttackAbstract::execute()
         }
 
         // установить целевое состояние
-        if (!can_attack_on_move && b_melee)
+        if (this->object->EnemyMan.chase_failed())
+        {
+            if (this->object->get_custom_anim_state())
+            {
+                this->object->anim_end_reinit();
+            }
+            this->select_state(eStateAttack_FindEnemy);
+        }
+        else if (!can_attack_on_move && b_melee)
         {
             // check if enemy is behind me for a long time
             // [TODO] make specific state and replace run_away state (to avoid rotation jumps)
@@ -249,7 +257,7 @@ void CStateGroupAttackAbstract::execute()
                     }
                     else
                     {
-                        if (this->object->Position().distance_to(enemy->Position()) > 17.f + m_delta_distance)
+                        if (this->object->Position().distance_to(enemy_pos) > 17.f + m_delta_distance)
                         {
                             this->select_state(eStateAttack_Steal);
                         }
@@ -372,7 +380,7 @@ void CStateGroupAttackAbstract::setup_substates()
         SStateDataMoveToPointEx data;
 
         data.vertex = 0;
-        data.point = this->object->EnemyMan.get_enemy()->Position();
+        data.point = this->object->EnemyMan.chase_position();
         data.action.action = ACT_RUN;
         data.action.time_out = 0; // do not use time out
         data.completion_dist = 15.f + m_delta_distance; // get exactly to the point
@@ -393,7 +401,7 @@ void CStateGroupAttackAbstract::setup_substates()
         SStateDataMoveToPointEx data;
 
         data.vertex = 0;
-        data.point = this->object->EnemyMan.get_enemy()->Position();
+        data.point = this->object->EnemyMan.chase_position();
         data.action.action = ACT_WALK_FWD;
         data.action.time_out = 0; // do not use time out
         data.completion_dist = 10.f + m_delta_distance; // get exactly to the point
@@ -414,7 +422,7 @@ void CStateGroupAttackAbstract::setup_substates()
         SStateDataMoveToPointEx data;
 
         data.vertex = 0;
-        data.point = this->object->EnemyMan.get_enemy()->Position();
+        data.point = this->object->EnemyMan.chase_position();
         data.action.action = ACT_HOME_WALK_GROWL;
         data.action.time_out = 0; // do not use time out
 
@@ -441,7 +449,7 @@ void CStateGroupAttackAbstract::setup_substates()
     if (this->current_substate == eStateAttack_RunAway)
     {
         SStateHideFromPoint data;
-        data.point = this->object->EnemyMan.get_enemy()->Position();
+        data.point = this->object->EnemyMan.chase_position();
         data.accelerated = true;
         data.braking = false;
         data.accel_type = eAT_Aggressive;

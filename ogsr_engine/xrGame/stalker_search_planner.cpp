@@ -36,6 +36,7 @@ void CStalkerSearchPlanner::initialize()
 
     CScriptActionPlanner::m_storage.set_property(eWorldPropertyEnemyLocationReached, false);
     CScriptActionPlanner::m_storage.set_property(eWorldPropertyAmbushLocationReached, false);
+    CScriptActionPlanner::m_storage.set_property(eWorldPropertyLookedAround, false);
 }
 
 void CStalkerSearchPlanner::update() { inherited::update(); }

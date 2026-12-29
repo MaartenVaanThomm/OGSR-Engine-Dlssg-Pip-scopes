@@ -23,6 +23,8 @@
 #include "profiler.h"
 #include "client_spawn_manager.h"
 #include "memory_manager.h"
+#include "danger_manager.h"
+#include "ai_stealth.h"
 #include "../xr_3da/IGame_Persistent.h"
 
 #ifndef MASTER_GOLD
@@ -164,7 +166,18 @@ void CSoundMemoryManager::feel_sound_new(CObject* object, int sound_type, CSound
         sound_power *= m_world_factor;
 
     VERIFY(_valid(sound_power));
-    if (sound_power >= m_sound_threshold)
+    const bool player = ai_stealth::is_player(object);
+    if (sound_power >= m_sound_threshold && player && ai_stealth::on(g_ai_danger_fix) && is_sound_type(sound_type, SOUND_TYPE_BULLET_HIT))
+    {
+        // a bullet of the player tells where it hit, not where the player is
+        if (!m_object->memory().enemy().selected())
+            m_object->memory().danger().add(CDangerObject(smart_cast<CEntityAlive*>(object), position, Device.dwTimeGlobal, CDangerObject::eDangerTypeBulletRicochet,
+                                                          CDangerObject::eDangerPerceiveTypeSound));
+    }
+    else if (sound_power >= m_sound_threshold && player && ai_stealth::on(g_ai_hear) && is_sound_type(sound_type, SOUND_TYPE_WEAPON_SHOOTING) &&
+             !m_object->memory().visual().visible_now(smart_cast<CGameObject*>(object)))
+        add_player_shot(smart_cast<CEntityAlive*>(object), sound_type, position, sound_power);
+    else if (sound_power >= m_sound_threshold)
     {
         if (is_sound_type(sound_type, SOUND_TYPE_WEAPON_SHOOTING))
         {
@@ -194,12 +207,49 @@ void CSoundMemoryManager::feel_sound_new(CObject* object, int sound_type, CSound
     VERIFY(_valid(m_sound_threshold));
 }
 
+// A shot of the player: the place of it is a guess, the best one in the squad stays
+void CSoundMemoryManager::add_player_shot(CEntityAlive* player, int sound_type, const Fvector& position, float sound_power)
+{
+    const auto find = [&] { return std::find(m_sounds->begin(), m_sounds->end(), object_id(player)); };
+
+    auto J = find();
+    const bool better = J != m_sounds->end() && (*J).m_level_time + 300 >= Device.dwTimeGlobal &&
+        (*J).m_self_params.m_position.distance_to(player->Position()) < m_object->Position().distance_to(player->Position());
+    const CSoundObject other = better ? *J : CSoundObject();
+
+    if (player->g_Team() != m_object->g_Team())
+        m_object->memory().hit().add(player);
+    add(player, sound_type, position, sound_power);
+
+    J = find();
+    if (J == m_sounds->end() || (*J).m_level_time != Device.dwTimeGlobal)
+        return;
+    if (better)
+    {
+        (*J).m_object_params = other.m_object_params;
+        (*J).m_self_params = other.m_self_params;
+    }
+    else
+        ai_stealth::blur_shot((*J).m_object_params, m_object);
+    m_object->memory().hit().place(player, (*J).m_object_params);
+}
+
 void CSoundMemoryManager::add(const CSoundObject& sound_object, bool check_for_existance)
 {
     if (check_for_existance)
     {
-        if (m_sounds->end() != std::find(m_sounds->begin(), m_sounds->end(), object_id(sound_object.m_object)))
+        const auto J = std::find(m_sounds->begin(), m_sounds->end(), object_id(sound_object.m_object));
+        if (m_sounds->end() != J)
+        {
+            if (ai_stealth::on(g_ai_save_fix)) // each member of a squad loads its own copy of what it knew
+            {
+                const squad_mask_type squad = (*J).m_squad_mask.get() | sound_object.m_squad_mask.get();
+                if ((*J).m_level_time < sound_object.m_level_time)
+                    *J = sound_object;
+                (*J).m_squad_mask.assign(squad);
+            }
             return;
+        }
     }
 
     VERIFY(m_max_sound_count);
@@ -370,12 +420,16 @@ void CSoundMemoryManager::save(NET_Packet& packet) const
     if (!m_object->g_Alive())
         return;
 
-    packet.w_u8((u8)objects().size());
+    const squad_mask_type mask = m_object->memory().visual().mask();
+    packet.w_u8((u8)std::count_if(objects().begin(), objects().end(), [mask](const auto& object) { return ai_stealth::knows(object, mask); }));
 
     SOUNDS::const_iterator I = objects().begin();
     SOUNDS::const_iterator E = objects().end();
     for (; I != E; ++I)
     {
+        if (!ai_stealth::knows(*I, mask))
+            continue;
+
         packet.w_u16((*I).m_object ? (*I).m_object->ID() : ALife::_OBJECT_ID(-1));
         // object params
         packet.w_u32((*I).m_object_params.m_level_vertex_id);
@@ -397,7 +451,7 @@ void CSoundMemoryManager::save(NET_Packet& packet) const
         packet.w_u32((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_level_time) : 0);
 #endif // USE_LAST_LEVEL_TIME
 #ifdef USE_LEVEL_TIME
-        packet.w_u32((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_last_level_time) : 0);
+        packet.w_u32(ai_stealth::save_last_time(*I));
 #endif // USE_LAST_LEVEL_TIME
 #ifdef USE_FIRST_LEVEL_TIME
         packet.w_u32((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_first_level_time) : 0);
@@ -445,12 +499,10 @@ void CSoundMemoryManager::load(IReader& packet)
 #ifdef USE_LEVEL_TIME
         VERIFY(Device.dwTimeGlobal >= object.m_level_time);
         object.m_level_time = packet.r_u32();
-        object.m_level_time += Device.dwTimeGlobal;
 #endif // USE_LEVEL_TIME
 #ifdef USE_LAST_LEVEL_TIME
-        VERIFY(Device.dwTimeGlobal >= object.m_last_level_time);
         object.m_last_level_time = packet.r_u32();
-        object.m_last_level_time += Device.dwTimeGlobal;
+        ai_stealth::load_times(object, m_object->memory().visual().mask());
 #endif // USE_LAST_LEVEL_TIME
 #ifdef USE_FIRST_LEVEL_TIME
         VERIFY(Device.dwTimeGlobal >= (*I).m_first_level_time);

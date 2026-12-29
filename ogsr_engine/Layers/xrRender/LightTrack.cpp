@@ -379,6 +379,38 @@ void CROS_impl::calc_sky_hemi_value(const Fvector& position, const CObject* _obj
     sky_value = hemi_cube[CUBE_FACE_POS_Y];
 }
 
+// Light of the lamps, fires and torches around the object. The picture lights objects only with the static lamps of the level (prepare_lights)
+float CROS_impl::get_luminocity_lamps(const Fvector& position)
+{
+    if (lamps_time && Device.dwTimeGlobal < lamps_time + 100)
+        return lamps;
+    lamps_time = Device.dwTimeGlobal;
+    lamps = 0.f;
+
+    xr_vector<ISpatial*> found;
+    g_SpatialSpace->q_sphere(found, 0, STYPE_LIGHTSOURCE, position, 0.3f);
+    for (const auto& spatial : found)
+    {
+        const light* L = smart_cast<light*>(spatial->dcast_Light());
+        if (!L || !L->flags.bActive || L->flags.bStatic || L->flags.bHudMode)
+            continue;
+
+        Fvector to;
+        to.sub(position, L->position);
+        const float distance = to.magnitude();
+        if (distance >= L->range || distance < 1.1f) // the torch and the shots of the object itself
+            continue;
+        to.div(distance);
+        if (L->flags.type == IRender_Light::SPOT && to.dotproduct(L->direction) < _cos(L->cone * 0.5f))
+            continue;
+        if (g_pGameLevel->ObjectSpace.RayTest(L->position, to, distance, collide::rqtStatic, nullptr, nullptr))
+            continue;
+        lamps += _max(L->color.r, _max(L->color.g, L->color.b)) * _sqr(1.f - distance / L->range);
+    }
+    clamp(lamps, 0.f, 1.f);
+    return lamps;
+}
+
 void CROS_impl::prepare_lights(const Fvector& position, IRenderable* O)
 {
     const CObject* _object = smart_cast<CObject*>(O);

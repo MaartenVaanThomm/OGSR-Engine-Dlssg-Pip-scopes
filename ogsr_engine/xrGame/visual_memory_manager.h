@@ -73,6 +73,8 @@ protected:
     void add_visible_object(const CVisibleObject visible_object);
     float object_visible_distance(const CGameObject* game_object, float& object_distance) const;
     float object_luminocity(const CGameObject* game_object) const;
+    float actor_light() const;
+    float close_value(const CGameObject* game_object, float object_distance, float time_delta) const;
     float get_visible_value(float distance, float object_distance, float time_delta, float object_velocity, float luminocity) const;
     float get_object_velocity(const CGameObject* game_object, const CNotYetVisibleObject& not_yet_visible_object) const;
     u32 get_prev_time(const CGameObject* game_object) const;

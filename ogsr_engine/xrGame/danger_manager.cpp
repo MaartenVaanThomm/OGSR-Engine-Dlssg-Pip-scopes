@@ -15,6 +15,7 @@
 #include "enemy_manager.h"
 #include "Actor.h"
 #include "object_broker.h"
+#include "ai_stealth.h"
 
 struct CDangerPredicate
 {
@@ -137,6 +138,10 @@ void CDangerManager::remove_links(const CObject* object)
 
 bool CDangerManager::useful(const CDangerObject& object) const
 {
+    // alarmed people calm down (g_ai_alarm_time), in the game only after a search
+    if (ai_stealth::value(g_ai_alarm_time) > 0.f && object.time() + ai_stealth::ms(g_ai_alarm_time) < Device.dwTimeGlobal)
+        return (false);
+
     if (object.object() && !object.dependent_object())
     {
         IGNORED::const_iterator I = std::find(m_ignored.begin(), m_ignored.end(), object.object()->ID());
@@ -188,7 +193,8 @@ float CDangerManager::do_evaluate(const CDangerObject& object) const
         break;
     }
     case CDangerObject::eDangerTypeEnemySound: { // grenade to explode nearby
-        result += 1000.f;
+        // the first in the game, so that steps hide shots and hits from the scripts, which look only at the best danger
+        result += ai_stealth::on(g_ai_danger_fix) ? 2750.f : 1000.f;
         break;
     }
     default: NODEFAULT;
@@ -271,12 +277,15 @@ void CDangerManager::add(const CHitObject& object)
         return;
 
     const CEntityAlive* obj = smart_cast<const CEntityAlive*>(object.m_object);
-    add(CDangerObject(obj, obj->Position(), object.m_level_time, CDangerObject::eDangerTypeAttacked, CDangerObject::eDangerPerceiveTypeHit));
+    // obj->Position() is where the enemy is now, so whoever is hit follows the shooter through the walls
+    const Fvector& position = ai_stealth::on(g_ai_hit_memory) ? object.m_object_params.m_position : obj->Position();
+    add(CDangerObject(obj, position, object.m_level_time, CDangerObject::eDangerTypeAttacked, CDangerObject::eDangerPerceiveTypeHit));
 }
 
 void CDangerManager::add(const CDangerObject& object)
 {
-    if (m_object->memory().enemy().selected() && object.object()) // && !object.object()->g_Alive())
+    // the game ignores forever whoever made a danger during a fight, after it the enemies are deaf to the shots of the player
+    if (m_object->memory().enemy().selected() && object.object() && !(ai_stealth::on(g_ai_danger_fix) && object.object()->g_Alive()))
         ignore(object.object());
 
     if (!is_useful(object))
@@ -304,4 +313,9 @@ void CDangerManager::ignore(const CGameObject* object)
 
 void CDangerManager::save(NET_Packet& packet) const { save_data(m_ignored, packet); }
 
-void CDangerManager::load(IReader& packet) { load_data(m_ignored, packet); }
+void CDangerManager::load(IReader& packet)
+{
+    load_data(m_ignored, packet);
+    if (ai_stealth::on(g_ai_danger_fix))
+        m_ignored.erase(std::remove(m_ignored.begin(), m_ignored.end(), 0), m_ignored.end()); // the player
+}

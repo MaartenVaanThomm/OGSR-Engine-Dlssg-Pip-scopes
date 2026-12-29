@@ -800,6 +800,7 @@ public:
 private:
     bool m_take_items_enabled;
     bool m_death_sound_enabled;
+    bool m_player_headshot{}; // the last hit was one of the player in the head, for g_ai_bodies
 
 public:
     smart_cover::cover const* get_current_smart_cover();

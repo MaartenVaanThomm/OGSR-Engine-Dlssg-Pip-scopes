@@ -34,6 +34,7 @@
 #include "clsid_game.h"
 #include "HUDManager.h"
 #include "Weapon.h"
+#include "ai_stealth.h"
 
 extern int g_bHudAdjustMode;
 
@@ -435,6 +436,15 @@ bool CActor::use_Holder(CHolderCustom* holder)
     }
 }
 
+// Bodies can be dragged as in Shadow of Chernobyl with g_ai_drag, the list of the game is empty
+bool CActor::can_drag(const CPhysicsShellHolder* object) const
+{
+    if (pSettings->line_exist("ph_capture_visuals", object->cNameVisual()))
+        return true;
+    const CEntityAlive* entity = smart_cast<const CEntityAlive*>(object);
+    return ai_stealth::on(g_ai_drag) && entity && !entity->g_Alive() && smart_cast<const CInventoryOwner*>(object);
+}
+
 void CActor::ActorUse()
 {
     // a car: decided by how long the key is held (UpdateCarUse, CarUseTap)
@@ -456,7 +466,11 @@ void CActor::ActorUse()
     }
 
     if (character_physics_support()->movement()->PHCapture())
+    {
         character_physics_support()->movement()->PHReleaseObject();
+        if (ai_stealth::on(g_ai_drag))
+            return;
+    }
 
     if (m_pUsableObject && nullptr == m_pObjectWeLookingAt->cast_inventory_item())
     {
@@ -488,7 +502,7 @@ void CActor::ActorUse()
             {
                 TryToTalk();
             }
-            else
+            else if (!(pInput->iGetAsyncKeyState(DIK_LSHIFT) && ai_stealth::on(g_ai_drag) && can_drag(pEntityAliveWeLookingAt))) // dragged, not searched
             {
                 // только если находимся в режиме single
                 CUIGameSP* pGameSP = smart_cast<CUIGameSP*>(CurrentGameUI());
@@ -512,7 +526,7 @@ void CActor::ActorUse()
 
         if (object && pInput->iGetAsyncKeyState(DIK_LSHIFT))
         {
-            bool b_allow = !!pSettings->line_exist("ph_capture_visuals", object->cNameVisual());
+            bool b_allow = can_drag(object);
             if (b_allow && !character_physics_support()->movement()->PHCapture())
             {
                 character_physics_support()->movement()->PHCaptureObject(object, element);

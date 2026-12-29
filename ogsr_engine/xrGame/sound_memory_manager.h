@@ -77,6 +77,7 @@ private:
     IC u32 priority(const CSoundObject& sound) const;
     void add(const CSoundObject& sound_object, bool check_for_existance = false);
     void add(const CObject* object, int sound_type, const Fvector& position, float sound_power);
+    void add_player_shot(CEntityAlive* player, int sound_type, const Fvector& position, float sound_power);
 
 protected:
     IC void priority(const ESoundTypes& sound_type, u32 priority);

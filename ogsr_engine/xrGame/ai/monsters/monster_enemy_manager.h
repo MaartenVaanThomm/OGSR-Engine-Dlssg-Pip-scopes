@@ -50,6 +50,11 @@ public:
 
     [[nodiscard]] TTime get_enemy_time_last_seen() const { return time_last_seen; }
 
+    // Where to run after the enemy. The game gives the place where he is now, with g_ai_mutant_lost it is the last place known when the monster does not see the player
+    [[nodiscard]] Fvector chase_position() const;
+    [[nodiscard]] u32 chase_vertex() const;
+    [[nodiscard]] bool chase_failed() const; // the monster is at the last place and the player is not there
+
     [[nodiscard]] Flags16& get_flags() { return flags; }
 
     [[nodiscard]] const Flags16& get_flags() const { return flags; }

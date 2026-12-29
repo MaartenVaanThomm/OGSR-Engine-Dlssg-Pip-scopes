@@ -157,6 +157,8 @@ bool CStateMonsterAttackAbstract::check_find_enemy_state()
     // check state find enemy
     if (this->object->EnemyMan.get_enemy_time_last_seen() + FIND_ENEMY_DELAY < Device.dwTimeGlobal)
         return true;
+    if (this->object->EnemyMan.chase_failed())
+        return true;
     return false;
 }
 

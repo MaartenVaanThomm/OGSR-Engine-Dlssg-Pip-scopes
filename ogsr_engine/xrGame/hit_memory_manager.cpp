@@ -21,6 +21,8 @@
 #include "profiler.h"
 #include "client_spawn_manager.h"
 #include "memory_manager.h"
+#include "visual_memory_manager.h"
+#include "ai_stealth.h"
 #include "../xr_3da/IGame_Persistent.h"
 
 #ifndef MASTER_GOLD
@@ -144,6 +146,13 @@ void CHitMemoryManager::add(float amount, const Fvector& vLocalDir, const CObjec
     }
 }
 
+void CHitMemoryManager::place(const CEntityAlive* who, const MemorySpace::SObjectParams& place)
+{
+    HITS::iterator J = std::find(m_hits->begin(), m_hits->end(), object_id(who));
+    if (J != m_hits->end() && (*J).m_level_time == Device.dwTimeGlobal)
+        static_cast<MemorySpace::SObjectParams&>((*J).m_object_params) = place;
+}
+
 void CHitMemoryManager::add(const CHitObject& _hit_object)
 {
 #ifndef MASTER_GOLD
@@ -174,7 +183,10 @@ void CHitMemoryManager::add(const CHitObject& _hit_object)
     else
     {
         hit_object.m_squad_mask.assign(hit_object.m_squad_mask.get() | (*J).m_squad_mask.get());
-        *J = hit_object;
+        if (ai_stealth::on(g_ai_save_fix) && (*J).m_level_time > hit_object.m_level_time)
+            (*J).m_squad_mask.assign(hit_object.m_squad_mask.get());
+        else
+            *J = hit_object;
     }
 }
 
@@ -255,12 +267,16 @@ void CHitMemoryManager::save(NET_Packet& packet) const
     if (!m_object->g_Alive())
         return;
 
-    packet.w_u8((u8)objects().size());
+    const squad_mask_type mask = m_object->memory().visual().mask();
+    packet.w_u8((u8)std::count_if(objects().begin(), objects().end(), [mask](const auto& object) { return ai_stealth::knows(object, mask); }));
 
     HITS::const_iterator I = objects().begin();
     HITS::const_iterator E = objects().end();
     for (; I != E; ++I)
     {
+        if (!ai_stealth::knows(*I, mask))
+            continue;
+
         VERIFY((*I).m_object);
         packet.w_u16((*I).m_object->ID());
         // object params
@@ -283,7 +299,7 @@ void CHitMemoryManager::save(NET_Packet& packet) const
         packet.w_u32((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_level_time) : 0);
 #endif // USE_LAST_LEVEL_TIME
 #ifdef USE_LEVEL_TIME
-        packet.w_u32((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_last_level_time) : 0);
+        packet.w_u32(ai_stealth::save_last_time(*I));
 #endif // USE_LAST_LEVEL_TIME
 #ifdef USE_FIRST_LEVEL_TIME
         packet.w_u32((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_first_level_time) : 0);
@@ -330,12 +346,10 @@ void CHitMemoryManager::load(IReader& packet)
 #ifdef USE_LEVEL_TIME
         VERIFY(Device.dwTimeGlobal >= object.m_level_time);
         object.m_level_time = packet.r_u32();
-        object.m_level_time += Device.dwTimeGlobal;
 #endif // USE_LEVEL_TIME
 #ifdef USE_LAST_LEVEL_TIME
-        VERIFY(Device.dwTimeGlobal >= object.m_last_level_time);
         object.m_last_level_time = packet.r_u32();
-        object.m_last_level_time += Device.dwTimeGlobal;
+        ai_stealth::load_times(object, m_object->memory().visual().mask());
 #endif // USE_LAST_LEVEL_TIME
 #ifdef USE_FIRST_LEVEL_TIME
         VERIFY(Device.dwTimeGlobal >= (*I).m_first_level_time);

@@ -48,7 +48,7 @@ bool CStalkerActionCombatBase::fire_make_sense() const { return (object().fire_m
 
 void CStalkerActionCombatBase::fire()
 {
-    Fvector enemy_position = object().memory().enemy().selected()->Position();
+    Fvector enemy_position = object().memory().enemy_position(object().memory().enemy().selected());
     Fvector object_position = object().Position();
     Fvector direction = Fvector().sub(enemy_position, object_position);
     float yaw, pitch;

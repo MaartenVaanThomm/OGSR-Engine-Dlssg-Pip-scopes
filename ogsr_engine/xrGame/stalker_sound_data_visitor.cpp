@@ -49,7 +49,8 @@ void CStalkerSoundDataVisitor::visit(CStalkerSoundData* data)
 #ifdef DEBUG
     Msg("%s : Adding fiction hit by sound info from stalker %s", *object().cName(), *data->object().cName());
 #endif // #ifdef DEBUG
-    object().memory().make_object_visible_somewhen(data->object().memory().enemy().selected());
+    const CMemoryInfo known = data->object().memory().memory(data->object().memory().enemy().selected());
+    object().memory().make_object_visible_somewhen(data->object().memory().enemy().selected(), &known);
 
     //	const MemorySpace::CHitObject	*m = data->object().memory().hit().hit(data->object().memory().enemy().selected());
     //	if (!m)

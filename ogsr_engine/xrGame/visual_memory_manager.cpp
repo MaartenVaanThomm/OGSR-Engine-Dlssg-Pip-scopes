@@ -27,6 +27,9 @@
 #include "client_spawn_manager.h"
 #include "memory_manager.h"
 #include "ai/monsters/basemonster/base_monster.h"
+#include "ai_stealth.h"
+#include "Inventory.h"
+#include "Torch.h"
 
 #ifndef MASTER_GOLD
 #include "actor.h"
@@ -308,9 +311,40 @@ float CVisualMemoryManager::object_luminocity(const CGameObject* game_object) co
 {
     if (!smart_cast<CActor const*>(game_object))
         return (1.f);
-    float luminocity = const_cast<CGameObject*>(game_object)->ROS()->get_luminocity();
+    const float luminocity = actor_light();
     float power = log(luminocity > .001f ? luminocity : .001f) * current_state().m_luminocity_factor;
     return (exp(power));
+}
+
+// Light on the player as this enemy sees it. The game counts the sky, the sun and the static lamps, g_ai_light adds the other lamps, fires and torches
+float CVisualMemoryManager::actor_light() const
+{
+    CActor* actor = Actor();
+    float light = actor->ROS()->get_luminocity();
+    if (!ai_stealth::on(g_ai_light) || !m_object)
+        return light;
+
+    Fvector center;
+    actor->Center(center);
+    light = _min(light + actor->ROS()->get_luminocity_lamps(center), 1.f);
+
+    const CTorch* torch = smart_cast<const CTorch*>(actor->inventory().ItemFromSlot(TORCH_SLOT));
+    if (torch && torch->torch_active())
+    {
+        // the beam in the eyes of the enemy against its light on the ground, seen from the side
+        const Fvector to_me = Fvector().sub(m_object->Position(), actor->Position()).normalize_safe();
+        light = _max(light, Device.vCameraDirection.dotproduct(to_me) > 0.7f ? 0.6f : 0.15f);
+    }
+    return light;
+}
+
+// The player right in front of the eyes is noticed in g_ai_close_time seconds, in the dark in g_ai_close_dark
+float CVisualMemoryManager::close_value(const CGameObject* game_object, float object_distance, float time_delta) const
+{
+    if (object_distance > ai_stealth::value(g_ai_close) || !ai_stealth::is_player(game_object))
+        return 0.f;
+    const float dark = std::clamp((0.07f - actor_light()) / 0.03f, 0.f, 1.f);
+    return visibility_threshold() * time_delta / _max(g_ai_close_time + (g_ai_close_dark - g_ai_close_time) * dark, 0.01f);
 }
 
 float CVisualMemoryManager::get_object_velocity(const CGameObject* game_object, const CNotYetVisibleObject& not_yet_visible_object) const
@@ -409,7 +443,8 @@ bool CVisualMemoryManager::visible(const CGameObject* game_object, float time_de
         CNotYetVisibleObject new_object;
         new_object.m_object = game_object;
         new_object.m_prev_time = 0;
-        new_object.m_value = get_visible_value(distance, object_distance, time_delta, get_object_velocity(game_object, new_object), object_luminocity(game_object));
+        new_object.m_value = _max(get_visible_value(distance, object_distance, time_delta, get_object_velocity(game_object, new_object), object_luminocity(game_object)),
+                                  close_value(game_object, object_distance, time_delta));
         clamp(new_object.m_value, 0.f, current_state().m_visibility_threshold + EPS_L);
         new_object.m_update_time = Device.dwTimeGlobal;
         new_object.m_prev_time = get_prev_time(game_object);
@@ -418,7 +453,8 @@ bool CVisualMemoryManager::visible(const CGameObject* game_object, float time_de
     }
 
     object->m_update_time = Device.dwTimeGlobal;
-    object->m_value += get_visible_value(distance, object_distance, time_delta, get_object_velocity(game_object, *object), object_luminocity(game_object));
+    object->m_value += _max(get_visible_value(distance, object_distance, time_delta, get_object_velocity(game_object, *object), object_luminocity(game_object)),
+                            close_value(game_object, object_distance, time_delta));
     clamp(object->m_value, 0.f, current_state().m_visibility_threshold + EPS_L);
     object->m_prev_time = get_prev_time(game_object);
 
@@ -519,7 +555,18 @@ void CVisualMemoryManager::add_visible_object(const CVisibleObject visible_objec
     VERIFY(m_objects);
     xr_vector<CVisibleObject>::iterator J = std::find(m_objects->begin(), m_objects->end(), object_id(visible_object.m_object));
     if (m_objects->end() != J)
-        *J = visible_object;
+    {
+        // each member of a squad loads its own copy of what it knew
+        if (ai_stealth::on(g_ai_save_fix))
+        {
+            const squad_mask_type squad = (*J).m_squad_mask.get() | visible_object.m_squad_mask.get();
+            if ((*J).m_level_time < visible_object.m_level_time)
+                *J = visible_object;
+            (*J).m_squad_mask.assign(squad);
+        }
+        else
+            *J = visible_object;
+    }
     else if (m_max_object_count <= m_objects->size())
     {
         xr_vector<CVisibleObject>::iterator I = std::min_element(m_objects->begin(), m_objects->end(), SLevelTimePredicate<CGameObject>());
@@ -697,7 +744,11 @@ void CVisualMemoryManager::update(float time_delta)
         xr_vector<CNotYetVisibleObject>::iterator E = m_not_yet_visible_objects.end();
         for (; I != E; ++I)
             if ((*I).m_update_time < Device.dwTimeGlobal)
-                (*I).m_value = 0.f;
+            {
+                // g_ai_notice_fade: the player half noticed is not forgotten at once
+                const float fade = ai_stealth::is_player((*I).m_object) ? ai_stealth::value(g_ai_notice_fade) : 0.f;
+                (*I).m_value = fade > 0.f ? _max((*I).m_value - visibility_threshold() * time_delta / fade, 0.f) : 0.f;
+            }
     }
     STOP_PROFILE
 
@@ -774,7 +825,7 @@ void CVisualMemoryManager::save(NET_Packet& packet) const
     VISIBLES::const_iterator const E = objects().end();
     for (; I != E; ++I)
     {
-        if (is_object_valuable_to_save(m_object, *I))
+        if (is_object_valuable_to_save(m_object, *I) && ai_stealth::knows(*I, mask()))
             ++count;
     }
 
@@ -785,7 +836,7 @@ void CVisualMemoryManager::save(NET_Packet& packet) const
 
     for (I = objects().begin(); I != E; ++I)
     {
-        if (!is_object_valuable_to_save(m_object, *I))
+        if (!is_object_valuable_to_save(m_object, *I) || !ai_stealth::knows(*I, mask()))
             continue;
 
         VERIFY((*I).m_object);
@@ -810,7 +861,7 @@ void CVisualMemoryManager::save(NET_Packet& packet) const
         packet.w_u32((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_level_time) : 0);
 #endif // USE_LAST_LEVEL_TIME
 #ifdef USE_LEVEL_TIME
-        packet.w_u32((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_last_level_time) : 0);
+        packet.w_u32(ai_stealth::save_last_time(*I));
 #endif // USE_LAST_LEVEL_TIME
 #ifdef USE_FIRST_LEVEL_TIME
         packet.w_u32((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_first_level_time) : 0);
@@ -860,12 +911,10 @@ void CVisualMemoryManager::load(IReader& packet)
 #ifdef USE_LEVEL_TIME
         VERIFY(Device.dwTimeGlobal >= object.m_level_time);
         object.m_level_time = packet.r_u32();
-        object.m_level_time += Device.dwTimeGlobal;
 #endif // USE_LEVEL_TIME
 #ifdef USE_LAST_LEVEL_TIME
-        VERIFY(Device.dwTimeGlobal >= object.m_last_level_time);
         object.m_last_level_time = packet.r_u32();
-        object.m_last_level_time += Device.dwTimeGlobal;
+        ai_stealth::load_times(object, mask());
 #endif // USE_LAST_LEVEL_TIME
 #ifdef USE_FIRST_LEVEL_TIME
         VERIFY(Device.dwTimeGlobal >= (*I).m_first_level_time);
@@ -873,6 +922,8 @@ void CVisualMemoryManager::load(IReader& packet)
         object.m_first_level_time += Device.dwTimeGlobal;
 #endif // USE_FIRST_LEVEL_TIME
         object.m_visible.assign(packet.r_u64());
+        if (m_stalker && ai_stealth::on(g_ai_save_fix))
+            object.m_visible.zero(); // the numbers of the squad members in it are of the time of the save
 
         if (object.m_object)
         {
