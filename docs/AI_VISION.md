@@ -18,7 +18,7 @@ Console commands, all off or as in the original game by default. They are saved 
 | `g_ai_mutant_plants` | 0/1 | | `g_ai_bush`, `g_ai_body` and `g_ai_grass` also for mutants. Default 0 |
 | `g_ai_vision_log` | 0/1 | 0 | a line in the log each time an enemy starts or stops seeing the player |
 
-Stalkers see each other by the same rules. The actor's own sight and hearing are not touched.
+Stalkers see each other and mutants by the same rules, so a dog in high grass is seen only from near. What they do about it is in the part about mutants of [AI_STEALTH.md](AI_STEALTH.md). The actor's own sight and hearing are not touched.
 
 What they do with it, what they hear and remember is in [AI_STEALTH.md](AI_STEALTH.md).
 

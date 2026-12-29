@@ -6,8 +6,9 @@ class CWeapon;
 
 // What enemies know about the player (docs/AI_STEALTH.md), console commands of the same names. g_ai_stealth 0 turns all of them off
 extern int g_ai_stealth, g_ai_save_fix, g_ai_danger_fix, g_ai_memory_fix, g_ai_hit_memory, g_ai_walls, g_ai_light;
-extern int g_ai_hear, g_ai_witness, g_ai_mutant_lost, g_ai_mutant_feel, g_ai_mutant_shot, g_ai_bodies, g_ai_drag;
+extern int g_ai_hear, g_ai_hear_mutants, g_ai_witness, g_ai_mutant_lost, g_ai_mutant_feel, g_ai_mutant_shot, g_ai_bodies, g_ai_drag;
 extern float g_ai_hit_error, g_ai_share, g_ai_search_time, g_ai_alarm_time, g_ai_close, g_ai_close_time, g_ai_close_dark, g_ai_notice_fade, g_ai_mutant_dogs;
+extern float g_ai_hear_mutant_voice, g_ai_hear_mutant_run, g_ai_hear_mutant_walk;
 
 namespace ai_stealth
 {
@@ -17,6 +18,8 @@ inline u32 ms(float option) { return u32(value(option) * 1000.f); }
 
 bool is_player(const CObject* object);
 bool silenced(const CWeapon* weapon);
+// Part of the hearing distance left by rain and storms
+float weather(bool shot);
 
 // A remembered place of the player, moved off the real one by up to error metres. The same place gives the same error
 void blur(MemorySpace::SObjectParams& place, const CGameObject* listener, float error);
@@ -56,3 +59,5 @@ void load_times(MemorySpace::CMemoryObject<T>& object, MemorySpace::squad_mask_t
     object.m_squad_mask.assign(mask);
 }
 } // namespace ai_stealth
+
+float ai_player_sound_walls(const Fvector& ear, const Fvector& sound);

@@ -27,7 +27,8 @@ Console commands, all off or as in the original game by default. They are saved 
 | `g_ai_mutant_feel` | 0/1 | 0 | mutants feel the player from 3 m, but not through walls |
 | `g_ai_mutant_shot` | 0/1 | 0 | a calm mutant goes to the place of a shot nearby |
 | `g_ai_hear` | 0/1 | 0 | own hearing distances of the shots and steps of the player, see below |
-| `g_ai_rain`, `g_ai_storm` | 0 to 1 | 0 | part of the hearing distance taken away by rain and by thunderstorms |
+| `g_ai_hear_mutants` | 0/1 | 0 | stalkers hear mutants that they do not see and aim at the sound, see below |
+| `g_ai_rain`, `g_ai_storm` | 0 to 1 | 0 | part of the hearing distance taken away by rain and by thunderstorms, for the player and for mutants |
 | `g_ai_rain_shots` | 0 to 1 | 1 | how much of that applies to shots |
 | `g_ai_walls` | 0/1 | 0 | walls muffle the player in Lab X8 and in the Jupiter underground |
 | `g_ai_bodies` | 0/1 | 0 | no cry after a deadly shot in the head. With the scripts: bodies are found and raise an alarm |
@@ -53,6 +54,22 @@ Whoever is within the first third of the distance of a shot knows its place to a
 
 `ai_player_sound` in `ai_stealth.cpp` changes the distance, `IGame_Level::SoundEvent_Register` calls it. The volume of the HUD sounds does not count then: in the original the factor of the first-person steps makes a run audible from 2 m and a walk from nowhere. Rain counts from `rain_density` 0.1 up, a storm is a weather with `bolt_period` above 0.
 
+### Mutants
+
+Plants hide mutants from stalkers like people ([AI_VISION.md](AI_VISION.md)), and in the original a calm stalker never reacts to a sound of a mutant: `xr_danger.script` drops it at any distance. With `g_ai_hear_mutants 1` a mutant tells the stalkers around twice a second where it is:
+
+| Command | Default | When |
+|---|---|---|
+| `g_ai_hear_mutant_voice` | 30 m | it attacks or hunts and its voice is playing |
+| `g_ai_hear_mutant_run` | 20 m | it moves faster than 3.5 m/s |
+| `g_ai_hear_mutant_walk` | 6 m | it moves slower |
+
+A standing, eating or sleeping mutant is not heard, poltergeists neither. Rain, storms and `g_ai_walls` count as for the steps of the player. The sound files do not decide: many of them have no type, which makes them inaudible for the AI, others have a distance of 2 or 300 m, and steps are played only within 20 m of the camera.
+
+`CBaseMonster::make_noise` puts the mutant into the sound memory of the stalkers (`CSoundMemoryManager::hear_mutant`). It becomes a danger of the type `eDangerTypeEnemySound`, on which a stalker stands and aims at the sound instead of running for cover and going to search. He shoots when he sees the mutant. In a fight a heard mutant is one more enemy, that is the original code. Calm stalkers need the changed `xr_danger.script`.
+
+### Walls
+
 Without `level.som` the player is heard through all walls. `g_ai_walls` counts them with a ray where the weather is an `indoor` one (Lab X8 and the Jupiter underground), each leaves 0.3 of the distance: 65 m, 20 m, 6 m. It has to be the distance and not the power of the sound, because `CBaseMonster::feel_sound_new` takes every shot in range as one of power 1 and the threshold of the stalkers is so low that one wall would take 3 m of 65. On the big maps the ray would count hills and trees.
 
 Pairs of places from `level.ai` with the listener in range, in the collision geometry of X8: a clear line in 6 % of them for a rifle and in 26 % for a run. All mutants in range heard the shot without this, 15 % of the pairs do with it.
@@ -66,4 +83,4 @@ Pairs of places from `level.ai` with the listener in range, in the collision geo
 
 ## Scripts
 
-`g_ai_bodies` (finding bodies), `g_ai_hunt`, `g_ai_quests`, the walk to a heard step and the alarm of a base need changed game scripts. They are made from the scripts of the game, so they are not in this repository. Without them the engine part still works.
+`g_ai_bodies` (finding bodies), `g_ai_hear_mutants` for calm stalkers, `g_ai_hunt`, `g_ai_quests`, the walk to a heard step and the alarm of a base need changed game scripts. They are made from the scripts of the game, so they are not in this repository. Without them the engine part still works.

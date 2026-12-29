@@ -13,12 +13,14 @@
 #include "../xrServerEntities/ai_sounds.h"
 
 int g_ai_stealth = 1, g_ai_save_fix = 0, g_ai_danger_fix = 0, g_ai_memory_fix = 0, g_ai_hit_memory = 0, g_ai_walls = 0, g_ai_light = 0;
-int g_ai_hear = 0, g_ai_mutant_lost = 0, g_ai_mutant_feel = 0, g_ai_mutant_shot = 0, g_ai_bodies = 0, g_ai_drag = 0;
+int g_ai_hear = 0, g_ai_hear_mutants = 0, g_ai_mutant_lost = 0, g_ai_mutant_feel = 0, g_ai_mutant_shot = 0, g_ai_bodies = 0, g_ai_drag = 0;
 float g_ai_hit_error = 15.f, g_ai_share = 0.f, g_ai_search_time = 0.f, g_ai_alarm_time = 0.f, g_ai_close = 0.f, g_ai_close_time = 0.5f, g_ai_close_dark = 2.f;
 float g_ai_notice_fade = 0.f, g_ai_mutant_dogs = 5.f;
 // metres at which the enemies hear the player
 float g_ai_hear_rifle = 65.f, g_ai_hear_sniper = 100.f, g_ai_hear_mg = 80.f, g_ai_hear_pistol = 50.f, g_ai_hear_shotgun = 50.f, g_ai_hear_silenced = 10.f, g_ai_hear_special = 5.f;
 float g_ai_hear_run = 14.f, g_ai_hear_walk = 3.f, g_ai_hear_crouch = 2.f, g_ai_hear_low = 0.f;
+// and the mutants that attack, run and walk
+float g_ai_hear_mutant_voice = 30.f, g_ai_hear_mutant_run = 20.f, g_ai_hear_mutant_walk = 6.f;
 // part of the distance taken away by rain and thunderstorms, and how much of that applies to shots
 float g_ai_rain = 0.f, g_ai_storm = 0.f, g_ai_rain_shots = 1.f;
 // for the scripts
@@ -61,7 +63,7 @@ static float step_distance(const CActor* actor)
     return fast ? g_ai_hear_run : g_ai_hear_walk;
 }
 
-static float weather(bool shot)
+float weather(bool shot)
 {
     const auto& env = *GamePersistent().Environment().CurrentEnv;
     const float rain = std::clamp(env.rain_density / 0.1f, 0.f, 1.f);

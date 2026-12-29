@@ -24,6 +24,43 @@
 #include "../../../ai_object_location.h"
 #include "../../../profiler.h"
 #include "../../../../xr_3da/CameraBase.h"
+#include "../../stalker/ai_stalker.h"
+#include "../../../memory_manager.h"
+#include "../../../sound_memory_manager.h"
+#include "../../../ai_stealth.h"
+#include "../control_movement.h"
+#include "../poltergeist/poltergeist.h"
+
+// Stalkers hear a mutant that attacks, runs or walks, also when plants hide it (g_ai_hear_mutants). The sound files do not count, many of them have no type or
+// a distance of 2 or 300 m, and the steps are played only near the camera
+void CBaseMonster::make_noise()
+{
+    if (!ai_stealth::on(g_ai_hear_mutants) || !g_Alive() || Device.dwTimeGlobal < m_noise_time || smart_cast<CPoltergeist*>(this))
+        return;
+    m_noise_time = Device.dwTimeGlobal + 500;
+
+    const float speed = control().movement().real_velocity();
+    float distance = speed > 3.5f ? g_ai_hear_mutant_run : speed > 0.3f ? g_ai_hear_mutant_walk : 0.f;
+    if (m_prev_sound_type == MonsterSound::eMonsterSoundAggressive && sound().active_sound_count(true))
+        distance = _max(distance, g_ai_hear_mutant_voice);
+    distance *= ai_stealth::weather(false);
+    if (distance < 0.1f)
+        return;
+
+    Fvector center;
+    Center(center);
+    xr_vector<ISpatial*> listeners;
+    g_SpatialSpace->q_box(listeners, 0, STYPE_REACTTOSOUND, center, Fvector().set(distance, distance, distance));
+    for (ISpatial* listener : listeners)
+    {
+        CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(listener->dcast_CObject());
+        if (!stalker || stalker->getDestroy())
+            continue;
+        const Fvector& ear = listener->spatial.sphere.P;
+        if (ear.distance_to(center) <= distance * ai_player_sound_walls(ear, center) * ::Sound->get_occlusion_to(ear, center))
+            stalker->memory().sound().hear_mutant(this);
+    }
+}
 
 void CBaseMonster::feel_sound_new(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power)
 {

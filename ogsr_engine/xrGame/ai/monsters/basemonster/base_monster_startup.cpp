@@ -281,6 +281,7 @@ void CBaseMonster::reinit()
     time_berserk_start = 0;
 
     m_prev_sound_type = MonsterSound::eMonsterSoundIdle;
+    m_noise_time = 0;
 
 #ifdef DEBUG
     m_show_debug_info = 0;

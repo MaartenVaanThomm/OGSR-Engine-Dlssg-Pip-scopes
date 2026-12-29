@@ -27,10 +27,19 @@
 #include "ai_space.h"
 #include "cover_manager.h"
 #include "stalker_movement_restriction.h"
+#include "ai_stealth.h"
+#include "ai/monsters/basemonster/base_monster.h"
 
 using namespace StalkerDecisionSpace;
 
 extern float current_cover(CAI_Stalker* object);
+
+// A mutant that is only heard (g_ai_hear_mutants): stand and aim at the sound, do not run for cover and do not go to look for it
+static bool mutant_heard(const CAI_Stalker& stalker)
+{
+    const CDangerObject* danger = stalker.memory().danger().selected();
+    return ai_stealth::on(g_ai_hear_mutants) && danger && danger->type() == CDangerObject::eDangerTypeEnemySound && smart_cast<const CBaseMonster*>(danger->object());
+}
 
 //////////////////////////////////////////////////////////////////////////
 // CStalkerActionDangerInDirectionTakeCover
@@ -63,6 +72,13 @@ void CStalkerActionDangerInDirectionTakeCover::execute()
     Fvector position = object().memory().danger().selected()->position();
 
     object().sight().setup(CSightAction(SightManager::eSightTypePosition, position, true));
+
+    if (mutant_heard(object()))
+    {
+        object().movement().set_nearest_accessible_position();
+        m_storage->set_property(eWorldPropertyInCover, true);
+        return;
+    }
 
     object().m_ce_best->setup(position, 10.f, 170.f, 10.f);
     const CCoverPoint* point = ai().cover_manager().best_cover(object().Position(), 10.f, *object().m_ce_best, CStalkerMovementRestrictor(m_object, true));
@@ -106,7 +122,7 @@ void CStalkerActionDangerInDirectionLookOut::initialize()
 {
     inherited::initialize();
 
-    m_storage->set_property(eWorldPropertyUseCrouchToLookOut, !!m_crouch_look_out_random.random(2));
+    m_storage->set_property(eWorldPropertyUseCrouchToLookOut, !mutant_heard(object()) && m_crouch_look_out_random.random(2));
 
     object().movement().set_desired_direction(0);
     object().movement().set_path_type(MovementManager::ePathTypeLevelPath);
@@ -138,7 +154,7 @@ void CStalkerActionDangerInDirectionLookOut::execute()
 
     object().sight().setup(CSightAction(SightManager::eSightTypePosition, position, true));
 
-    if (current_cover(m_object) >= 3.f)
+    if (mutant_heard(object()) || current_cover(m_object) >= 3.f)
     {
         object().movement().set_nearest_accessible_position();
         m_storage->set_property(eWorldPropertyLookedOut, true);
@@ -209,12 +225,12 @@ void CStalkerActionDangerInDirectionHoldPosition::execute()
 
     Fvector position = object().memory().danger().selected()->position();
 
-    if (current_cover(m_object) < 3.f)
+    if (!mutant_heard(object()) && current_cover(m_object) < 3.f)
         m_storage->set_property(eWorldPropertyLookedOut, false);
 
     object().sight().setup(CSightAction(SightManager::eSightTypePosition, position, true));
 
-    if (completed() && object().agent_manager().member().can_detour())
+    if (completed() && object().agent_manager().member().can_detour() && !mutant_heard(object()))
     {
         m_storage->set_property(eWorldPropertyPositionHolded, true);
         m_storage->set_property(eWorldPropertyInCover, false);

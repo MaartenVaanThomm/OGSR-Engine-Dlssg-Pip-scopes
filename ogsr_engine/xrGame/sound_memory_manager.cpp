@@ -234,6 +234,12 @@ void CSoundMemoryManager::add_player_shot(CEntityAlive* player, int sound_type, 
     m_object->memory().hit().place(player, (*J).m_object_params);
 }
 
+void CSoundMemoryManager::hear_mutant(const CEntityAlive* mutant)
+{
+    if (m_sounds && m_object->g_Alive() && m_object->is_relation_enemy(mutant))
+        add(mutant, SOUND_TYPE_MONSTER_ATTACKING, mutant->Position(), 1.f);
+}
+
 void CSoundMemoryManager::add(const CSoundObject& sound_object, bool check_for_existance)
 {
     if (check_for_existance)

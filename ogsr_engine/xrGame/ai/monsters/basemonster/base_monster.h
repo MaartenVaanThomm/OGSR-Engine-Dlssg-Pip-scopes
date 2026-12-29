@@ -367,6 +367,8 @@ public:
     //---------------------------------------------------------------------------------------
 
     u32 m_prev_sound_type;
+    u32 m_noise_time;
+    void make_noise();
     virtual u32 get_attack_rebuild_time();
 
     IC virtual EAction CustomVelocityIndex2Action(u32 velocity_index) { return ACT_STAND_IDLE; }

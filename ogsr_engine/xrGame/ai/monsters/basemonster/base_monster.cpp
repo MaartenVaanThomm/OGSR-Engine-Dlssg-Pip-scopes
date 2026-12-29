@@ -369,6 +369,8 @@ void CBaseMonster::shedule_Update(u32 dt)
 
     m_anomaly_detector->update_schedule();
 
+    make_noise();
+
     m_pPhysics_support->in_shedule_Update(dt);
 
 #ifdef DEBUG

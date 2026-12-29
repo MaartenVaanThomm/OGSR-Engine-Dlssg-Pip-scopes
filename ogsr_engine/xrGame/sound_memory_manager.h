@@ -94,6 +94,7 @@ public:
 
 public:
     void enable(const CObject* object, bool enable);
+    void hear_mutant(const CEntityAlive* mutant);
 
 public:
     IC const SOUNDS& objects() const;
