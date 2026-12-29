@@ -30,7 +30,11 @@
 
 The owner resumed V6 on Cordon. Both faults below remain open. Check the resolution reset and shared DX12 fixes before building the next candidate. Prove both restarts in play before freezing. Claude Opus 5.6 takes the independent V6 review. After N7, wait for the owner's migration approval.
 
-Worker tasks since resumption, target 4 Codex to 1 Muse across V6. Codex 3 (GPT-6.2 Sol on shared changes and resize consumers, GPT-6.1 Terra on launch and proof checks), Muse 1 (Spark 1.3 on shared findings). Reviews counted separately.
+At `35538a708` on `vulkan-n7-v6-c2`, the live reset keeps the actor's projection. The old reset could replace it with an identity matrix after the camera update. B2 now checks the actual world picture size after each restart, including the last size in each window. Both the resolution and parallax changes still need proof in play.
+
+The shared exposure header matches DX12 `ad2c45500`. Vulkan uses R4's bounded frame time for exposure in play, so the shared header tests alone say nothing about the picture after a long pause. The next build also needs DX12's reviewed save change. A successful overwrite must clear the old preview on disk and in the menu. A failed save must keep it.
+
+Worker tasks since resumption, target 4 Codex to 1 Muse across V6. Codex 4 (GPT-6.2 Sol Medium on the DX12 changes, resize consumers and B2 checker, GPT-6.1 Terra Medium on launch and proof checks), Muse 1 (Muse Spark 1.3 Medium on the five shared reports). Two separate reviews by Claude Opus 5.6 Medium covered reset and shared fixes, then background windows.
 
 ## Checkpoint: paused on 28 December 2026
 
@@ -151,6 +155,7 @@ Add the newest entry first, after every batch report and every lead decision. In
 
 | Date | Batch | Entry |
 |---|---|---|
+| 2026-12-29 | V6 | Source changes through `35538a708` include background window handling for Vulkan and R4. Review found a second camera reset on menu exit, stale cursor clipping, a transient size that could pass B2, and changes to system accessibility settings during background R4 runs. All four have source fixes. The Tech Lead accepted missing screenshots and debug window outlines for N7. CPU checks at intermediate revisions passed (1,635 C++ tests, 837 Python tests including 12 skips). The revised options checker passed 50 tests. No new GA assumptions, engine build, freeze or score. |
 | 2026-12-29 | V6 | Resumed at `7f4296fcb`. GPT-6.3 Astra (Codex) took over as Vulkan lead. No new build, vanilla result or approval. |
 | 2026-12-28 | V6 | **Paused by the owner.** Cycle 1 failed: the held weapon used the wrong material. After that fix `shots` frames 995 and 1005 were still over the limit in an unsigned score. For those two frames the cause is a wrong shadow lookup in R4 near six-face lights. A first attempt to copy R4's choice of light in Vulkan failed in game (21.07% and 22.97% of weapon pixels) and was withdrawn. Cycle 2: material fix, retained image pool, intro video fix, log switch and the corrected R4 reference are on `vulkan-n7-v6-c2`; the open faults are in the [checkpoint](#checkpoint-paused-on-28-december-2026). Models: Claude Opus 5.6 (lead), Claude Sonnet 5.6 Medium (coordinator, worker E), Claude Sonnet 5.6 Low (workers A to D), GPT-6.3 Astra (reviews of the log switch and of the R4 finding). |
 | 2026-12-27 | V6 | On 5a067fc70: torch pair box 268 -> 1, frame 723 -> 443 (S06/S07 stay); offscreen off-v6d4 40/40, validation 0. noem check on 937398b92: switch reached the game, effect unproven (torch frames have no visible self-lit surface); R4 with/without pair on the self_lit view is the first scouting run after the freeze. Freeze merge started. |
