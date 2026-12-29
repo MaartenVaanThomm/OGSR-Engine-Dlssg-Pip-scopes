@@ -1341,7 +1341,7 @@ void CHudItem::CWeaponBobbing::CheckState()
     fTime += Device.fTimeDelta;
 }
 
-void CHudItem::CWeaponBobbing::Update(Fmatrix& m, Fmatrix& m2)
+void CHudItem::CWeaponBobbing::Update(Fmatrix& m, Fmatrix& m2, float walkScale)
 {
     CheckState();
 
@@ -1404,6 +1404,11 @@ void CHudItem::CWeaponBobbing::Update(Fmatrix& m, Fmatrix& m2)
             ST = m_fSpeedWalk * fTime * k;
         }
 
+        if (!ControllerCondition)
+        {
+            if (walkScale <= 0.f) return;
+            A *= walkScale;
+        }
         float _sinA = _abs(_sin(ST) * A) * fReminderFactor;
 
         // mmccxvii: Тряска рук при воздействии контролера

@@ -1142,22 +1142,6 @@ void player_hud::update(const Fmatrix& cam_trans)
     m_attach_offset_2.setHPB(m2rot.x, m2rot.y, m2rot.z);
     m_attach_offset_2.translate_over(m2pos);
 
-    if (need_update_collision_local)
-    {
-        // S9: while ImmersionMotion owns the ADS sway, the vanilla bobbing stays out of ADS with it
-        CHudItem* bob_item = m_attached_items[0] ? m_attached_items[0]->m_parent_hud_item : nullptr;
-        if (bob_item && bob_item->HudBobbingAllowed() && !(CImmersionMotion::IsEnabled() && bob_item->IsZoomed()))
-        {
-            // m_bobbing привазан к айтему только что б получить zoom factor. Зумится может только основной предмет в руках потому можно считать только по нему
-            bob_item->m_bobbing->Update(m_attach_offset, m_attach_offset_2);
-        }
-    }
-
-    m_transform.mul(trans, m_attach_offset);
-    m_transform_2.mul(trans_2, m_attach_offset_2);
-
-    extern int ps_r_3dss_pip;
-    extern float g_3dss_pip_z_shift;
     auto* att = m_attached_items[0];
     auto* gun = att ? smart_cast<CWeapon*>(att->m_parent_hud_item) : nullptr;
     pipads::Sample sample{};
@@ -1166,6 +1150,23 @@ void player_hud::update(const Fmatrix& cam_trans)
     const bool scriptFree = script_anim_part == u8(-1) && !script_anim_item_model && script_anim_offset_factor <= .001f;
     const bool classic = hasPose && sample.classic && scriptFree;
     const float movementScale = classic ? 1.f-sample.handling.Total() : 1.f;
+
+    if (need_update_collision_local)
+    {
+        // S9: while ImmersionMotion owns the ADS sway, the vanilla bobbing stays out of ADS with it
+        CHudItem* bob_item = m_attached_items[0] ? m_attached_items[0]->m_parent_hud_item : nullptr;
+        if (bob_item && bob_item->HudBobbingAllowed() && !(CImmersionMotion::IsEnabled() && bob_item->IsZoomed()))
+        {
+            // m_bobbing привазан к айтему только что б получить zoom factor. Зумится может только основной предмет в руках потому можно считать только по нему
+            bob_item->m_bobbing->Update(m_attach_offset, m_attach_offset_2, movementScale);
+        }
+    }
+
+    m_transform.mul(trans, m_attach_offset);
+    m_transform_2.mul(trans_2, m_attach_offset_2);
+
+    extern int ps_r_3dss_pip;
+    extern float g_3dss_pip_z_shift;
     if (ps_r_3dss_pip && !fis_zero(g_3dss_pip_z_shift))
     {
         const Fvector& forward = classic ? cam_trans.k : Device.vCameraDirection;
@@ -1352,7 +1353,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             m_transform.mulA_43(gesture);
             if (!m_attached_items[1]) m_transform_2.mulA_43(gesture);
             const float amount = pipads::PoseAmount(progress) +
-                sample.handling.hip*clampr(g_immersion_wpn_scale,0.f,1.5f);
+                (classic ? sample.handling.hip*clampr(g_immersion_wpn_scale,0.f,1.5f) : 0.f);
             auto pose = sample.pose;
             if (sample.handling.iron > 0.f)
             {
@@ -1592,17 +1593,22 @@ void player_hud::update(const Fmatrix& cam_trans)
             else
             {
                 const float w = gun->lowReady.Step(gun->CanLower(),Device.Paused() ? 0.f : Device.fTimeDelta,
-                    gun->LowReadyTime()) * (1.f-pipads::Ease(gun->GetZRotatingFactor()));
+                    gun->lowReadyTime) * (1.f-pipads::Ease(gun->HasPipVisual() ? gun->PipVisual().size : gun->GetZRotatingFactor()));
                 if (w > 0.f)
                 {
                     const auto& measures = att->m_measures;
                     const auto& rot = measures.loweredRotation;
                     Fmatrix local, part, inv, world;
-                    local.rotateX(rot.x*w);
-                    part.rotateY(rot.y*w);
+                    local.rotateX(rot.x);
+                    part.rotateY(rot.y);
                     local.mulA_43(part);
-                    part.rotateZ(rot.z*w);
+                    part.rotateZ(rot.z);
                     local.mulA_43(part);
+                    Fquaternion start, target, rotation;
+                    start.identity();
+                    target.set(local).normalize();
+                    rotation.slerp(start,target,w).normalize();
+                    local.rotation(rotation);
                     local.c.mul(measures.loweredPosition,w);
                     inv.invert(cam_trans);
                     world.mul_43(cam_trans,local);

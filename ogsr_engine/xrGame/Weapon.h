@@ -103,6 +103,7 @@ public:
     //////////////////////////////////////////////////////////////////////////
 public:
     pipads::LowReady lowReady{};
+    float lowReadyTime{.3f};
     bool CanLower() const;
     void signal_HideComplete();
 

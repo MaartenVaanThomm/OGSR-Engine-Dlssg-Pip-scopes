@@ -80,8 +80,14 @@ void CActor::IR_OnKeyboardPress(int cmd)
         if (cmd == kSAFEMODE)
         {
             if (active_cam() == eacFirstEye && pipads::Firearm(gun) && gun->HudItemData() &&
-                g_player_hud && g_player_hud->script_anim_part == u8(-1) && !g_player_hud->script_anim_item_model)
+                g_player_hud && g_player_hud->script_anim_part == u8(-1) && !g_player_hud->script_anim_item_model &&
+                g_player_hud->script_anim_offset_factor <= .001f)
+            {
+                if (gun->IsZoomed() && !gun->IsPending() &&
+                    (gun->GetState() == CHUDState::eIdle || gun->GetState() == CHUDState::eMagEmpty))
+                    gun->OnZoomOut();
                 gun->lowReady.Toggle(gun->CanLower());
+            }
             return;
         }
         if (gun && gun->lowReady.Active())

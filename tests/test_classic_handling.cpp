@@ -83,6 +83,26 @@ TEST(ClassicHandling, PreserveScreenRayAcrossProjections)
     CHECK_EQ(pipads::HudRayRatio(0.f,.6f),1.f);
 }
 
+TEST(ClassicHandling, ManualLoweringUsesItsOwnRate)
+{
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::LowReady fast, normal;
+        fast.Toggle(true);
+        normal.Toggle(true);
+        for (int i=0; i<fps/10; ++i)
+        {
+            fast.Step(true,dt,.2f);
+            normal.Step(true,dt,.3f);
+        }
+        CHECK(fast.phase > normal.phase);
+        CHECK_NEAR(normal.phase,1.f-std::pow(1.f-2.5f*dt/.3f,float(fps/10)),1.e-5f);
+        for (int i=0; i<fps; ++i) normal.Step(false,dt,.3f);
+        CHECK(!normal.Active());
+    }
+}
+
 TEST(ClassicHandling, LoweringIsReversibleAndConsumesRaisePress)
 {
     pipads::LowReady pose;
@@ -95,7 +115,8 @@ TEST(ClassicHandling, LoweringIsReversibleAndConsumesRaisePress)
     CHECK(a > 0.f && a < 1.f);
     CHECK_EQ(pose.Step(true,0.f,.25f),a);
     pose.Toggle(true);
-    CHECK_EQ(pose.Step(true,.05f,.25f),0.f);
+    CHECK_NEAR(pose.Step(true,.05f,.25f),a*.5f,1.e-6f);
+    for (int i=0; i<10; ++i) pose.Step(true,.05f,.25f);
     CHECK(!pose.Active());
     pose.Toggle(true);
     for (int i=0; i<10; ++i) pose.Step(true,.05f,0.f);
@@ -107,6 +128,6 @@ TEST(ClassicHandling, LoweringIsReversibleAndConsumesRaisePress)
     CHECK(!pose.RaiseForFire());
     pose.Toggle(true);
     pose.Step(true,.05f,.25f);
-    pose.Step(false,.05f,.25f);
+    for (int i=0; i<10; ++i) pose.Step(false,.05f,.25f);
     CHECK(!pose.Active());
 }

@@ -50,9 +50,11 @@ struct LowReady
     float Step(bool allowed, float seconds, float duration)
     {
         if (!allowed) requested = false;
-        const float delta = (std::clamp)(seconds,0.f,.1f) / (duration > .001f ? duration : .25f);
-        phase = (std::clamp)(phase+(requested ? delta : -delta),0.f,1.f);
-        return phase*phase*(3.f-2.f*phase);
+        const float target = requested ? 1.f : 0.f;
+        const float response = (std::clamp)(2.5f*seconds/(duration > .001f ? duration : .3f),0.f,1.f);
+        phase += response*(target-phase);
+        if (std::abs(target-phase) < .01f) phase = target;
+        return phase;
     }
 };
 }

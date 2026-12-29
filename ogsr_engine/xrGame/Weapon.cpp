@@ -352,6 +352,8 @@ void CWeapon::Load(LPCSTR section)
     if (m_eSilencerStatus == ALife::eAddonPermanent)
         m_bLightShotEnabled = false;
 
+    lowReadyTime = READ_IF_EXISTS(pSettings, r_float, section, "weapon_lower_speed",
+        (BaseSlot() == FIRST_WEAPON_SLOT ? .2f : .3f));
     m_bZoomEnabled = !!pSettings->r_bool(section, "zoom_enabled");
     m_bUseScopeZoom = !!READ_IF_EXISTS(pSettings, r_bool, section, "use_scope_zoom", false);
     m_bUseScopeGrenadeZoom = !!READ_IF_EXISTS(pSettings, r_bool, section, "use_scope_grenade_zoom", false);

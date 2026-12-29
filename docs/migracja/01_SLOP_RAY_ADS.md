@@ -30,9 +30,9 @@ bind safemode kB
 cfg_save
 ```
 
-Ponowne naciśnięcie podnosi broń. Pierwsze kliknięcie strzału przy opuszczonej broni tylko ją podnosi. Kolejne po zakończeniu ruchu oddaje strzał. ADS i przeładowanie od razu rozpoczynają swoją akcję. Przy zmianie broni pozycja się zeruje. Obsługa wejścia jest w `ogsr_engine/xrGame/xr_level_controller.cpp:346–400` i `ogsr_engine/xrGame/ActorInput.cpp:76–98,214–219`.
+Podczas celowania naciśnięcie klawisza opuszczania kończy ADS. Ponowne naciśnięcie podnosi broń. Pierwsze kliknięcie strzału przy opuszczonej broni tylko ją podnosi. Kolejne po zakończeniu ruchu oddaje strzał. ADS i przeładowanie od razu rozpoczynają swoją akcję. Przy zmianie broni pozycja się zeruje. Obsługa wejścia jest w `ogsr_engine/xrGame/xr_level_controller.cpp:346–400` i `ogsr_engine/xrGame/ActorInput.cpp:76–103,220–225`.
 
-Model korzysta z `lowered_hud_offset_pos` i `lowered_hud_offset_rot`, z pierwszeństwem wariantu `_16x9` na szerokim ekranie. Przy brakującym wpisie używa odpowiednio pozycji lub obrotu z konfiguracji Grozy. Czas wynika z czasu składania danej broni. Są to założenia do porównania w grze, podobnie jak zastosowanie modelu pracy rąk z PiP. Kod jest w `ogsr_engine/xrGame/player_hud.cpp:390–397,1588–1621`.
+Model korzysta z `lowered_hud_offset_pos` i `lowered_hud_offset_rot`, z pierwszeństwem wariantu `_16x9` na szerokim ekranie. Przy brakującym wpisie używa odpowiednio pozycji lub obrotu z konfiguracji Grozy. Szybkość opuszczania określa `weapon_lower_speed`. Przy braku wpisu przyjęto 0,2 dla pierwszego slotu broni i 0,3 dla reszty, według ustawień pistoletów i wartości ogólnej w GAMMA. To parametry odpowiedzi, a nie czas całego ruchu. Model obraca się po najkrótszym łuku. Są to założenia do porównania w grze, podobnie jak zastosowanie modelu pracy rąk z PiP. Kod jest w `ogsr_engine/xrGame/Weapon.cpp:355–356` i `ogsr_engine/xrGame/player_hud.cpp:390–397,1589–1626`.
 
 ### Sprawdzenie w grze
 

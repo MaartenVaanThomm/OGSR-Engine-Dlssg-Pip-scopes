@@ -228,7 +228,7 @@ public:
         CWeaponBobbing(CHudItem* parent);
         ~CWeaponBobbing() = default;
 
-        void Update(Fmatrix& m, Fmatrix& m2);
+        void Update(Fmatrix& m, Fmatrix& m2, float walkScale = 1.f);
         void CheckState();
 
     private:
@@ -272,7 +272,6 @@ public:
     void GetBoneOffsetPosDir(const shared_str& bone_name, Fvector& dest_pos, Fvector& dest_dir, const Fvector& offset);
     //Функция из ганслингера для приблизительной коррекции разности фовов худа и мира. Так себе на самом деле, но более годных способов я не нашел.
     void CorrectDirFromWorldToHud(Fvector& dir, const Fmatrix* shotView = nullptr);
-    float LowReadyTime() const { return m_fZoomRotateTime; }
     float GetLastHudFov() const { return m_nearwall_last_hud_fov; }
 
 protected:
