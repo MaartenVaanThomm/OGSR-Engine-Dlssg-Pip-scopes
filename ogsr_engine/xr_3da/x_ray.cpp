@@ -8,6 +8,8 @@
 #include "stdafx.h"
 #include "../Include/renderer_selection.h"
 #include "../Include/r5_diag_gate.h"
+#include "../Include/window_mode.h"
+#include <optional>
 #include "../Include/r5_audit.h"
 #include "../Include/cpu_startup.h"
 #include "../Include/shader_stage.h"
@@ -573,8 +575,9 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
     }
 
     {
-        damn_keys_filter filter;
-        (void)filter;
+        std::optional<damn_keys_filter> filter;
+        if (!window_mode::background())
+            filter.emplace();
 
         InitEngine();
         InitInput();
