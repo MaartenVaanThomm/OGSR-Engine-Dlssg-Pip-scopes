@@ -132,15 +132,21 @@ public:
             error = "exposure_invalid_input";
             return false;
         }
-        if (restartAdaptation) reset(generation);
+        float weight = restartAdaptation ? 0.f : adaptFactor_;
+        float next = adapted_;
         const float target = targetScale(measured, params_);
-        adaptFactor_ = 0.9f * adaptFactor_ + 0.1f * dtSeconds * params_.adaptation;
-        if (!hasValue_) {
-            adapted_ = target;
-            hasValue_ = true;
-        } else {
-            adapted_ += (target - adapted_) * adaptFactor_;
+        weight = 0.9f * weight + 0.1f * dtSeconds * params_.adaptation;
+        if (!hasValue_ || restartAdaptation)
+            next = target;
+        else
+            next += (target - next) * weight;
+        if (!std::isfinite(weight) || !std::isfinite(next)) {
+            error = "exposure_invalid_input";
+            return false;
         }
+        adaptFactor_ = weight;
+        adapted_ = next;
+        hasValue_ = true;
         outScale = scaled ? adapted_ : 1.f; // unity recorded when unscaled
         return true;
     }
@@ -204,26 +210,34 @@ public:
             error = "exposure_stale_generation";
             return false;
         }
-        if (generation != history_.generation()) {
-            history_.reset(generation);
-            startup_ = StartupPhase::disabled;
-        }
-        const bool newerFrame = frame > lastFrame_;
-        const bool consecutive = history_.hasValue() && newerFrame && frame - lastFrame_ == 1;
+        // Commit the generation and timing only when the sample is usable.
+        History next = history_;
+        const bool newGeneration = generation != history_.generation();
+        if (newGeneration)
+            next.reset(generation);
+        const bool newerFrame = next.hasValue() && frame > lastFrame_;
+        const bool consecutive = newerFrame && frame - lastFrame_ == 1;
         FoldTiming effective{};
-        if (lastFrame_ != 0 && newerFrame)
-            effective.dt = static_cast<float>(frame - lastFrame_) / 60.f;
-        if (consecutive && input.deviceDt && std::isfinite(*input.deviceDt) && *input.deviceDt >= 0.f) {
-            effective.dt = *input.deviceDt;
-            effective.usedDeviceDt = true;
+        if (newerFrame) {
+            // A menu gap is not elapsed adaptation time. Device.fTimeDelta is
+            // already bounded by device.cpp; limit the estimate to one step too.
+            if (input.deviceDt && std::isfinite(*input.deviceDt) && *input.deviceDt >= 0.f) {
+                effective.dt = *input.deviceDt;
+                effective.usedDeviceDt = true;
+            } else {
+                const float estimate = static_cast<float>(frame - lastFrame_) / 60.f;
+                effective.dt = estimate > 0.1f ? 0.1f : estimate;
+            }
         }
         effective.startupReset = consecutive && startup_ == StartupPhase::preplay &&
             input.startup == StartupPhase::shadowed;
 
-        history_.setParams(input.params);
-        if (!history_.update(measured, effective.dt, generation, scaled, scale, error,
-                effective.startupReset))
+        next.setParams(input.params);
+        if (!next.update(measured, effective.dt, generation, scaled, scale, error, effective.startupReset))
             return false;
+        history_ = next;
+        if (newGeneration)
+            startup_ = StartupPhase::disabled;
         lastFrame_ = frame;
         // Only the first accepted shadowed frame in this generation can restart adaptation.
         if (startup_ != StartupPhase::shadowed)

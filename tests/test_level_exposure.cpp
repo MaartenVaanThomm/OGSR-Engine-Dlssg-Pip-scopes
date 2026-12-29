@@ -292,7 +292,7 @@ TEST(LevelExposure, RejectedRetiredFoldCannotConsumeStartupReset) {
     CHECK_NEAR(history.adapted(), r4Target(0.2), 1e-5);
 }
 
-TEST(LevelExposure, RetiredDeviceTimingRequiresFiniteConsecutiveInput) {
+TEST(LevelExposure, RetiredDeviceTimingUsesFiniteDeltasAcrossGaps) {
     using namespace level_exposure;
     RetiredHistory history;
     float scale = 0.f;
@@ -313,11 +313,94 @@ TEST(LevelExposure, RetiredDeviceTimingRequiresFiniteConsecutiveInput) {
     CHECK_EQ(timing.dt, 0.f);
     CHECK(timing.usedDeviceDt);
     CHECK(history.fold(++frame, 1, 2.f, true, {0.01f}, scale, timing, error));
-    CHECK_EQ(timing.dt, 2.f / 60.f);
-    CHECK(!timing.usedDeviceDt);
+    CHECK_EQ(timing.dt, 0.01f);
+    CHECK(timing.usedDeviceDt);
     CHECK(history.fold(frame + 1, 2, 2.f, true, {0.01f}, scale, timing, error));
-    CHECK_EQ(timing.dt, 1.f / 60.f);
+    CHECK_EQ(timing.dt, 0.f);
     CHECK(!timing.usedDeviceDt);
+}
+
+TEST(LevelExposure, LongMenuGapsDoNotOvershoot) {
+    using namespace level_exposure;
+    for (uint32_t gap : {3600u, 72000u}) {
+        for (bool device : {true, false}) {
+            RetiredHistory history;
+            FoldTiming timing;
+            std::string error;
+            float scale = 0.f;
+            const float dark = std::pow((1.f / 3.f - 0.30007f) / 0.7f, 1.f / 2.2f);
+            CHECK(history.fold(1, 1, dark, true, {}, scale, timing, error));
+            CHECK(history.fold(2, 1, dark, true, {0.1f}, scale, timing, error)); // weight 0.01
+            CHECK_NEAR(scale, 3.f, 1e-5);
+            const float target = targetScale(0.28653f, {});
+            CHECK_NEAR(target, 2.9f, 0.001);
+            for (uint32_t i = 0; i < 32; ++i) {
+                const float prior = scale;
+                const LiveInputs input = device || i != 0 ? LiveInputs{0.01f} : LiveInputs{};
+                CHECK(history.fold(2 + gap + i, 1, 0.28653f, true, input, scale, timing, error));
+                CHECK(std::isfinite(scale) && target <= scale && scale < prior);
+                CHECK_EQ(timing.dt, device || i != 0 ? 0.01f : 0.1f);
+                CHECK_EQ(timing.usedDeviceDt, device || i != 0);
+            }
+        }
+    }
+}
+
+TEST(LevelExposure, NewGenerationDoesNotInheritGapWeight) {
+    using namespace level_exposure;
+    RetiredHistory history, fresh;
+    FoldTiming timing;
+    float scale = 0.f, reference = 0.f;
+    std::string error;
+    CHECK(history.fold(9, 1, 0.1f, true, {0.01f, StartupPhase::preplay}, scale, timing, error));
+    for (auto* h : {&history, &fresh}) {
+        CHECK(h->fold(72009, 2, 1.f, true, {0.01f, StartupPhase::shadowed}, scale, timing, error));
+        CHECK_EQ(timing.dt, 0.f);
+        CHECK(!timing.usedDeviceDt && !timing.startupReset);
+        CHECK(h->fold(72010, 2, 0.5f, true, {0.01f}, reference, timing, error));
+    }
+    CHECK_EQ(history.adapted(), fresh.adapted());
+}
+
+TEST(LevelExposure, NonFiniteFoldLeavesLastGoodSampleAndRecovers) {
+    using namespace level_exposure;
+    RetiredHistory history;
+    FoldTiming timing;
+    float scale = 0.f;
+    std::string error;
+    CHECK(history.fold(1, 1, 1.f, true, {}, scale, timing, error));
+    const float prior = scale;
+    LiveInputs bad{0.01f};
+    bad.params.adaptation = std::numeric_limits<float>::infinity();
+    CHECK(!history.fold(2, 1, 0.5f, true, bad, scale, timing, error));
+    CHECK_EQ(scale, prior);
+    CHECK_EQ(history.adapted(), prior);
+    bad.params = {};
+    bad.params.middleGray = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!history.fold(3, 2, 0.5f, true, bad, scale, timing, error));
+    CHECK_EQ(history.generation(), 1u);
+    CHECK_EQ(history.adapted(), prior);
+    CHECK(history.fold(4, 1, 0.5f, true, {}, scale, timing, error));
+    CHECK_NEAR(timing.dt, 3.f / 60.f, 1e-7f);
+    CHECK(std::isfinite(scale) && scale > prior);
+}
+
+TEST(LevelExposure, ConsecutiveDeviceFoldsKeepOriginalBits) {
+    using namespace level_exposure;
+    RetiredHistory history;
+    FoldTiming timing;
+    std::string error;
+    float scale = 0.f, expected = 0.f, weight = 0.f;
+    for (uint32_t i = 0; i < 512; ++i) {
+        const float measured = float(i % 23) * 0.075f;
+        const float dt = float(i % 11) * 0.01f;
+        const float target = targetScale(measured, {});
+        weight = 0.9f * weight + 0.1f * dt * 1.f;
+        if (!i) expected = target;
+        else expected += (target - expected) * weight;
+        CHECK(history.fold(i, 1, measured, true, {dt}, scale, timing, error));
+        CHECK_EQ(std::memcmp(&scale, &expected, sizeof(float)), 0);
+    }
 }
 
 } // namespace
