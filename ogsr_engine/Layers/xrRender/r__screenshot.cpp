@@ -7,6 +7,7 @@
 #include "../../Include/r5_audit.h"
 #include "../../Include/pip_dlssg_math.h"
 #include "../xrRenderPC_R4/level_ui_images.h"
+#include "../xrRenderPC_R4/level_ui_tap.h"
 #include "../../Include/r5_timing.h"
 
 using namespace DirectX;
@@ -15,6 +16,11 @@ extern bool use_reshade;
 
 extern void get_screenshot_width_and_height(uint32_t* out_width, uint32_t* out_height);
 extern void capture_screenshot(uint8_t* pixels);
+
+void level_ui_tap::invalidateSave(const char* path)
+{
+    level_ui_images::invalidateSave(path);
+}
 
 void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name)
 {

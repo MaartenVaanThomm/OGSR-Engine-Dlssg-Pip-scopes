@@ -32,6 +32,8 @@
 #include "zone_effector.h"
 #include "GameTask.h"
 #include "MainMenu.h"
+#include "../Include/r5_audit.h"
+#include "../Layers/xrRenderPC_R4/level_ui_tap.h"
 #include "saved_game_wrapper.h"
 #include "level_graph.h"
 #include "cameralook.h"
@@ -561,6 +563,10 @@ public:
         CTimer timer;
         timer.Start();
 #endif
+        // The local server handles M_SAVE_GAME synchronously, including quicksaves.
+        const bool native = r5_audit::nativeOnlyRequested();
+        const auto* storage = native ? ai().get_alife() : nullptr;
+        const u32 before = storage ? storage->completed_saves() : 0;
         if (!xr_strlen(S))
         {
             strconcat(sizeof(S), S, Core.UserName, "_", "quicksave");
@@ -584,6 +590,9 @@ public:
             net_packet.w_u8(1);
             Level().Send(net_packet, net_flags(TRUE));
         }
+        if (native && (!storage || storage->completed_saves() == before))
+            return;
+
 #ifdef DEBUG
         Msg("Game save overhead  : %f milliseconds", timer.GetElapsed_sec() * 1000.f);
 #endif
@@ -595,6 +604,12 @@ public:
 
         strcat_s(S, ".dds");
         FS.update_path(S1, "$game_saves$", S);
+        if (native)
+        {
+            // The deferred replacement may be skipped after a device reset.
+            FS.file_delete(S1);
+            level_ui_tap::invalidateSave(S1);
+        }
 
 #ifdef DEBUG
         timer.Start();

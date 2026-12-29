@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "../Include/r5_audit.h"
 
 #include <zstd.h>
 
@@ -82,7 +83,19 @@ void CALifeStorageManager::save(LPCSTR save_name, bool update_name)
     writer->w_u32(source_count);
     writer->w(dest_data, dest_count);
     xr_free(dest_data);
+    // w_close has no result. Check this writer, not a possibly older file in the slot.
+    const bool native = r5_audit::nativeOnlyRequested();
+    const bool written = !native || (writer->valid() && writer->flush() == 0 &&
+        writer->tell() == 3 * sizeof(u32) + dest_count);
     FS.w_close(writer);
+    if (!written)
+    {
+        Msg("! Failed to save game to '%s'", temp);
+        strcpy_s(m_save_name, save);
+        return;
+    }
+    if (native)
+        ++m_completed_saves;
 #ifdef DEBUG
     Msg("* Game %s is successfully saved to file '%s' (%d bytes compressed to %d)", m_save_name, temp, source_count, dest_count + 4);
 #else // DEBUG
