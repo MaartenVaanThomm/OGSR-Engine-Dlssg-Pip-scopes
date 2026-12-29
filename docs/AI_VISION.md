@@ -20,6 +20,8 @@ Console commands, all off or as in the original game by default. They are saved 
 
 Stalkers see each other by the same rules. The actor's own sight and hearing are not touched.
 
+What they do with it, what they hear and remember is in [AI_STEALTH.md](AI_STEALTH.md).
+
 ## Fog
 
 The original uses `1 - fog^5` and the sight of a stalker ends at about 95 m, so a fog of 150 m slows the noticing down by 10 % at 95 m, where the player sees 26 % of the contrast. With `g_ai_fog` the sight ends where the fog on the screen leaves the given part of the contrast (`fog_visible_distance` in `visual_memory_manager.cpp`). The rest of the formula stays, it slows the noticing down towards the end of the sight. The mist of `near_fog` counts, with the constants of the shader pack that draws it. Weather in which this distance is beyond the sight changes nothing.
