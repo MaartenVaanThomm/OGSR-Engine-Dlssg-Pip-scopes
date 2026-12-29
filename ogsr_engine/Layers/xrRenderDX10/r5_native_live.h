@@ -85,6 +85,7 @@
 #include "r5_native_scope_depth.h"
 #include "r5_native_post_blur.h"
 #include "r5_native_post_shafts.h"
+#include "r5_native_post_manowar.h"
 #include "r5_native_post_bloom.h"
 #include "r5_native_post_dof.h"
 #include "r5_native_post_pp.h"
@@ -753,6 +754,18 @@ public:
                 return hr;
             ++created;
         }
+        // ss_manowar (lead 560): its passes, bloom map and grade variants, whatever the mode is now.
+        if (const HRESULT hr = manowar_.ensurePipeline(device); FAILED(hr))
+            return hr;
+        if (const HRESULT hr = PostBloom<kNativeFrameSlots>::prepareManowar(device); FAILED(hr))
+            return hr;
+        for (unsigned i = 0; i < 16; ++i)
+        {
+            const HRESULT hr = ensureGrade(device, (i & 1) != 0, (i & 2) != 0, true, (i & 4) != 0, (i & 8) != 0, true);
+            if (FAILED(hr))
+                return hr;
+            ++created;
+        }
         return reticle_.preparePipelines(device, colorFormat(), created);
     }
 
@@ -978,6 +991,8 @@ private:
             pso->Reset();
         for (auto& pso : gradeCasPso_)
             pso.Reset();
+        for (auto& pso : gradeManowarPso_)
+            pso.Reset();
         for (auto& flare : gradeHousingPso_)
             for (auto& shafts : flare)
                 for (auto& pso : shafts)
@@ -1085,6 +1100,10 @@ public:
             ps.Reset();
         for (auto& pso : gradeCasPso_)
             pso.Reset();
+        for (auto& ps : gradeManowarPs_)
+            ps.Reset();
+        for (auto& pso : gradeManowarPso_)
+            pso.Reset();
         for (UINT flare = 0; flare < 2; ++flare)
             for (UINT shafts = 0; shafts < 2; ++shafts)
             {
@@ -1154,7 +1173,8 @@ public:
     UINT64 targetCount() const
     {
         UINT64 count = reticle_.resourceCount() + postBlur_.resourceCount() +
-            postBloom_.resourceCount() + postDof_.resourceCount() + postShafts_.resourceCount();
+            postBloom_.resourceCount() + postDof_.resourceCount() + postShafts_.resourceCount() +
+            manowar_.resourceCount();
         for (const Slot& slot : slots_)
         {
             for (const Target& target : slot.targets)
@@ -1438,6 +1458,7 @@ private:
         Microsoft::WRL::ComPtr<ID3D12Resource> prePp;
         Microsoft::WRL::ComPtr<ID3D12Resource> shaftsTerm;
         bool shaftsTermActive = false;
+        bool shaftsManowar = false; // the term is ss_manowar's two images
         bool scopeDepthRestored = false;
         float gradeCas = 0.f; // set by recordTemporal when the grade owns CAS
         Readback prePpReadback;
@@ -3800,7 +3821,23 @@ private:
 
         auto& main = slot.targets[0];
         main.shaftsTermActive = false;
+        main.shaftsManowar = false;
         const auto& inputs = view->postShafts;
+        if (inputs.manowarSelected && view->deferred && r5_audit::nativeOnlyRequested())
+        {
+            failedCall_ = "prepareManowarLive";
+            if (const HRESULT hr = prepareManowarLive(device, slotIndex, main, *view, inputs); FAILED(hr))
+                return hr;
+        }
+        else if (!inputs.manowarSelected)
+        {
+            // This slot has retired: give back ss_manowar's targets, and its double-height term.
+            manowar_.releaseSlot(slotIndex);
+            if (main.shaftsTerm && main.shaftsTerm->GetDesc().Height == UINT(view->height) * 2)
+                main.shaftsTerm.Reset();
+        }
+        if (inputs.decision == level_post_shafts::Decision::manowar)
+            return recordManowar(device, list, slotIndex, main, *view, inputs);
         if (inputs.decision != level_post_shafts::Decision::ogse)
         {
             main.postShaftsSkip = level_post_shafts::decisionName(inputs.decision);
@@ -3888,6 +3925,91 @@ private:
                 return hr;
         }
         main.postShaftsFinalSkip = nullptr;
+        return S_OK;
+    }
+
+    // ss_manowar (R4 PhaseSSSS): composited by grade and the bloom map only, so native-only.
+    // ss_manowar's two images, one above the other, as the grade and the bloom map read them.
+    HRESULT ensureManowarTerm(ID3D12Device* device, Target& main, const level_view::View& view)
+    {
+        if (main.shaftsTerm)
+        {
+            const auto desc = main.shaftsTerm->GetDesc();
+            if (desc.Width != view.width || desc.Height != view.height * 2)
+                main.shaftsTerm.Reset();
+        }
+        if (main.shaftsTerm)
+            return S_OK;
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+        const auto desc = textureDesc(view.width, view.height * 2,
+            DXGI_FORMAT_R16G16B16A16_FLOAT, D3D12_RESOURCE_FLAG_NONE);
+        return createTexture(device, heap, desc,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr, &main.shaftsTerm);
+    }
+
+    // Everything ss_manowar can draw with, as soon as the mode is selected: at night nothing is drawn, and
+    // dawn must not create anything.
+    HRESULT prepareManowarLive(ID3D12Device* device, unsigned slotIndex, Target& main,
+        const level_view::View& view, const level_post_shafts::Inputs& inputs)
+    {
+        HRESULT hr = manowar_.prepare(device, slotIndex, inputs.display, {view.width, view.height});
+        if (SUCCEEDED(hr))
+            hr = postBloom_.ensureManowar(device);
+        if (SUCCEEDED(hr))
+            hr = ensureManowarTerm(device, main, view);
+        for (unsigned i = 0; i < 16 && SUCCEEDED(hr); ++i)
+            hr = ensureGrade(device, (i & 1) != 0, (i & 2) != 0, true, (i & 4) != 0, (i & 8) != 0, true);
+        return hr;
+    }
+
+    HRESULT recordManowar(ID3D12Device* device, ID3D12GraphicsCommandList* list, unsigned slotIndex,
+        Target& main, const level_view::View& view, const level_post_shafts::Inputs& inputs)
+    {
+        const char* skip = !view.deferred ? "no_gbuffer"
+            : postTraceTestEnabled() ? "synthetic_post"
+            : !r5_audit::nativeOnlyRequested() ? "manowar_native_only"
+            : shaftsOmitted() ? "omit_control" : nullptr;
+        main.postShaftsSkip = skip ? skip : "manowar";
+        main.postShaftsFinalSkip = main.postShaftsSkip;
+        if (skip)
+            return S_OK;
+
+        PostManowarPass<kNativeFrameSlots>::Look look{};
+        const auto& grade = main.gradeMainAces && mainParityFor(view) ?
+            view.mainParity->grade : view.postBloom.grade;
+        look.exposureScale = main.gradeExposureScale;
+        look.mainAces = main.gradeMainAces;
+        look.cas = main.gradeCas;
+        if (main.gradeMainAces)
+        {
+            std::copy(grade.color.begin(), grade.color.end(), look.gradeColor);
+            look.gradeExposure = level_post_bloom::displayCurveExposure(grade);
+            look.gradeSaturation = grade.saturation;
+        }
+        ID3D12Resource* term = nullptr;
+        HRESULT hr = manowar_.record(device, list, slotIndex, main.light, main.color.Get(),
+            {view.width, view.height}, inputs, look, term);
+        if (FAILED(hr))
+            return hr;
+        list->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
+
+        if (FAILED(hr = ensureManowarTerm(device, main, view)))
+            return hr;
+        D3D12_RESOURCE_BARRIER barriers[] = {
+            transition(main.shaftsTerm.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_COPY_DEST),
+            transition(term, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE),
+        };
+        list->ResourceBarrier(2, barriers);
+        copyTexture(list, main.shaftsTerm.Get(), term);
+        for (auto& barrier : barriers)
+            std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+        list->ResourceBarrier(2, barriers);
+        main.shaftsTermActive = true;
+        main.shaftsManowar = true;
+        frameRow("LEVELMANOWAR %u %u main draws=%u", view.frame, view.play,
+            PostManowarPass<kNativeFrameSlots>::kDraws);
         return S_OK;
     }
 
@@ -4069,7 +4191,8 @@ private:
                 main.shaftsTermActive ? main.shaftsTerm.Get() : nullptr,
                 r5_reticle::lensLayersEnabled() && r5_reticle::lensTraceMode() == 0
                     ? reticle_.lensLayers(slotIndex).back : nullptr,
-                lensInput.scope1, lensInput.scope2, main.lensExposure, lensInput.compiledDisplay);
+                lensInput.scope1, lensInput.scope2, main.lensExposure, lensInput.compiledDisplay,
+                main.shaftsManowar);
             if (FAILED(hr))
                 return hr;
             hr = postBlur_.recordBloomBlur2(device, list, slotIndex, postBloom_.mapOutput(slotIndex), display);
@@ -4844,8 +4967,10 @@ private:
     }
 
     Microsoft::WRL::ComPtr<ID3D12PipelineState>& gradePsoFor(bool toPrePp, bool lensFlare, bool shafts, bool housing,
-        bool cas)
+        bool cas, bool manowar = false)
     {
+        if (shafts && manowar)
+            return gradeManowarPso_[lensFlare + 2 * housing + 4 * cas + 8 * toPrePp];
         if (cas)
             return gradeCasPso_[lensFlare + 2 * shafts + 4 * housing + 8 * toPrePp];
         if (housing)
@@ -4859,17 +4984,39 @@ private:
         return toPrePp ? gradeFp16Pso_ : gradePso_;
     }
 
-    HRESULT ensureGrade(ID3D12Device* device, bool toPrePp, bool lensFlare, bool shafts, bool housing, bool cas)
+    HRESULT ensureGrade(ID3D12Device* device, bool toPrePp, bool lensFlare, bool shafts, bool housing, bool cas,
+        bool manowar = false)
     {
-        auto& pso = gradePsoFor(toPrePp, lensFlare, shafts, housing, cas);
+        manowar = manowar && shafts;
+        auto& pso = gradePsoFor(toPrePp, lensFlare, shafts, housing, cas, manowar);
         if (pso)
             return S_OK;
         HRESULT hr = ensureGradeBindings(device);
         if (FAILED(hr))
             return hr;
+        // ss_manowar's own variants: the other shaders stay as they are.
+        auto& manowarPs = gradeManowarPs_[lensFlare + 2 * housing + 4 * cas];
+        if (manowar && !manowarPs)
+        {
+            std::vector<D3D_SHADER_MACRO> defines{{"R5_SHAFTS_TERM", "1"}, {"R5_SHAFTS_MANOWAR", "1"}};
+            if (cas)
+                defines.push_back({"R5_GRADE_CAS", "1"});
+            if (housing)
+                defines.push_back({"R5_LENS_DISPLAY", "1"});
+            if (lensFlare)
+                defines.push_back({"S6_LENS_FLARE", "1"});
+            defines.push_back({nullptr, nullptr});
+            Microsoft::WRL::ComPtr<ID3DBlob> errors;
+            hr = r5_shader::compile(level_grade_shader::source, sizeof(level_grade_shader::source) - 1,
+                "level_grade_shader.h", defines.data(), nullptr, "PSMain", "ps_5_0",
+                D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_WARNINGS_ARE_ERRORS,
+                0, &manowarPs, &errors);
+            if (FAILED(hr) || !manowarPs)
+                return FAILED(hr) ? hr : E_FAIL;
+        }
         // CAS variants compile on first use; hybrid and r_aa_cas 0 keep the original shaders.
         auto& casPs = gradeCasPs_[lensFlare + 2 * shafts + 4 * housing];
-        if (cas && !casPs)
+        if (!manowar && cas && !casPs)
         {
             std::vector<D3D_SHADER_MACRO> casDefines{{"R5_GRADE_CAS", "1"}};
             if (housing)
@@ -4888,7 +5035,7 @@ private:
                 return FAILED(hr) ? hr : E_FAIL;
         }
         // Lens housing variants compile on first use, so hybrid never compiles them.
-        if (!cas && housing && !gradeHousingPs_[lensFlare][shafts])
+        if (!manowar && !cas && housing && !gradeHousingPs_[lensFlare][shafts])
         {
             std::vector<D3D_SHADER_MACRO> housingDefines{{"R5_LENS_DISPLAY", "1"}};
             if (lensFlare)
@@ -4909,7 +5056,8 @@ private:
         desc.pRootSignature = gradeRoot_.Get();
         desc.VS.pShaderBytecode = gradeVs_->GetBufferPointer();
         desc.VS.BytecodeLength = gradeVs_->GetBufferSize();
-        ID3DBlob* const pixelShader = cas ? casPs.Get()
+        ID3DBlob* const pixelShader = manowar ? manowarPs.Get()
+            : cas ? casPs.Get()
             : housing ? gradeHousingPs_[lensFlare][shafts].Get()
             : lensFlare ? (shafts ? gradeFlareShaftsPs_.Get() : gradeFlarePs_.Get())
                         : (shafts ? gradeShaftsPs_.Get() : gradePs_.Get());
@@ -5434,7 +5582,7 @@ private:
             !postTraceTestEnabled() && !lensFlareOmitted();
         lensFlare = lensFlare && usableImage(device, mainView->lensFlare->noise, ImageUse::blueNoise, mainView->frame);
         HRESULT hr = ensureGrade(device, toPrePp, lensFlare, main.shaftsTermActive,
-            reticle_.lensDisplay(slotIndex), main.gradeCas > 0.f);
+            reticle_.lensDisplay(slotIndex), main.gradeCas > 0.f, main.shaftsManowar);
         if (FAILED(hr))
             return hr;
         if (lensFlare)
@@ -5593,7 +5741,8 @@ private:
         ID3D12DescriptorHeap* heaps[] = { gradeSrvHeap_.Get() };
         list->SetDescriptorHeaps(1, heaps);
         list->SetGraphicsRootSignature(gradeRoot_.Get());
-        list->SetPipelineState(gradePsoFor(toPrePp, lensFlare, main.shaftsTermActive, housing, main.gradeCas > 0.f).Get());
+        list->SetPipelineState(gradePsoFor(toPrePp, lensFlare, main.shaftsTermActive, housing, main.gradeCas > 0.f,
+            main.shaftsManowar).Get());
         list->SetGraphicsRoot32BitConstants(0, kGradeConstantCount, &constants, 0);
         if (lensFlare)
         {
@@ -10613,6 +10762,7 @@ private:
         postBloom_.reset();
         postDof_.reset();
         postShafts_.reset();
+        manowar_.reset();
         for (Slot& slot : slots_)
         {
             resetTarget(slot.targets[0]);
@@ -10734,6 +10884,7 @@ private:
     BloomPass postBloom_;
     DofPass postDof_;
     ShaftsPass postShafts_;
+    PostManowarPass<kNativeFrameSlots> manowar_;
     PostPpPass<kNativeFrameSlots> postPp_;
     FlarePass flare_;
     FlarePass sunDisc_{FlareMode::SunAdditive};
@@ -10781,6 +10932,8 @@ private:
     std::uint64_t lensExposureMismatches_ = 0;
     Microsoft::WRL::ComPtr<ID3DBlob> gradeCasPs_[8];             // flare + 2 shafts + 4 housing
     Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeCasPso_[16]; // + 8 toPrePp
+    Microsoft::WRL::ComPtr<ID3DBlob> gradeManowarPs_[8];             // flare + 2 housing + 4 cas
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeManowarPso_[16]; // + 8 toPrePp
     Microsoft::WRL::ComPtr<ID3DBlob> gradeHousingPs_[2][2];      // [flare][shafts]
     Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeHousingPso_[2][2][2]; // [flare][shafts][toPrePp]
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> gradeSrvHeap_;

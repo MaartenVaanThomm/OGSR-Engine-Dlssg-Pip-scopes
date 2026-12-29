@@ -842,7 +842,10 @@ inline void logSettingRows(u32 frame)
     limit(ps_r_sun_quality != 0, "local_shadows_ignore_sun_quality");
     limit(flag(R2FLAG_VOLUMETRIC_LIGHTS), "volumetric_lights_not_drawn");
     limit(ps_r_ao_quality != 0, "ambient_occlusion_not_drawn");
-    limit(ps_r_sunshafts_mode != SS_OFF && ps_r_sunshafts_mode != SS_SS_OGSE, "sunshafts_mode_not_drawn");
+    // Volumetric sun is not drawn yet; ss_manowar is composited by the native-only grade.
+    limit((ps_r_sunshafts_mode & SS_VOLUMETRIC) != 0 ||
+            ((ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR && !HW.nativeOnly),
+        "sunshafts_mode_not_drawn");
     limit(flag(R2FLAG_SSFX_SKY_DEBANDING), "ssfx_sky_debanding_not_applied");
     limit(flag(R2FLAG_SSFX_INDIRECT_LIGHT), "ssfx_indirect_light_not_applied");
     limit(flag(R2FLAGEXT_SSFX_SHADOWS), "ssfx_shadow_bias_not_applied");
@@ -3949,14 +3952,17 @@ inline void commit(
                     const bool heatvision = level_post_dof::isHeatvision(ps_pnv_mode);
                     auto& shafts = view.postShafts;
                     shafts.display = {target->GetDisplayWidth(), target->GetDisplayHeight()};
+                    shafts.manowarSelected = (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR;
                     if (heatvision || !ps_r_sun_shafts ||
                         (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv &&
                          renderer.Lights.sun_adapted._get())) {
                         shafts.decision = level_post_shafts::r4Decision(heatvision,
                             !heatvision && target->need_to_render_sunshafts(),
-                            (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_OGSE);
+                            (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_OGSE,
+                            (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR);
                     }
-                    if (shafts.decision == level_post_shafts::Decision::ogse) {
+                    if (shafts.decision == level_post_shafts::Decision::ogse ||
+                        shafts.decision == level_post_shafts::Decision::manowar) {
                         const auto& env = *g_pGamePersistent->Environment().CurrentEnv;
                         const auto& eye = Device.vCameraPosition;
                         const auto& forward = Device.vCameraDirection;
@@ -3971,6 +3977,8 @@ inline void commit(
                         blur.intensity = env.m_fSunShaftsIntensity * 3.3f;
                         blur.length = ps_r_ss_sunshafts_length;
                         blur.radius = ps_r_ss_sunshafts_radius;
+                        shafts.manowar = {ps_r_prop_ss_radius, ps_r_prop_ss_blend, ps_r_prop_ss_sample_step_phase0,
+                            ps_r_prop_ss_sample_step_phase1, env.m_fSunShaftsIntensity};
                         if (!syntheticPost) {
                             // Match the R4 L_sun_color recorder and E4 Lua texture binding.
                             shafts.final.sunColor = {env.sun_color.x, env.sun_color.y, env.sun_color.z, 0.f};

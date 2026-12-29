@@ -28,6 +28,19 @@ public:
     static constexpr DXGI_FORMAT kFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
     static constexpr auto kOutputState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
 
+    // ss_manowar's map pipeline, made at load so that a preset change in play only picks it.
+    static HRESULT prepareManowar(ID3D12Device* device)
+    {
+        Pipeline pipeline;
+        return ensurePipeline(device, pipeline, Stage::mapManowar);
+    }
+
+    // The live map pipeline, made while ss_manowar is selected.
+    HRESULT ensureManowar(ID3D12Device* device)
+    {
+        return ensurePipeline(device, mapManowarPipeline_, Stage::mapManowar);
+    }
+
     // Map the post-lens scene once per texel for the bloom-only spiral pair.
     // The scene enters and leaves in RT. The mapped copy stays in PSR.
     HRESULT recordMap(ID3D12Device* device, ID3D12GraphicsCommandList* list, std::size_t slot,
@@ -35,7 +48,7 @@ public:
         float exposureScale, ID3D12Resource* scene, ID3D12Resource* shaftsTerm = nullptr,
         ID3D12Resource* lensBack = nullptr, ID3D12Resource* lensScope1 = nullptr,
         ID3D12Resource* lensScope2 = nullptr, float lensExposure = 0.f,
-        ID3D12Resource* compiledDisplay = nullptr)
+        ID3D12Resource* compiledDisplay = nullptr, bool manowar = false)
     {
         if (!device || !list || slot >= Slots || !matches(scene, display, kFormat) ||
             !(scene->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET))
@@ -60,12 +73,15 @@ public:
             return E_INVALIDARG;
         if (shaftsTerm || lensInput)
         {
-            if (shaftsTerm && !matches(shaftsTerm, display, kFormat))
+            // ss_manowar's term holds two images, one above the other.
+            manowar = manowar && shaftsTerm;
+            if (shaftsTerm && !matches(shaftsTerm, {display.width, display.height * (manowar ? 2u : 1u)}, kFormat))
                 return E_INVALIDARG;
-            hr = ensurePipeline(device, mapShaftsPipeline_, Stage::mapShafts);
+            auto& shaftsPipeline = manowar ? mapManowarPipeline_ : mapShaftsPipeline_;
+            hr = ensurePipeline(device, shaftsPipeline, manowar ? Stage::mapManowar : Stage::mapShafts);
             if (FAILED(hr))
                 return hr;
-            drawPipeline = &mapShaftsPipeline_;
+            drawPipeline = &shaftsPipeline;
             srvCount = 5;
         }
         auto srvCpu = drawPipeline->srvHeap->GetCPUDescriptorHandleForHeapStart();
@@ -377,6 +393,7 @@ public:
         combineTargets_ = {};
         mapPipeline_ = {};
         mapShaftsPipeline_ = {};
+        mapManowarPipeline_ = {};
         buildPipeline_ = {};
         downsamplePipeline_ = {};
         upsamplePipeline_ = {};
@@ -384,7 +401,7 @@ public:
     }
 
 private:
-    enum class Stage { map, mapShafts, build, downsample, upsample, combine };
+    enum class Stage { map, mapShafts, build, downsample, upsample, combine, mapManowar };
 
     static constexpr UINT kBuildInputCount = 5;
     static constexpr UINT kUpsampleInputCount = 2;
@@ -500,6 +517,13 @@ private:
                 "level_post_bloom_shader.h", defines, nullptr, "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
             break;
         }
+        case Stage::mapManowar:
+        {
+            const D3D_SHADER_MACRO defines[]{{"R5_SHAFTS_TERM", "1"}, {"R5_SHAFTS_MANOWAR", "1"}, {nullptr, nullptr}};
+            hr = r5_shader::compile(level_post_bloom_shader::map, sizeof(level_post_bloom_shader::map) - 1,
+                "level_post_bloom_shader.h", defines, nullptr, "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
+            break;
+        }
         case Stage::build: hr = compilePixel(shader); break;
         case Stage::downsample: hr = compilePixel(level_post_bloom_shader::downsample); break;
         case Stage::upsample: hr = compilePixel(level_post_bloom_shader::upsample); break;
@@ -522,6 +546,7 @@ private:
             constantCount = static_cast<UINT>(level_post_bloom::mapConstantCount);
             break;
         case Stage::mapShafts:
+        case Stage::mapManowar:
             range.NumDescriptors = 5;
             constantCount = static_cast<UINT>(level_post_bloom::mapConstantCount);
             break;
@@ -564,7 +589,7 @@ private:
         D3D12_ROOT_SIGNATURE_DESC rootDesc{};
         rootDesc.NumParameters = 2;
         rootDesc.pParameters = params;
-        const bool mapStage = stage == Stage::map || stage == Stage::mapShafts;
+        const bool mapStage = stage == Stage::map || stage == Stage::mapShafts || stage == Stage::mapManowar;
         rootDesc.NumStaticSamplers = mapStage ? 0 : build ? 2 : 1;
         rootDesc.pStaticSamplers = mapStage ? nullptr : samplers;
         hr = D3D12SerializeRootSignature(&rootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &root, nullptr);
@@ -626,6 +651,7 @@ private:
     std::array<Texture, Slots> combineTargets_{};
     Pipeline mapPipeline_;
     Pipeline mapShaftsPipeline_;
+    Pipeline mapManowarPipeline_; // ss_manowar's bloom map
     Pipeline buildPipeline_;
     Pipeline downsamplePipeline_;
     Pipeline upsamplePipeline_;

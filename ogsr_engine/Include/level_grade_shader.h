@@ -202,11 +202,27 @@ float3 lensFlare(float2 uv)
 #endif
 
 #ifdef R5_SHAFTS_TERM
+#ifdef R5_SHAFTS_MANOWAR
+// ss_manowar (level_post_manowar_shader.h): the added light in the term's upper half, the soft
+// light colour in the lower one. Added by Claude Sonnet 5.6.
+float3 addShafts(float3 display, int2 pixel)
+{
+    uint w, h;
+    t_shaftsTerm.GetDimensions(w, h);
+    const float3 a = max(display + t_shaftsTerm.Load(int3(pixel, 0)).rgb * (1.0f - display), 0.0f);
+    const float3 b = t_shaftsTerm.Load(int3(pixel + int2(0, h / 2), 0)).rgb;
+    const float3 dark = 2.0f * a * b + a * a * (1.0f - 2.0f * b);
+    const float3 light = sqrt(a) * (2.0f * b - 1.0f) + 2.0f * a * (1.0f - b);
+    // R4 keeps the range in FP16; never negative here, the guard is for the compiler.
+    return max(b < 0.5f ? dark : light, 0.0f);
+}
+#else
 // R4 PhaseSSSS: img + shafts * (1 - img), img being the display image.
 float3 addShafts(float3 display, int2 pixel)
 {
     return saturate(display + t_shaftsTerm.Load(int3(pixel, 0)).rgb * (1.0f - display));
 }
+#endif
 #endif
 
 #ifdef R5_LENS_DISPLAY

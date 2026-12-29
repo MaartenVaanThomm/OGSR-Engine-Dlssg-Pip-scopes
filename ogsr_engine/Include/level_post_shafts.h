@@ -13,15 +13,15 @@ struct Extent
     std::uint32_t width = 0, height = 0;
 };
 
-enum class Decision { unavailable, heatvision, disabled, otherMode, ogse };
+enum class Decision { unavailable, heatvision, disabled, otherMode, ogse, manowar };
 
-constexpr Decision r4Decision(bool heatvision, bool enabled, bool ogseMode)
+constexpr Decision r4Decision(bool heatvision, bool enabled, bool ogseMode, bool manowarMode = false)
 {
     if (heatvision)
         return Decision::heatvision;
     if (!enabled)
         return Decision::disabled;
-    return ogseMode ? Decision::ogse : Decision::otherMode;
+    return ogseMode ? Decision::ogse : manowarMode ? Decision::manowar : Decision::otherMode;
 }
 
 constexpr const char* decisionName(Decision decision)
@@ -32,6 +32,7 @@ constexpr const char* decisionName(Decision decision)
     case Decision::disabled: return "disabled";
     case Decision::otherMode: return "other_mode";
     case Decision::ogse: return "ogse";
+    case Decision::manowar: return "manowar";
     default: return "unavailable";
     }
 }
@@ -62,12 +63,20 @@ struct FinalInputs
     JitterHq jitterHq = JitterHq::unavailable;
 };
 
+// ss_manowar (r_SunShafts_Radius and _Blend, the two sample steps, the weather's raw intensity).
+struct ManowarInputs
+{
+    float radius = 0.f, blend = 0.f, step0 = 0.f, step1 = 0.f, sunShaftsIntensity = 0.f;
+};
+
 struct Inputs
 {
     Extent display{};
     Decision decision = Decision::unavailable;
     BlurInputs blur{};
     FinalInputs final{};
+    ManowarInputs manowar{};
+    bool manowarSelected = false; // the mode is ss_manowar: its targets and pipelines exist from now on
 };
 
 constexpr std::array<float, 4> renderRes(Extent render)
@@ -214,5 +223,62 @@ std::array<float, 4> blurPixel(std::uint32_t x, std::uint32_t y, Extent screen,
     accum[3] = unorm8(accum[3] / blurSamples * 2.f +
         (saturate(sun.angleCos * 0.1f + 0.9f) - 0.99999f));
     return accum;
+}
+
+// ssss_mrmnwar: CPU reference. The mask keeps only the sky's colour.
+constexpr std::array<float, 4> manowarMask(const std::array<float, 3>& scene, float depth)
+{
+    const float r = std::clamp(depth / 100.f, 0.f, 1.f) * 1000.f;
+    return {std::clamp(scene[0] * (1.f - r), 0.f, 1.f), std::clamp(scene[1] * (1.f - r), 0.f, 1.f),
+        std::clamp(scene[2] * (1.f - r), 0.f, 1.f), std::clamp(r, 0.f, 1.f)};
+}
+
+struct ManowarTerm
+{
+    std::array<float, 3> light{}, colour{};
+};
+
+// ssss_mrmnwar_display.ps: what depends on the rays only.
+inline ManowarTerm manowarTerm(std::array<float, 4> shafts, const std::array<float, 3>& sunColor,
+    float intensity, float blend, float sunShaftsIntensity)
+{
+    const float mask = std::clamp(1.00001f - shafts[3], 0.f, 1.f) * blend * 2.f;
+    std::array<float, 3> colour{};
+    if (sunColor[0] != 0.f && sunColor[1] != 0.f && sunColor[2] != 0.f)
+    {
+        const float length = std::sqrt(sunColor[0] * sunColor[0] + sunColor[1] * sunColor[1] + sunColor[2] * sunColor[2]);
+        for (std::size_t c = 0; c < 3; ++c)
+            colour[c] = sunColor[c] / length;
+    }
+    else
+    {
+        for (std::size_t c = 0; c < 3; ++c)
+        {
+            colour[c] = std::pow(sunColor[c], 1.f / 1.5f) * 10.f;
+            shafts[c] *= std::clamp(sunShaftsIntensity / (sunShaftsIntensity + 1.f), 0.f, 1.f);
+        }
+    }
+    ManowarTerm term;
+    for (std::size_t c = 0; c < 3; ++c)
+    {
+        term.light[c] = shafts[c] * intensity * colour[c];
+        term.colour[c] = colour[c] * mask * 0.5f + 0.5f;
+    }
+    return term;
+}
+
+// The display composite, as the grade pass applies it.
+inline std::array<float, 3> manowarComposite(const std::array<float, 3>& display, const ManowarTerm& term)
+{
+    std::array<float, 3> result{};
+    for (std::size_t c = 0; c < 3; ++c)
+    {
+        const float a = (std::max)(display[c] + term.light[c] * (1.f - display[c]), 0.f);
+        const float b = term.colour[c];
+        const float soft = b < 0.5f ? 2.f * a * b + a * a * (1.f - 2.f * b)
+                                    : std::sqrt(a) * (2.f * b - 1.f) + 2.f * a * (1.f - b);
+        result[c] = soft;
+    }
+    return result;
 }
 }

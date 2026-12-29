@@ -231,6 +231,8 @@ void runAll(ID3D12Device* device)
             HRESULT hr = S_OK;
             for (int i = 0; i < 32 && SUCCEEDED(hr); ++i)
                 hr = pass.ensureGrade(device, i & 1, i & 2, i & 4, i & 8, i & 16);
+            for (int i = 0; i < 16 && SUCCEEDED(hr); ++i) // ss_manowar's variants
+                hr = pass.ensureGrade(device, i & 1, i & 2, true, i & 4, i & 8, true);
             return hr;
         });
     });
@@ -282,6 +284,10 @@ void runAll(ID3D12Device* device)
     run("post_dof", [&] { return std::make_unique<PostDofPass<2>>()->ensurePipeline(device); });
     run("post_blur", [&] { return std::make_unique<PostBlurPass<2>>()->ensurePipeline(device); });
     run("post_shafts", [&] { return std::make_unique<PostShaftsPass<2>>()->ensurePipeline(device); });
+    run("post_manowar", [&] {
+        const HRESULT hr = std::make_unique<PostManowarPass<2>>()->ensurePipeline(device);
+        return FAILED(hr) ? hr : PostBloom<2>::prepareManowar(device);
+    });
     run("bloom", [&] {
         using Pass = PostBloom<2>;
         HRESULT hr = S_OK;

@@ -110,7 +110,21 @@ float4 PSMain(float4 position : SV_Position) : SV_Target0
     // R4 builds bloom from the image PhaseSSSS has already composited.
     // As in grade, pure glass gets none: R4 draws the lens after the shafts.
     if (lensBack.Load(int3(int2(position.xy), 0)).a != 1.0f)
+    {
+#ifdef R5_SHAFTS_MANOWAR
+        // ss_manowar, as the grade's addShafts (level_grade_shader.h).
+        uint w, h;
+        shaftsTerm.GetDimensions(w, h);
+        const int2 pixel = int2(position.xy);
+        const float3 a = max(display + shaftsTerm.Load(int3(pixel, 0)).rgb * (1.0f - display), 0.0f);
+        const float3 b = shaftsTerm.Load(int3(pixel + int2(0, h / 2), 0)).rgb;
+        const float3 dark = 2.0f * a * b + a * a * (1.0f - 2.0f * b);
+        const float3 light = sqrt(a) * (2.0f * b - 1.0f) + 2.0f * a * (1.0f - b);
+        display = max(b < 0.5f ? dark : light, 0.0f); // no upper clamp, as addShafts
+#else
         display = saturate(display + shaftsTerm.Load(int3(int2(position.xy), 0)).rgb * (1.0f - display));
+#endif
+    }
     // R4 draws the lens first and builds bloom from that finished image.
     else if (lensDisplayInput == 1u)
         display = r5LensOverlays(r5LensPlain(lensBack.Load(int3(int2(position.xy), 0)).rgb, lensExposure),

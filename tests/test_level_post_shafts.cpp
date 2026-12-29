@@ -131,3 +131,54 @@ TEST(LevelPostShafts, BlurFadeUsesDisplayAspect)
     CHECK((pixel == std::array{93.f / 255.f, 93.f / 255.f, 93.f / 255.f, 0.f}));
 }
 }
+
+TEST(LevelPostShafts, ManowarModeIsItsOwnDecision)
+{
+    CHECK(r4Decision(false, true, false, true) == Decision::manowar);
+    CHECK(r4Decision(false, false, false, true) == Decision::disabled);
+    CHECK(r4Decision(true, true, false, true) == Decision::heatvision);
+    CHECK(r4Decision(false, true, false) == Decision::otherMode);
+}
+
+TEST(LevelPostShafts, ManowarMaskKeepsOnlyTheSky)
+{
+    const auto sky = manowarMask({0.5f, 0.25f, 2.f}, 0.f);
+    CHECK(sky[0] == 0.5f && sky[1] == 0.25f && sky[2] == 1.f && sky[3] == 0.f);
+    const auto wall = manowarMask({0.5f, 0.25f, 1.f}, 10.f);
+    CHECK(wall[0] == 0.f && wall[1] == 0.f && wall[2] == 0.f && wall[3] == 1.f);
+}
+
+TEST(LevelPostShafts, ManowarWithoutRaysAndBlendLeavesThePicture)
+{
+    const auto term = manowarTerm({0.f, 0.f, 0.f, 1.f}, {1.f, 0.8f, 0.6f}, 1.f, 0.01f, 0.3f);
+    const auto out = manowarComposite({0.2f, 0.5f, 0.8f}, term);
+    CHECK(std::fabs(out[0] - 0.2f) < 1e-4f && std::fabs(out[1] - 0.5f) < 1e-4f && std::fabs(out[2] - 0.8f) < 1e-4f);
+}
+
+TEST(LevelPostShafts, ManowarKeepsValuesAboveOneAsR4Does)
+{
+    const auto term = manowarTerm({1.f, 1.f, 1.f, 0.f}, {0.8f, 0.5f, 0.33f}, 0.6f * 3.3f, 1.f, 0.6f);
+    const std::array<float, 3> image{0.5f, 0.5f, 0.5f};
+    const auto out = manowarComposite(image, term);
+    bool above = false;
+    for (int c = 0; c < 3; ++c)
+    {
+        // ssss_mrmnwar_display.ps: outColor, then blendSoftLight(outColor, mask colour), not clamped.
+        const float a = image[c] + term.light[c] * (1.f - image[c]);
+        const float b = term.colour[c];
+        const float r4 = b < 0.5f ? 2 * a * b + a * a * (1 - 2 * b) : std::sqrt(a) * (2 * b - 1) + 2 * a * (1 - b);
+        CHECK(std::fabs(out[c] - r4) < 1e-6f);
+        above = above || out[c] > 1.f;
+    }
+    CHECK(above);
+}
+
+TEST(LevelPostShafts, ManowarAddsTheRaysThenSoftLights)
+{
+    const auto term = manowarTerm({0.4f, 0.4f, 0.4f, 0.f}, {0.f, 1.f, 0.f}, 0.5f, 0.5f, 1.f);
+    // A zero sun channel takes R4's other branch: the colour is scaled up and the rays halved.
+    CHECK(std::fabs(term.light[1] - 0.4f * 0.5f * 0.5f * 10.f) < 1e-4f);
+    CHECK(term.colour[0] == 0.5f);
+    const auto out = manowarComposite({0.2f, 0.2f, 0.2f}, term);
+    CHECK(std::fabs(out[0] - 0.2f) < 1e-5f && out[1] == 1.f);
+}
