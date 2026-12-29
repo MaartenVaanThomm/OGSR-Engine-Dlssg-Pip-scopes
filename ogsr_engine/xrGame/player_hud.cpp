@@ -1452,6 +1452,8 @@ void player_hud::update(const Fmatrix& cam_trans)
                 if (classic)
                 {
                     const int preset = pipads::Blackout(gun);
+                    const auto extra = sample.pupilExtra.ForPreset(preset);
+                    shader_exports.set_custom_params("pip_ads_pupil_extra",Fvector4{extra.x,extra.y,0.f,0.f});
                     captureStage.set(sample.trace ? 1.f : 0.f,gun->PipSeated() ? 3.f : 2.f,
                                      pipads::PupilPower(preset),0.f);
                     capture = true;

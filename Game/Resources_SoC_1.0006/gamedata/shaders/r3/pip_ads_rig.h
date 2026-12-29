@@ -16,6 +16,7 @@ uniform float4 pip_ads_warp;   // fisheye, outer field, start radius, exponent
 uniform float4 pip_ads_motion; // master warp, shared image and ink throw in radii, scene blur radius at 1080p
 uniform float4 pip_ads_capture; // valid rectangle centre, display / target dimensions
 uniform float4 pip_ads_objective; // projected HUD position, plane depth and fit flag
+uniform float4 pip_ads_pupil_extra; // xy: travel beyond the camera cap, view metres, stops only
 
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
@@ -52,14 +53,14 @@ float ads_pupil_gain(float power)
 
 // A soft exit pupil and a separate, sharper field stop move in opposite
 // directions. Their illuminated regions can become completely disjoint.
-void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float distanceToGlass, float aa)
+void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float distanceToGlass, float aa, float2 extra)
 {
     float opening = saturate(pip_ads_meta.y);
     float axial = abs(dz)/(dz < 0 ? .032 : .048);
     float seat = opening*(1-smoothstep(.72,1.03,axial));
     // Project the relative displacement to a 101.6 mm reference relief.
     // 10.5 mm sets the scale of the field model, not a threshold on raw XY.
-    float2 displacement = eye*(.1016/max(distanceToGlass,.005))*(ads_pupil_gain(pip_ads_stage.z)/.0105);
+    float2 displacement = (eye+extra)*(.1016/max(distanceToGlass,.005))*(ads_pupil_gain(pip_ads_stage.z)/.0105);
     float2 q = 2*(uv-.5);
     float r = length(q);
     float extent = length(displacement);
@@ -176,7 +177,8 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
         float dzDirect = tracked ? pip_ads_track.z : relief;
         float aaDirect = clamp(2*(length(a)+length(b)),.003,.045);
         float distanceToGlass = fittedPlane ? pip_ads_objective.z : (geometry ? depth : .08425+dzDirect);
-        ads_direct_stops(o,uv,localEye,dzDirect,distanceToGlass,aaDirect);
+        float2 extra = float2(dot(pip_ads_pupil_extra.xy,U.xy),dot(pip_ads_pupil_extra.xy,V.xy));
+        ads_direct_stops(o,uv,localEye,dzDirect,distanceToGlass,aaDirect,extra);
         return o;
     }
     float2 residual = a*(pixel.x-fromCentre.x-control.x*screen_res.x)

@@ -452,6 +452,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         sample.fireDir = actor->Cameras().Direction();
         sample.walkX = walk*gait.fieldX;
         sample.walkY = walk*gait.fieldY;
+        sample.pupilExtra = {k*r.classic.eye.extra.x, k*r.classic.eye.extra.y};
         basis.transform_dir(sample.common,Fvector{walk*gait.sharedX,walk*gait.sharedY,walk*gait.sharedZ});
         LimitTravel(Device.vCameraPosition,sample.common);
         basis.transform_dir(sample.eyeOffset,Fvector{k*p.eyeX,k*p.eyeY,k*r.classic.walk*(gait.eyeZ-gait.sharedZ)});

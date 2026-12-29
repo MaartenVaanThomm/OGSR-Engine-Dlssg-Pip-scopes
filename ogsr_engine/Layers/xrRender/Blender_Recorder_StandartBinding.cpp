@@ -467,6 +467,7 @@ public:
 };
 static cl_ads_packet binder_ads_eye{"pip_ads_eye"}, binder_ads_axis{"pip_ads_axis"}, binder_ads_meta{"pip_ads_meta"};
 static cl_ads_packet binder_ads_stage{"pip_ads_stage"};
+static cl_ads_packet binder_ads_pupil_extra{"pip_ads_pupil_extra"};
 static cl_ads_packet binder_ads_warp{"pip_ads_warp"}, binder_ads_motion{"pip_ads_motion"};
 
 static class cl_ogsr_game_time final : public R_constant_setup
@@ -942,6 +943,7 @@ void CBlender_Compile::SetMapping() const
     r_Constant("pip_ads_axis", &binder_ads_axis);
     r_Constant("pip_ads_meta", &binder_ads_meta);
     r_Constant("pip_ads_stage", &binder_ads_stage);
+    r_Constant("pip_ads_pupil_extra", &binder_ads_pupil_extra);
     r_Constant("pip_ads_warp", &binder_ads_warp);
     r_Constant("pip_ads_motion", &binder_ads_motion);
     r_Constant("pip_ads_track", &binder_ads_tracking);

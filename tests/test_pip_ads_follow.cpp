@@ -118,6 +118,53 @@ TEST(PipFollow, ShortArcAcrossHeadingSeam)
     }
 }
 
+TEST(PipFollow, PupilTravelOnlyBeyondTheOriginalRange)
+{
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f / float(fps);
+        pipads::FollowView view;
+        for (int i=0; i<=fps; ++i)
+        {
+            view.Update(-.14f*float(i)*dt,.09f*float(i)*dt,dt);
+            CHECK_EQ(view.extra.x,0.f);
+            CHECK_EQ(view.extra.y,0.f);
+        }
+        view.Reset();
+        view.Update(0,0,dt);
+        view.Update(-.08f,.05f,dt);
+        CHECK_EQ(view.extra.x,0.f);
+        CHECK_EQ(view.extra.y,0.f);
+        view.Reset();
+        view.Update(0,0,dt);
+        const int steps = 3*fps/10;
+        for (int i=1; i<=steps; ++i)
+        {
+            const float t = float(i)/float(steps);
+            view.Update(-1.25f*t,1.1f*t,dt);
+            CHECK(std::abs(view.x)<=.006f && std::abs(view.y)<=.0033f);
+        }
+        CHECK(view.extra.x>0.f && view.extra.y>0.f);
+        const auto held = view.extra;
+        view.Update(0,0,0);
+        CHECK_EQ(view.extra.x,held.x);
+        CHECK_EQ(view.extra.y,held.y);
+        for (int i=1; i<=steps; ++i)
+        {
+            const float t = 1.f-float(i)/float(steps);
+            view.Update(-1.25f*t,1.1f*t,dt);
+        }
+        CHECK(view.extra.x<0.f && view.extra.y<0.f);
+        for (int i=0; i<4*fps; ++i) view.Update(0,0,dt);
+        CHECK_EQ(view.extra.x,0.f);
+        CHECK_EQ(view.extra.y,0.f);
+        view = DiagonalLook();
+        view.Update(0,0,.5f);
+        CHECK_EQ(view.extra.x,0.f);
+        CHECK_EQ(view.extra.y,0.f);
+    }
+}
+
 TEST(PipFollow, VerticalLagStepLimit)
 {
     pipads::FollowView view;
@@ -175,6 +222,8 @@ TEST(PipFollow, NativeCameraStepsPassThroughWithoutASecondResponse)
             CHECK_NEAR(view.pitch,p,.00001f);
             CHECK_NEAR(view.roll,0.f,.00001f);
             CHECK_NEAR(view.y,0.f,.00001f);
+            CHECK_EQ(view.extra.x,0.f);
+            CHECK_EQ(view.extra.y,0.f);
         }
     }
 }

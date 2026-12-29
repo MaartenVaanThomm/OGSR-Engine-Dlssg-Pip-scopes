@@ -5,6 +5,18 @@
 
 namespace pipads
 {
+// Extra travel of the two optical stops in view space, in metres.
+// The camera, reticle projection and distortion always use the physical eye.
+struct PupilTravel
+{
+    float x{}, y{};
+
+    PupilTravel ForPreset(int level) const
+    {
+        return level == 1 || level == 2 ? *this : PupilTravel{};
+    }
+};
+
 // Classic ADS, driven once per simulation step by the unmodified aim direction.
 // The caller owns ADS blending, locomotion, camera effects and the shot ray.
 struct FollowView
@@ -12,6 +24,7 @@ struct FollowView
     // Absolute X-Ray setHPB angles in radians. Shift along the resulting
     // right/up axes in metres. speed is the angular follow rate in 1/s.
     float heading{}, pitch{}, roll{}, x{}, y{}, speed{4.f};
+    PupilTravel extra{};
 
     void Reset() { *this = FollowView{}; }
 
@@ -93,8 +106,16 @@ struct FollowView
         roll = float(.43 * head.Bank(smoothH));
 
         const double responseXY = -std::expm1(-11.2 * seconds);
-        x = float(-.006 * side.Track(Wrap(aimHeading - h) / (3. * rad), responseXY));
-        y = float(.0033 * lift.Track(Wrap(aimPitch - p) / (2. * rad), responseXY));
+        const double dx = Wrap(aimHeading - h) / (3. * rad);
+        const double dy = Wrap(aimPitch - p) / (2. * rad);
+        x = float(-.006 * side.Track(dx, responseXY));
+        y = float(.0033 * lift.Track(dy, responseXY));
+
+        // Keep the original tracking histories intact. Only the part of the
+        // filtered demand outside the old +/-1 range can reach the stops.
+        const auto excess = [](double t) { return t - std::clamp(t, -1., 1.); };
+        extra.x = float(-.006 * excess(pupilSide.Track(dx, responseXY, false)));
+        extra.y = float(.0033 * excess(pupilLift.Track(dy, responseXY, false)));
     }
 
 private:
@@ -112,7 +133,7 @@ private:
     {
         double prior{}, goal{}, position{};
 
-        double Track(double error, double alpha)
+        double Track(double error, double alpha, bool bounded = true)
         {
             const bool sameSide = error * prior > 0.;
             if (sameSide && std::abs(error) < std::abs(prior) && position * error >= 0.)
@@ -125,7 +146,7 @@ private:
             else
             {
                 const double change = sameSide ? goal - prior : 0.;
-                goal = std::clamp(error + change, -1., 1.);
+                goal = bounded ? std::clamp(error + change, -1., 1.) : error + change;
                 position += alpha * (goal - position);
             }
             prior = error;
@@ -198,6 +219,6 @@ private:
     double previousH{}, previousP{}, smoothH{}, smoothP{};
     double leanDemand{}, lean{}, bankDegrees{}, headRate{2.};
     Orientation eye{}, head{};
-    Offset side{}, lift{};
+    Offset side{}, lift{}, pupilSide{}, pupilLift{};
 };
 } // namespace pipads

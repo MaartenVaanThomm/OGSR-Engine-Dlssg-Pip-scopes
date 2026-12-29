@@ -4,6 +4,16 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Pełne zaćmienie na poziomach 1 i 2 po [buildzie 522](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/c010dadb9d790199059968fe570d8da9dbee1d05)
+
+Autor zmian i testów — GPT-6 (Codex).
+
+Wgraj razem `bin_x64` i `gamedata/shaders/r3`. Zachowaj swoje ustawienia. W Classic duży obrót może teraz całkowicie zasłonić obraz i znak również przy `g_pip_ads_blackout 1` i `g_pip_ads_blackout 2`. Poziomy 3 i 4 zachowują poprzedni zakres. Przypisanie do broni ma nadal pierwszeństwo. Aktywny poziom sprawdzisz przez `g_pip_ads_blackout_weapon` bez argumentu. Komendy są w `ogsr_engine/xrGame/console_commands.cpp:1859–1860`.
+
+Wcześniejszy limit wynikał z zakresu ruchu oka przy obrocie. Wynosi on 6 mm w poziomie i 3,3 mm w pionie. Widoczna część szkła przy tym wychyleniu zależy m.in. od odległości od okularu. Dodatkowy tor obliczeń używa tego samego błędu kątowego i czasu reakcji. Dopiero gdy jego przefiltrowane wychylenie przekroczy ten zakres, nadwyżka przesuwa przesłony. Kamera, zniekształcenia, rzut znaku oraz kierunek strzału zachowują dotychczasowe dane. Wzmocnienia czterech poziomów pozostają takie same.
+
+Kod w `ogsr_engine/Include/pip_ads_follow.h:10–18,108–119` i `Game/Resources_SoC_1.0006/gamedata/shaders/r3/pip_ads_rig.h:47–81,180–181`. Testy w `tests/test_pip_ads_follow.cpp` i `tests/test_pip_ads_optics.cpp` porównują zakres ruchu, zmianę kierunku oraz widoczne piksele na syntetycznej soczewce przy 30, 60, 120 i 240 kl./s.
+
 ## Ostrość, tunel i logi po [buildzie 519](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/d3364dcd1b964acaa1272576daa00d08282ae800)
 
 Autor zmian i testów — GPT-6 (Codex).

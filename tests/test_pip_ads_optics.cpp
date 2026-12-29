@@ -3,6 +3,8 @@
 #if defined(_WIN32)
 #include "mini_test.h"
 #include "../ogsr_engine/Include/pip_ads_pupil.h"
+#include "../ogsr_engine/Include/pip_ads_follow.h"
+#include "../ogsr_engine/Include/pip_ads_profile.h"
 #include "../ogsr_engine/Include/pip_dlssg_math.h"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -30,9 +32,9 @@ struct Pixel { float r, g, b, a; };
 struct Packet
 {
     Pixel eye, axis, track, meta, stage;
-    Pixel warp{0,0,0,3}, motion{1,0,0,0}, capture{.5f,.5f,1,1}, objective{};
+    Pixel warp{0,0,0,3}, motion{1,0,0,0}, capture{.5f,.5f,1,1}, objective{}, pupilExtra{};
 };
-static_assert(sizeof(Packet)==144);
+static_assert(sizeof(Packet)==160);
 using Frame = std::vector<Pixel>;
 
 void RequireHR(HRESULT hr)
@@ -191,10 +193,12 @@ public:
         return Draw();
     }
 
-    Frame Direct(float power, float x, float y=0.f, float z=0.f, bool fit=true, bool mirror=false, float opening=1.f)
+    Frame Direct(float power, float x, float y=0.f, float z=0.f, bool fit=true, bool mirror=false, float opening=1.f,
+                 pipads::PupilTravel extra={})
     {
-        const Packet c{{-x,y,z,1},{0,0,0,mirror ? 5.f : 1.f},
+        Packet c{{-x,y,z,1},{0,0,0,mirror ? 5.f : 1.f},
             {mirror ? -x : x,y,z,fit ? .012f : 0.f},{0,opening,0,4},{0,3,power,.18f}};
+        c.pupilExtra = {extra.x,extra.y,0,0};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -320,7 +324,8 @@ Out main(uint id : SV_VertexID)
         ComPtr<ID3D11Buffer> buffer;
         RequireHR(device->CreateBuffer(&cb,nullptr,buffer.GetAddressOf()));
         context->PSSetConstantBuffers(slot("$Globals"),1,buffer.GetAddressOf());
-        const auto render = [&](float phase,float decentre,bool legacy,float walkX=0.f,bool direct=false,float extent=1.f) {
+        const auto render = [&](float phase,float decentre,bool legacy,float walkX=0.f,bool direct=false,float extent=1.f,
+                                int level=4,pipads::PupilTravel travel={}) {
             std::vector<unsigned char> bytes(layout.Size);
             const auto put = [&](const char* key,Pixel value) {
                 D3D11_SHADER_VARIABLE_DESC d{};
@@ -345,7 +350,9 @@ Out main(uint id : SV_VertexID)
             put("pip_ads_meta",{0,1,0,4});
             put("pip_ads_warp",{.2f,.2f,0,8});
             put("pip_ads_motion",{1,0,0,0});
-            put("pip_ads_stage",direct ? Pixel{0,3,6,.18f} : Pixel{0,1,walkX,0});
+            put("pip_ads_stage",direct ? Pixel{0,3,pipads::PupilPower(level),.18f} : Pixel{0,1,walkX,0});
+            const auto overflow = travel.ForPreset(level);
+            put("pip_ads_pupil_extra",{overflow.x,overflow.y,0,0});
             put("pip_ads_eye",{0,0,0,phase});
             put("pip_ads_track",{decentre,0,0,.01f});
             put("pip_ads_objective",direct ? Pixel{.5f,.5f,.105f,1} : Pixel{});
@@ -372,6 +379,14 @@ Out main(uint id : SV_VertexID)
         // Alternating one-texel columns, all three production shaders.
         // Also sample a smaller unscaled rectangle inside the same texture.
         const auto sub = render(1,0,false,0,true,.5f);
+        for (int level : {1,2,3,4})
+        {
+            const float x = level <= 2 ? .006f : .002f;
+            const auto before = render(1,x,false,0,true,1,level);
+            const auto after = render(1,x,false,0,true,1,level,{.020f,0});
+            CHECK(change(before,directBlack) > .001f);
+            CHECK_EQ(change(after,level <= 2 ? directBlack : before),0.f);
+        }
         for (unsigned x=61; x<=66; ++x)
         {
             const float g = directOpen[64*side+x].g;
@@ -827,6 +842,50 @@ TEST(PipOptics, DirectStopsAndSensitivity)
             CHECK_NEAR(at(right,x).a,at(fallback,x).a,.001f);
         }
     }
+}
+
+TEST(PipOptics, ClassicTurnsCanCloseBothLowPresets)
+{
+    OpticsProbe probe;
+    const auto lit = [](const Frame& data) {
+        unsigned count = 0;
+        for (const auto& px : data)
+            if (px.a > .00001f || px.r > 0.f || px.g > 0.f || px.b > 0.f) ++count;
+        return count;
+    };
+    for (int fps : {30,60,120,240})
+        for (bool vertical : {false,true})
+            for (float sign : {-1.f,1.f})
+            {
+                const int steps = 3*fps/10;
+                const float dt = 1.f/float(fps);
+                pipads::FollowView view;
+                for (int i=0; i<=steps; ++i)
+                {
+                    const float t = sign*1.25f*float(i)/float(steps);
+                    view.Update(vertical ? 0.f : t,vertical ? t : 0.f,dt);
+                }
+                for (int level : {1,2})
+                {
+                    const int global = pipads::EffectiveProfile(level,0);
+                    const int local = pipads::EffectiveProfile(4,level);
+                    const auto travel = view.extra.ForPreset(global);
+                    CHECK_EQ(travel.x,view.extra.ForPreset(local).x);
+                    CHECK_EQ(travel.y,view.extra.ForPreset(local).y);
+                    CHECK_EQ(view.extra.ForPreset(pipads::EffectiveProfile(level,3)).x,0.f);
+                    CHECK_EQ(view.extra.ForPreset(pipads::EffectiveProfile(level,4)).y,0.f);
+                    const float power = pipads::PupilPower(global);
+                    const auto before = lit(probe.Direct(power,view.x,-view.y));
+                    const auto after = lit(probe.Direct(power,view.x,-view.y,0,true,false,1,travel));
+                    CHECK(before > 0u);
+                    CHECK_EQ(after,0u);
+                    if (sign > 0)
+                        std::printf("[PipCap] fps=%d axis=%c preset=%d lit=%u -> %u\n",
+                                    fps,vertical ? 'Y' : 'X',level,before,after);
+                    if (fps == 120)
+                        CHECK_EQ(lit(probe.Direct(power,view.x,-view.y,0,false,true,1,travel)),0u);
+                }
+            }
 }
 
 TEST(PipOptics, FittedPlaneKeepsOneProjectionForAllFragments)

@@ -1,5 +1,6 @@
 #pragma once
 #include "../Include/pip_ads_rig.h"
+#include "../Include/pip_ads_follow.h"
 
 class CActor;
 class CHudItem;
@@ -43,6 +44,7 @@ struct Sample
     Pose pose{};
     float rollScale{1.f};
     float focusRadius{};
+    PupilTravel pupilExtra{};
     Fvector eyeOffset{};
     Fvector firePos{}, fireDir{}; // actor camera before visual motion, same frame as the pose
     float walkX{}, walkY{};       // screen directions in units of glass radius
