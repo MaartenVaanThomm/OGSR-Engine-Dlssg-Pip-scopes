@@ -103,7 +103,9 @@ public:
         return {};
     }
     virtual BOOL feel_vision_isRelevant(CObject* O) = 0;
-    virtual float feel_vision_mtl_transp(CObject* O, u32 element) = 0;
+    // target - whoever is looked at through O
+    virtual float feel_vision_mtl_transp(CObject* O, u32 element, const CObject* target = nullptr) = 0;
+    virtual bool feel_vision_plants(const CObject* target) const { return true; } // do body and grass of feel_vision_update count for it
 
     float feel_vision_get_transparency(const CObject* _O) const;
     float feel_vision_get_part(const CObject* _O);

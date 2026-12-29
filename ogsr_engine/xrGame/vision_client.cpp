@@ -105,7 +105,7 @@ shared_str vision_client::shedule_Name() const
 
 bool vision_client::shedule_Needed() { return (true); }
 
-float vision_client::feel_vision_mtl_transp(CObject* O, u32 element) { return (visual().feel_vision_mtl_transp(O, element)); }
+float vision_client::feel_vision_mtl_transp(CObject* O, u32 element, const CObject* target) { return (visual().feel_vision_mtl_transp(O, element, target)); }
 
 void vision_client::reinit() { visual().reinit(); }
 

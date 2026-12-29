@@ -24,7 +24,7 @@ struct SFeelParam
 IC BOOL feel_vision_callback(collide::rq_result& result, LPVOID params)
 {
     SFeelParam* fp = (SFeelParam*)params;
-    float vis = fp->parent->feel_vision_mtl_transp(result.O, result.element);
+    float vis = fp->parent->feel_vision_mtl_transp(result.O, result.element, fp->item->O);
     fp->vis *= vis;
     if (nullptr == result.O && fis_zero(vis))
     {
@@ -281,7 +281,8 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold, float body, floa
         I->cp_LR_src = P;
 
         bool visible = false;
-        if (body > 0.f && I->bone_id != u16(-1))
+        const bool plants = feel_vision_plants(I->O);
+        if (plants && body > 0.f && I->bone_id != u16(-1))
         {
             // The last point seen, then random ones. Points behind something solid do not count: a head over a wall is seen as before
             float seen = 0.f, hidden = 0.f;
@@ -315,7 +316,7 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold, float body, floa
         {
             I->part = 1.f;
             I->cp_LAST = I->O->get_last_local_point_on_mesh(I->cp_LP, I->bone_id);
-            I->trans = o_ray(&*I, P, I->cp_LAST, vis_threshold, grass, nullptr);
+            I->trans = o_ray(&*I, P, I->cp_LAST, vis_threshold, plants ? grass : 0.f, nullptr);
             visible = I->trans >= vis_threshold;
             if (!visible) // INVISIBLE, choose next point
                 I->cp_LP = I->O->get_new_local_point_on_mesh(I->bone_id);

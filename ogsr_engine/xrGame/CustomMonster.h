@@ -210,7 +210,8 @@ public:
     bool is_special_killer(CObject* obj);
 
     IC CMemoryManager& memory() const;
-    virtual float feel_vision_mtl_transp(CObject* O, u32 element);
+    virtual float feel_vision_mtl_transp(CObject* O, u32 element, const CObject* target = nullptr);
+    bool feel_vision_plants(const CObject* target) const override;
     virtual void feel_sound_new(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& Position, float power);
 
     virtual bool useful(const CItemManager* manager, const CGameObject* object) const;

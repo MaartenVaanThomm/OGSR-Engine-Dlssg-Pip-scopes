@@ -895,7 +895,9 @@ void CCustomMonster::load_killer_clsids(LPCSTR section)
 
 bool CCustomMonster::is_special_killer(CObject* obj) { return (obj && (std::find(m_killer_clsids.begin(), m_killer_clsids.end(), obj->CLS_ID) != m_killer_clsids.end())); }
 
-float CCustomMonster::feel_vision_mtl_transp(CObject* O, u32 element) { return (memory().visual().feel_vision_mtl_transp(O, element)); }
+float CCustomMonster::feel_vision_mtl_transp(CObject* O, u32 element, const CObject* target) { return (memory().visual().feel_vision_mtl_transp(O, element, target)); }
+
+bool CCustomMonster::feel_vision_plants(const CObject* target) const { return memory().visual().plants_hide(target); }
 
 void CCustomMonster::feel_sound_new(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& position, float power)
 {

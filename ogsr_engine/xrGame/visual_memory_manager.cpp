@@ -613,7 +613,13 @@ bool CVisualMemoryManager::visible(u32 _level_vertex_id, float yaw, float eye_fo
         return (false);
 }
 
-float CVisualMemoryManager::feel_vision_mtl_transp(CObject* O, u32 element)
+// Plants hide people. Mutants are seen through them as in the game: most are no higher than the grass, stalkers would not notice them at all
+bool CVisualMemoryManager::plants_hide(const CObject* target) const
+{
+    return g_ai_vision && m_object && (m_stalker || g_ai_mutant_plants) && !smart_cast<const CBaseMonster*>(target);
+}
+
+float CVisualMemoryManager::feel_vision_mtl_transp(CObject* O, u32 element, const CObject* target)
 {
     float vis = 1.f;
     if (O)
@@ -632,7 +638,7 @@ float CVisualMemoryManager::feel_vision_mtl_transp(CObject* O, u32 element)
         vis = M->fVisTransparencyFactor;
 
         // Bushes and crowns of trees. Reeds are bush_sux with 0.35
-        if (g_ai_bush > 0.f && plants_hide() && !xr_strcmp(M->m_Name, "materials\\bush"))
+        if (g_ai_bush > 0.f && !xr_strcmp(M->m_Name, "materials\\bush") && plants_hide(target))
             vis = _min(vis, g_ai_bush);
     }
     return vis;
