@@ -32,7 +32,9 @@ The owner resumed V6 on Cordon. Both faults below remain open. Check the resolut
 
 At `35538a708` on `vulkan-n7-v6-c2`, the live reset keeps the actor's projection. The old reset could replace it with an identity matrix after the camera update. B2 now checks the actual world picture size after each restart, including the last size in each window. Both the resolution and parallax changes still need proof in play.
 
-The shared exposure header matches DX12 `ad2c45500`. Vulkan uses R4's bounded frame time for exposure in play, so the shared header tests alone say nothing about the picture after a long pause. The next build also needs DX12's reviewed save change. A successful overwrite must clear the old preview on disk and in the menu. A failed save must keep it.
+The shared exposure header matches DX12 `ad2c45500`. Vulkan uses R4's bounded frame time for exposure in play, so the shared header tests alone say nothing about the picture after a long pause.
+
+Vulkan saves have no preview picture in N7. N8 requires both save pictures and F12 screenshots. DX12 owns the shared fix for stale save pictures. The reset build can go ahead without it. If needed, take the reviewed fix in the following build. Before N7 closes, prove that overwriting a save clears its old picture on disk and in the menu only after the new save is confirmed on disk. A failed save must keep the old picture.
 
 Worker tasks since resumption, target 4 Codex to 1 Muse across V6. Codex 4 (GPT-6.2 Sol Medium on the DX12 changes, resize consumers and B2 checker, GPT-6.1 Terra Medium on launch and proof checks), Muse 1 (Muse Spark 1.3 Medium on the five shared reports). Two separate reviews by Claude Opus 5.6 Medium covered reset and shared fixes, then background windows.
 
