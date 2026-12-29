@@ -90,6 +90,7 @@ unsigned long long nativeRetired();
 
 // Native-only: whether a world frame was presented since creation or a resize.
 bool worldPresentedSinceReset() noexcept;
+bool waitingForFirstPresent() noexcept;
 // Every swap chain resize, a vid_restart at the same size included.
 void noteDeviceReset() noexcept;
 

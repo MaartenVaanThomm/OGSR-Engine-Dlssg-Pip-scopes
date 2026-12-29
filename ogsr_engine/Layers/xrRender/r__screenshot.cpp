@@ -53,6 +53,11 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name)
         unsigned width = 0, height = 0;
         DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
         const HRESULT hr = r5::captureLastPresent(pixels, width, height, format);
+        if (pipdlssg::SkipNormalScreenshot(mode == IRender_interface::SM_NORMAL, hr, r5::waitingForFirstPresent()))
+        {
+            Msg("! R5CAPTURE screenshot skipped: no presented image since the reset");
+            return;
+        }
         const bool world = r5::worldPresentedSinceReset();
         if (pipdlssg::SkipSaveThumbnail(mode == IRender_interface::SM_FOR_GAMESAVE, hr, world))
         {

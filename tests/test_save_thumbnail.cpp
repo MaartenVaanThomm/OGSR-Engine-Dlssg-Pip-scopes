@@ -17,6 +17,15 @@ TEST(SaveThumbnail, OnlyAMissingImageDuringASaveIsSkipped) {
     CHECK(!pipdlssg::SkipSaveThumbnail(true, static_cast<long>(0x887A0005u), false));
 }
 
+TEST(SaveThumbnail, F12SkipsOnlyTheMissingFirstPresent) {
+    constexpr long noImage = static_cast<long>(0x8000FFFFu);
+    CHECK(pipdlssg::SkipNormalScreenshot(true, noImage, true));
+    CHECK(!pipdlssg::SkipNormalScreenshot(true, noImage, false));
+    CHECK(!pipdlssg::SkipNormalScreenshot(false, noImage, true));
+    CHECK(!pipdlssg::SkipNormalScreenshot(true, 0, true));
+    CHECK(!pipdlssg::SkipNormalScreenshot(true, static_cast<long>(0x887A0005u), true));
+}
+
 // Lead 45E: a fold from before the reset does not count.
 TEST(SaveThumbnail, OldExposureDoesNotCountAfterReset) {
     CHECK(!pipdlssg::ExposureAfterReset(true, 395u, 398u));

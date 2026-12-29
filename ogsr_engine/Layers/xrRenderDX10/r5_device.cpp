@@ -1264,6 +1264,7 @@ static HRESULT ensureLastPresent(const D3D12_RESOURCE_DESC& output)
 }
 
 bool worldPresentedSinceReset() noexcept { return g.worldSinceReset; }
+bool waitingForFirstPresent() noexcept { return g.device12 && g.nativeOnly && !g.lastPresentValid; }
 
 void noteDeviceReset() noexcept
 {

@@ -16,8 +16,13 @@ namespace pipdlssg
 {
 // Native-only screenshots read the last presented image. Between a resize
 // (vid_restart) and the next present there is none, and the capture returns
-// E_UNEXPECTED. A save then goes without a new thumbnail; any other screenshot,
-// and any other failure, stays fatal.
+// E_UNEXPECTED. Skip F12 only for this known gap, not an E_UNEXPECTED
+// returned by a real capture attempt.
+inline bool SkipNormalScreenshot(bool normal, long captureResult, bool awaitingPresent)
+{
+    return normal && awaitingPresent && captureResult == static_cast<long>(0x8000FFFFu);
+}
+
 // Also skipped: a captured image with no world frame presented since the reset
 // is a black thumbnail with the HUD on it (M3, Claude Sonnet 5.6). A world frame
 // counts once it used a measured exposure (vid_restart, resize: three frames).
