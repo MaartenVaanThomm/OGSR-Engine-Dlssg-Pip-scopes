@@ -10,6 +10,7 @@
 
 #include "../Include/xrRender/DrawUtils.h"
 #include "../Include/r5_audit.h"
+#include "../Layers/xrRenderPC_R4/level_ui_tap.h"
 #include "xr_ioconsole.h"
 
 enum DebugTextColor : DWORD
@@ -483,6 +484,9 @@ void CStats::OnRender()
         }
     }
 
+    // Disconnect can leave one last render with neither level nor menu UI.
+    if (r5_audit::nativeOnlyRequested() && psDeviceFlags.test(rsStatistic | rsCameraPos | rsHWInfo))
+        level_ui_tap::overlay();
     Show();
     Show_HW();
 }
