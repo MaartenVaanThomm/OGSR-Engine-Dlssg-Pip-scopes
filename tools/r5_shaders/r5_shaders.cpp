@@ -275,6 +275,8 @@ void runAll(ID3D12Device* device)
     run("shadow_model", [&] { return std::make_unique<ShadowModelPipeline>()->prepare(device); });
     run("shadow_tree", [&] { return std::make_unique<ShadowTreePipeline>()->prepare(device); });
     run("wind_motion", [&] { return std::make_unique<WindMotion>()->ensure(device); });
+    run("cones", [&] { return std::make_unique<ConePass>()->ensure(device); });
+    run("volumetric", [&] { return std::make_unique<VolumetricCombine>()->ensure(device); });
     run("ssr", [&] { return std::make_unique<SsrPass>()->ensure(device); });
     run("wet", [&] { return std::make_unique<WetPass>()->ensure(device); });
     run("puddle", [&] { return std::make_unique<PuddlePass>()->ensure(device); });

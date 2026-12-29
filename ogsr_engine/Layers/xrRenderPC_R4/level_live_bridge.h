@@ -840,7 +840,6 @@ inline void logSettingRows(u32 frame)
 
     const auto& sampler = level_texture::instance().sampler;
     limit(ps_r_sun_quality != 0, "local_shadows_ignore_sun_quality");
-    limit(flag(R2FLAG_VOLUMETRIC_LIGHTS), "volumetric_lights_not_drawn");
     limit(ps_r_ao_quality != 0, "ambient_occlusion_not_drawn");
     // The volumetric sun and ss_manowar are native-only paths.
     limit(!HW.nativeOnly &&

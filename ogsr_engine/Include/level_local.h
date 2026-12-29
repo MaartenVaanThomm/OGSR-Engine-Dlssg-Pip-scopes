@@ -79,6 +79,7 @@
 #include <vector>
 
 #include "level_catalog.h"
+#include "level_cone.h"
 #include "level_lighting.h"
 #include "level_model_surface.h"
 #include "level_shadow.h"
@@ -158,6 +159,8 @@ struct Volume {
     // A further face of the same source light as the previous volume. Set by the harvest, which
     // knows the lights; the light rows' colour differs per face (LOD) and cannot tell.
     bool sameLight = false;
+    // Light cone (r2_volumetric_lights) of a lamp R4 marks volumetric. Only with Stream::cones.
+    level_cone::Cone cone{};
 };
 
 // Called after a face of the light whose first volume is `first` was added.
@@ -178,6 +181,9 @@ struct Stream {
     std::shared_ptr<const level_model_surface::Image> cookie2{};
     CookieMask cookie2Mask{};
     Sizes sizes{};
+    // r2_volumetric_lights is on for this view; the cone target exists then, cones or not.
+    bool cones = false;
+    float coneTan[2]{}; // tangents of half the view's horizontal and vertical angle
 };
 
 // Batches of the shadow volumes of a view. Batch k draws volumes and light rows
@@ -214,6 +220,14 @@ inline bool planBatches(const std::vector<Volume>& volumes, Batches& out) noexce
     }
     out.end[out.count++] = static_cast<uint32_t>(total);
     return true;
+}
+
+// Shader constants of one volume's cone. The slice counts from the first volume of the batch that is in the
+// shadow array when the cone is drawn.
+inline level_cone::Constants coneRow(const Stream& s, const level_lighting::Light& light, uint32_t volume,
+                                     uint32_t firstOfBatch) noexcept {
+    const Volume& v = s.volumes[volume];
+    return level_cone::constants(v.cone, v.shadow, light, volume - firstOfBatch, v.edge, s.sizes.array, s.coneTan);
 }
 
 // Portable failure diagnosis for validate(): reason names the first failed
@@ -474,10 +488,14 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
             return fail("inactive_cookie2", kNoIndex);
         if (s.cookie2Mask.any())
             return fail("inactive_cookie2_mask", kNoIndex);
+        if (s.cones)
+            return fail("inactive_cones", kNoIndex);
         return true;
     }
     if (s.generation == 0u)
         return fail("zero_generation", kNoIndex);
+    if (s.cones && !(std::isfinite(s.coneTan[0]) && s.coneTan[0] > 0.f && std::isfinite(s.coneTan[1]) && s.coneTan[1] > 0.f))
+        return fail("cone_view_angle", kNoIndex);
     if (!lights.active)
         return fail("lighting_inactive", kNoIndex);
     if (lights.generation == 0u)
@@ -585,6 +603,8 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
             return fail("ordinal_mismatch", i);
         if (!s.sizes.accepts(v.edge))
             return fail("edge_range", i);
+        if (v.cone.active && (!s.cones || !level_cone::usable(v.cone)))
+            return fail("cone_invalid", i);
         for (int k = 0; k < 16; ++k) {
             if (!std::isfinite(v.shadow[k]))
                 return fail("shadow_nonfinite", i);

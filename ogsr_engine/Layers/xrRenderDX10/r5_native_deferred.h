@@ -126,6 +126,7 @@
 #include "../../Include/level_texture.h"
 #include "../../Include/level_transparent.h"
 #include "../../Include/level_view.h"
+#include "r5_native_cones.h"
 #include "r5_native_distortion.h"
 #include "r5_native_emissive.h"
 #include "r5_native_emissive_target.h"
@@ -754,6 +755,23 @@ public:
             if (localStream != nullptr && localBound &&
                 !level_local::planBatches(localStream->volumes, batches))
                 return E_INVALIDARG;
+            // Light cones (Claude Opus 5.6): summed apart while the slices still hold the batch's lamps.
+            const auto addCones = [&](std::uint32_t batch) -> HRESULT
+            {
+                if (arena == nullptr)
+                    return E_INVALIDARG;
+                const HRESULT coneHr = conePass_.record(device, list, *arena, *cones_, *localStream,
+                    stream.lights, batches.first(batch), batches.end[batch], targets.srv(2),
+                    targets.srv(LightTargets::kLocalDepthSrv));
+                list->SetGraphicsRootSignature(root_.Get());
+                return coneHr;
+            };
+            if (cones_ != nullptr && batches.count != 0)
+            {
+                const HRESULT coneHr = addCones(0);
+                if (FAILED(coneHr))
+                    return coneHr;
+            }
             for (std::uint32_t k = 1; k < batches.count; ++k)
             {
                 if (batchDraw == nullptr)
@@ -784,6 +802,12 @@ public:
                 list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
                 list->OMSetRenderTargets(1, &accumRtv, FALSE, nullptr);
                 list->DrawInstanced(3, 1, 0, 0);
+                if (cones_ != nullptr)
+                {
+                    const HRESULT coneHr = addCones(k);
+                    if (FAILED(coneHr))
+                        return coneHr;
+                }
             }
 
             // R4 accum_direct_volumetric: the far cascade is still readable here.
@@ -1090,7 +1114,8 @@ public:
             }
             // R4 phase_combine_volumetric: volumetric light joins the encoded scene before distortion.
             ID3D12Resource* const sunRays = sunTarget_ != nullptr && sunTarget_->drawn() ? sunTarget_->texture() : nullptr;
-            if (sunRays != nullptr)
+            ID3D12Resource* const lampCones = cones_ != nullptr && cones_->drawn() != 0 ? cones_->texture() : nullptr;
+            if (sunRays != nullptr || lampCones != nullptr)
             {
                 if (arena == nullptr || particlePass == nullptr || particleTarget == nullptr)
                     return E_INVALIDARG;
@@ -1102,7 +1127,7 @@ public:
                     if (FAILED(gammaHr))
                         return gammaHr;
                 }
-                const HRESULT volumeHr = volumetric_.record(device, list, *arena, sunRays, nullptr, sceneRtv);
+                const HRESULT volumeHr = volumetric_.record(device, list, *arena, sunRays, lampCones, sceneRtv);
                 if (FAILED(volumeHr))
                     return volumeHr;
             }
@@ -1274,6 +1299,15 @@ public:
     // Lead 569: with the sun mode selected, this pass owns its combine pipeline before the first ray.
     HRESULT prepareVolumetric(ID3D12Device* device) { return volumetric_.ensure(device); }
 
+    // Where the next record sums the lamps' light cones; null draws none.
+    void setCones(ConeTarget* cones) noexcept { cones_ = cones; }
+    // Lead 569: with the option on, this pass owns its cone and combine pipelines before the first cone.
+    HRESULT prepareCones(ID3D12Device* device)
+    {
+        const HRESULT hr = conePass_.ensure(device);
+        return FAILED(hr) ? hr : volumetric_.ensure(device);
+    }
+
     // Releases every compiled object and forgets the device. Call only
     // while the queue is idle for this instance. Idempotent.
     // Verified idle only: the passes that carry the level sampler.
@@ -1302,7 +1336,9 @@ public:
         wet_.reset();
         puddle_.reset();
         ssrPass_.reset();
+        conePass_.reset();
         volumetric_.reset();
+        cones_ = nullptr;
         setSunVolume(nullptr, nullptr, nullptr);
         ssrOmits_ = 0;
         ssr_ = nullptr;
@@ -2633,10 +2669,12 @@ private:
     WetPass wet_;
     PuddlePass puddle_;
     SsrPass ssrPass_;
+    ConePass conePass_;
     VolumetricCombine volumetric_;
     SunVolumePass* sunPass_ = nullptr; // these three borrowed, set before each record
     SunVolumeTarget* sunTarget_ = nullptr;
     const level_post_shafts::VolumetricInputs* sunInputs_ = nullptr;
+    ConeTarget* cones_ = nullptr; // borrowed, set before each record
     const level_view::Ssr* ssr_ = nullptr;
     bool ssrPip_ = false;
     uint32_t ssrFrame_ = 0;

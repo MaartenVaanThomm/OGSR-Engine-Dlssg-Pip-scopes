@@ -769,6 +769,13 @@ public:
                 return hr;
             ++created;
         }
+        // Else first asked for when r2_volumetric_lights is switched on.
+        HRESULT conesHr = ConePass().ensure(device);
+        if (SUCCEEDED(conesHr))
+            conesHr = VolumetricCombine().ensure(device);
+        if (FAILED(conesHr))
+            return conesHr;
+        created += 2;
         return reticle_.preparePipelines(device, colorFormat(), created);
     }
 
@@ -1276,6 +1283,7 @@ public:
             // (owned only after the first sampled nonempty prepare).
             count += slot.targets[0].localCapture.count();
             count += slot.targets[1].localCapture.count();
+            count += slot.targets[0].cones.count() + slot.targets[1].cones.count();
         }
         // N8 M1 1B: the six per-view history colour targets, counted once
         // (descriptor heaps deliberately not counted, as elsewhere).
@@ -1574,6 +1582,7 @@ private:
         // recorded during the deferred record when active, reused only
         // after fence retirement; never released on cancel.
         LocalTargets::Capture localCapture;
+        ConeTarget cones; // light cones of this frame (r2_volumetric_lights), for the combine
         std::vector<LocalIssuedVolume> localIssued;
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         ShadowControl shadowControl;
@@ -6219,6 +6228,18 @@ private:
                 // invalidated otherwise. Stale issued receipts are dropped
                 // at retired reuse either way.
                 target.localIssued.clear();
+                // Lamp cones: with the option on the target exists before the first cone, so a torch
+                // lit at night creates nothing in play. This slot has retired, so it can also go.
+                if (view.local.cones)
+                {
+                    HRESULT conesHr = target.cones.begin(device, view.width, view.height);
+                    if (SUCCEEDED(conesHr))
+                        conesHr = deferred_.prepareCones(device);
+                    if (FAILED(conesHr))
+                        return conesHr;
+                }
+                else if (view.local.active)
+                    target.cones.reset();
                 if (view.local.active && !view.local.volumes.empty())
                 {
                     const HRESULT localHr = localTargets(view.local).ensure(device, view.local.sizes.array);
@@ -7836,6 +7857,7 @@ private:
             target.sunVolume.reset(); // the slot has retired
         }
         deferred_.setSsr(&view.ssr, view.pip, view.frame);
+        deferred_.setCones(view.local.cones ? &target.cones : nullptr);
         const bool liveParity = mainParityFor(view);
         static const auto pointRawOverride = mainParityOverride(L"OGSR_N8_POINT_RAW");
         static const auto heightFogOverride = mainParityOverride(L"OGSR_N8_MAIN_HEIGHT_FOG");
@@ -10725,6 +10747,7 @@ private:
         // N7 local (L): the per-view capture alongside the target; the
         // shared depth array itself is released separately at idle.
         target.localCapture.reset();
+        target.cones.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();
         target = Target{};

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../xrRender/du_cone.h"
+#include "../../Include/r5_diag_gate.h"
 
 void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 {
@@ -159,6 +160,15 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
 
     //if (falloff <= 0.f)
     //    return;
+
+    // To compare with native's list (R5CONE, level_local_bridge.h).
+    static const bool logged = r5_diag_gate::has("-r5_cone_log");
+    if (logged)
+        Msg("R4CONE %u %s type=%u pos=%.3f,%.3f,%.3f range=%.3f reach=%.3f color=%.4f,%.4f,%.4f", Device.dwFrame,
+            RImplementation.IsRenderingPipScope() ? "pip" : "main", static_cast<unsigned>(L->flags.type), L->position.x,
+            L->position.y, L->position.z, L->range, L->m_volumetric_distance * L->range,
+            L->color.r * L->m_volumetric_intensity, L->color.g * L->m_volumetric_intensity,
+            L->color.b * L->m_volumetric_intensity);
 
     phase_vol_accumulator(cmd_list, false);
 

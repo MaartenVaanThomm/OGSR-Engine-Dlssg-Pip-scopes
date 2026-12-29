@@ -73,6 +73,7 @@
 #include <vector>
 
 #include "../../Include/level_local.h"
+#include "../../Include/r5_diag_gate.h"
 #include "level_interactive.h"
 #include "../xrRender/r5_options.h"
 #include "../xrRender/light_package.h"
@@ -149,6 +150,38 @@ struct ContextGuard
 };
 
 } // namespace detail
+
+// Light cone of one lamp, as R4's accum_volumetric draws it (r4_rendertarget_accum_spot.cpp). R4 drops a
+// lamp without shadow casters before that call, light and cone alike.
+// Light cones by Claude Opus 5.6 (T3 Code).
+inline void addCone(light* L, uint32_t idx, uint32_t dev, bool pip, level_local::Volume& volume)
+{
+    const level_shadow::Cascade& graph = volume.graph;
+    if (!L->flags.bVolumetric || (graph.statics.empty() && graph.treeBatches == 0 && graph.dynamic == 0))
+        return;
+    L->xform_calc();
+    // Device.mProject carries no TAA offset, like R4's own cone draw.
+    Fmatrix wvp;
+    wvp.mul(Device.mView, L->m_xform);
+    wvp.mulA_44(Device.mProject);
+    static_assert(sizeof(volume.cone.wvp) == sizeof(wvp), "the cone matrix must copy 16 words");
+    level_cone::Cone cone;
+    std::memcpy(cone.wvp, &wvp, sizeof(cone.wvp));
+    cone.color[0] = L->color.r * L->m_volumetric_intensity;
+    cone.color[1] = L->color.g * L->m_volumetric_intensity;
+    cone.color[2] = L->color.b * L->m_volumetric_intensity;
+    const float reach = L->m_volumetric_distance * L->range;
+    cone.invDistance2 = 1.f / (reach * reach);
+    cone.active = level_cone::usable(cone);
+    if (cone.active)
+        volume.cone = cone;
+    // To compare the drawn list with R4's, which logs R4CONE.
+    static const bool logged = r5_diag_gate::has("-r5_cone_log");
+    if (logged)
+        Msg("R5CONE %u %s %u drawn=%d type=%u pos=%.3f,%.3f,%.3f range=%.3f reach=%.3f color=%.4f,%.4f,%.4f", dev,
+            pip ? "pip" : "main", idx, cone.active ? 1 : 0, static_cast<unsigned>(L->flags.type), L->position.x,
+            L->position.y, L->position.z, L->range, reach, cone.color[0], cone.color[1], cone.color[2]);
+}
 
 // One shadowed candidate in sorted order: validate its live shader and pixel
 // stages, walk its graph on a fresh context and append the volume. False on
@@ -376,6 +409,8 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
     static_assert(sizeof(volume.lmap) == sizeof(m_Lmap), "lmap receiver must copy 16 words");
     std::memcpy(volume.shadow, &m_Shadow, sizeof(volume.shadow));
     std::memcpy(volume.lmap, &m_Lmap, sizeof(volume.lmap));
+    if (stream.cones)
+        addCone(L, idx, dev, pip, volume);
     stream.volumes.push_back(std::move(volume));
     return true;
 }
@@ -434,6 +469,13 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "smapsize_unpinned");
             return;
+        }
+        out.local.cones = ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS);
+        if (out.local.cones)
+        {
+            // R4 pos_decompression_params.
+            out.local.coneTan[1] = tanf(deg2rad(Device.fFOV / 2.f));
+            out.local.coneTan[0] = out.local.coneTan[1] / Device.fASPECT;
         }
         // Cull pin (blender_deffer_flat.cpp, Blender_BmmD.cpp SE_R2_SHADOW_LIGHTS):
         // SMAP_2SIDE on, SMAP_LIGHTS_2SIDE off.
