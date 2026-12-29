@@ -25,6 +25,7 @@ protected:
     LPCSTR m_section;
 
 private:
+    u32 m_completed_saves{};
     void prepare_objects_for_save();
     void load(void* buffer, const u32& buffer_size, LPCSTR file_name);
 
@@ -34,6 +35,7 @@ public:
     bool load(LPCSTR save_name = 0);
     void save(LPCSTR save_name = 0, bool update_name = true);
     void save(NET_Packet& net_packet);
+    u32 completed_saves() const { return m_completed_saves; }
     IC LPCSTR save_name(BOOL bLoaded);
 };
 

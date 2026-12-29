@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // CPU-only tests for the N6.4 console-save thumbnail queue and the bounded flat UI reference
@@ -65,6 +66,25 @@ level_ui::Frame frameOf(std::vector<level_ui::Draw> draws)
     return f;
 }
 } // namespace
+
+TEST(VkFlatSave, ForgetOnlyOverwrittenPreviewWhileDrawRetainsImage)
+{
+    auto preview = std::make_shared<level_ui::Image>();
+    preview->rgba.resize(16);
+    auto other = std::make_shared<level_ui::Image>();
+    other->rgba.resize(8);
+    std::unordered_map<std::string, std::shared_ptr<const level_ui::Image>> cache{
+        {"stalker - quicksave", preview}, {"other", other}};
+    uint64_t bytes = 24;
+    const auto draw = cache.at("stalker - quicksave");
+    preview.reset();
+    vk_flat_save::forgetPreview(cache, bytes, "stalker - quicksave");
+    CHECK(cache.size() == 1 && cache.at("other") == other);
+    CHECK(bytes == 8);
+    CHECK(draw->rgba.size() == 16 && draw.use_count() == 1);
+    vk_flat_save::forgetPreview(cache, bytes, "stalker - quicksave");
+    CHECK(bytes == 8);
+}
 
 TEST(VkFlatSave, AcceptsRealisticSavePaths)
 {

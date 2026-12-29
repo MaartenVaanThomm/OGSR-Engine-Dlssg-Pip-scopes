@@ -10,6 +10,7 @@
 #include "level_interactive.h"
 #include "../../Include/vk_sequence_movie.h"
 #include "../../Include/vk_ui_seq.h"
+#include "../../Include/vk_flat_save.h"
 #include "../../xr_3da/xrTheora_Surface.h"
 
 #include <DirectXTex.h>
@@ -297,6 +298,13 @@ public:
         outWidth = movie.paddedWidth;
         outHeight = movie.paddedHeight;
         return true;
+    }
+
+    void InvalidateSave(const std::string& name)
+    {
+        ddsExtents.erase(name);
+        auto& images = level_ui_images::state();
+        vk_flat_save::forgetPreview(images.cache, images.bytes, name);
     }
 
     void Clear()

@@ -18,6 +18,7 @@
 #include <cstring>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 
 extern ENGINE_API Fvector2 g_current_font_scale;
 
@@ -43,6 +44,9 @@ struct UiStats
 
 UiStats stats;
 std::unordered_map<std::string, UiTexture> textures;
+// Only slots that actually had an old DDS. A dialog can keep its shader
+// across save and reset. Vanilla selects ui_noise for a missing slot image.
+std::unordered_set<std::string> retiredSavePictures;
 vk_flat_collect::FlatState flat;
 
 std::string NormalizeName(LPCSTR name)
@@ -206,12 +210,15 @@ public:
     void SetShader(IUIShader& shader) override
     {
         auto& uiShader = static_cast<VkShader&>(shader);
+        static const std::string noPicture = "ui\\ui_noise";
+        const auto& textureName = !retiredSavePictures.empty() && retiredSavePictures.find(uiShader.textureName) != retiredSavePictures.end()
+            ? noPicture : uiShader.textureName;
         vk_sequence_movie::shared<CTheoraSurface>.prepared = nullptr;
         if (!level_ui_tap::collecting())
         {
             level_ui_collect::clear_ui_shader();
             flat.ResetActive();
-            currentTexture = uiShader.inited() ? GetTexture(flat.FrameName(uiShader.textureName), vk_ui::ImageUse::color) : UiTexture{};
+            currentTexture = uiShader.inited() ? GetTexture(flat.FrameName(textureName), vk_ui::ImageUse::color) : UiTexture{};
             return;
         }
 
@@ -249,7 +256,7 @@ public:
         {
             uint32_t width = 0;
             uint32_t height = 0;
-            const std::string image = flat.FrameName(uiShader.textureName);
+            const std::string image = flat.FrameName(textureName);
             flat.ResolveDdsExtent(image, width, height);
             flat.SetActiveTexture(image, width, height);
         }
@@ -669,6 +676,24 @@ const char* VkShaderTexture(const IUIShader* shader) { return static_cast<const 
 void VkDestroyShader(IUIShader* shader) { xr_delete(shader); }
 void VkDestroyFont(IFontRender* font) { xr_delete(font); }
 
+void level_ui_tap::invalidateSave(const char* filename)
+{
+    const auto name = NormalizeName(filename);
+    if (name.empty())
+        return;
+    retiredSavePictures.insert(name);
+    flat.InvalidateSave(name);
+    // Outside flat collection, the loading UI caches module handles separately.
+    // The module retains submitted images in their frame slots.
+    const auto key = std::to_string(static_cast<unsigned>(vk_ui::ImageUse::color)) + ':' + name;
+    if (const auto it = textures.find(key); it != textures.end())
+    {
+        if (it->second.handle && vk_game::api)
+            vk_game::api->release(it->second.handle);
+        textures.erase(it);
+    }
+}
+
 void VkClearFlatUiCache()
 {
     flat.Clear();
@@ -697,6 +722,7 @@ void VkRetireUiCache()
 
 void VkReleaseUi()
 {
+    retiredSavePictures.clear();
     ui.DestroyUIGeom();
     flat.Clear();
     if (vk_game::api)

@@ -39,6 +39,8 @@ void game();
 // Begin the paused-menu UI capture. Called from CMainMenu::OnRender
 // immediately before DoRenderDialogs().
 void menu();
+// The slot's filename including .dds, without its directory.
+void invalidateSave(const char* filename);
 // Exact-parsed -level_ui_exit_menu: true only on an armed valid mode with
 // the switch present exactly once. MainMenu.cpp tests only this value for
 // the auto-quit gate, never a substring of the raw command line.

@@ -21,6 +21,18 @@ namespace vk_flat_save
 constexpr uint32_t kMaxExtent = 16384u; // same bound as level_ui::validate
 constexpr size_t kMaxPath = 519;        // engine string_path is 520 bytes including the nul
 
+// The UI cache owns one reference. Existing draws keep theirs until retirement.
+// Only account for the immutable image stored under this normalized slot name.
+template <typename Cache>
+void forgetPreview(Cache& images, uint64_t& bytes, const std::string& slot)
+{
+    const auto it = images.find(slot);
+    if (it == images.end())
+        return;
+    bytes -= it->second->rgba.size();
+    images.erase(it);
+}
+
 // The requested file name from FS.update_path("$game_saves$", ...) + ".dds": a drive absolute
 // or UNC path, printable, no wildcard or stream syntax and no parent-directory component.
 // Anything else is rejected rather than normalised, because the bridge creates exactly this

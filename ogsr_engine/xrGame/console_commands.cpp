@@ -32,6 +32,8 @@
 #include "zone_effector.h"
 #include "GameTask.h"
 #include "MainMenu.h"
+#include "../Include/vk_game_api.h"
+#include "../xr_3da/vk_startup.h"
 #include "saved_game_wrapper.h"
 #include "level_graph.h"
 #include "cameralook.h"
@@ -561,6 +563,10 @@ public:
         CTimer timer;
         timer.Start();
 #endif
+        // The local server handles M_SAVE_GAME synchronously, including quicksaves.
+        const bool native = vk_game::live && vk_startup::options.collect && vk_startup::options.interactive;
+        const auto* storage = native ? ai().get_alife() : nullptr;
+        const u32 before = storage ? storage->completed_saves() : 0;
         if (!xr_strlen(S))
         {
             strconcat(sizeof(S), S, Core.UserName, "_", "quicksave");
@@ -584,6 +590,9 @@ public:
             net_packet.w_u8(1);
             Level().Send(net_packet, net_flags(TRUE));
         }
+        if (native && (!storage || storage->completed_saves() == before))
+            return;
+
 #ifdef DEBUG
         Msg("Game save overhead  : %f milliseconds", timer.GetElapsed_sec() * 1000.f);
 #endif
@@ -593,6 +602,12 @@ public:
         strconcat(sizeof(save_name), save_name, *CStringTable().translate("st_game_saved"), ": ", S);
         _s->wnd()->SetText(save_name);
 
+        if (native)
+        {
+            // A deferred screenshot would skip the paused menu's UI capture.
+            Msg("R5VK collect NOT DRAWN save_thumbnail");
+            return;
+        }
         strcat_s(S, ".dds");
         FS.update_path(S1, "$game_saves$", S);
 
