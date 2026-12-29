@@ -12,6 +12,7 @@
 #include <cstring>
 #include <map>
 #include <tuple>
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -158,7 +159,7 @@ private:
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         const auto compile = [](const char* entry, const char* target, Microsoft::WRL::ComPtr<ID3DBlob>& out) {
-            return D3DCompile(kDynamicWallmarkShader, sizeof(kDynamicWallmarkShader) - 1,
+            return r5_shader::compile(kDynamicWallmarkShader, sizeof(kDynamicWallmarkShader) - 1,
                 "r5_native_dynamic_wallmark.h", nullptr, nullptr, entry, target, flags, 0, &out, nullptr);
         };
         HRESULT hr = compile("VSMain", "vs_5_0", vs_);
@@ -254,7 +255,7 @@ private:
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
         Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
-        const HRESULT hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pso));
+        const HRESULT hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&pso));
         if (FAILED(hr))
             return hr;
         out = pso.Get();

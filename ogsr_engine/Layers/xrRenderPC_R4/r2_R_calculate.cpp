@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "../xrRender/r5_options.h"
 #include "../../Include/r5_audit.h"
 #include "../../xr_3da/ps_instance.h"
@@ -7,11 +8,13 @@
 #include "../../xr_3da/XR_IOConsole.h"
 #include "../../xr_3da/xr_ioc_cmd.h"
 #include "../../xr_3da/environment.h"
+#include "../../xr_3da/Rain.h"
 #include "../../xrGame/pip_bench.h" // SPipBenchSnapshot (shared with the bench in xrGame\pip_bench.cpp)
 #include "../../Include/pip_dlssg_math.h" // PipLensTight / PipLensSetSteady (r_3dss_pip_opt_lens_bounds)
 #include "../xrRender/PipEyecup.h" // PipLensPrevDiscs: previous frame's lens registration
 #include "../xrRenderDX10/level_live_mode.h"
 #include "level_opaque_control.h"
+#include "level_live_bridge.h" // M4 1c: pollRecovery
 #include "level_lighting_bridge.h" // N7 M1 lighting input producer: pinned sun gate
 #include "r4_attachment.h"
 
@@ -649,7 +652,7 @@ static bool PipLensTraceEnabled()
 {
     static const bool enabled = [] {
         int argc = 0;
-        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        auto argv = r5_diag_gate::argv(&argc);
         bool found = false;
         if (argv) {
             for (int i = 1; i < argc; ++i)
@@ -967,6 +970,9 @@ void CRender::RenderPipScopePass()
 
 void CRender::Calculate()
 {
+    // M4 1c: a lost view is tried again between frames, never in the middle of one.
+    if (static u32 polled = u32(-1); std::exchange(polled, Device.dwFrame) != Device.dwFrame)
+        level_live_bridge::pollRecovery();
     if (!g_pGameLevel)
         return;
 
@@ -1056,6 +1062,8 @@ void CRender::CalculateInternal()
 
     if ((m_bRenderingPipScope || !m_bPipScopeReady) && ps_r2_ls_flags.test(R2FLAG_EXP_MT_RAIN))
     {
+        if (CEffect_Rain* rain = g_pGamePersistent->Environment().eff_Rain)
+            rain->m_refPip = m_bRenderingPipScope;
         g_pGamePersistent->Environment().StartCalculateAsync();
     }
 

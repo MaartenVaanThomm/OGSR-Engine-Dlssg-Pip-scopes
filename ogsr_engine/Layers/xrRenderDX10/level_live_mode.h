@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // N3 live-mode gate: true only on a native renderer started with the exact
 // case-sensitive -level_live token. The token parse is cached once; the
 // g_r5_native check stays live so late renderer selection is honoured.
@@ -17,7 +18,7 @@ namespace r5 {
 inline bool legacyN7Mode() {
     static const bool token = [] {
         int argc = 0;
-        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        LPWSTR* const argv = r5_diag_gate::argv(&argc);
         if (!argv) return false;
         for (int i = 1; i < argc; ++i) {
             if (std::wcscmp(argv[i], L"-level_legacy_n7") == 0) {
@@ -34,7 +35,7 @@ inline bool legacyN7Mode() {
 inline bool liveStaticMode() {
     static const bool levelLiveToken = [] {
         int argc = 0;
-        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        LPWSTR* const argv = r5_diag_gate::argv(&argc);
         if (!argv) return false;
         for (int i = 1; i < argc; ++i) {
             if (std::wcscmp(argv[i], L"-level_live") == 0) {

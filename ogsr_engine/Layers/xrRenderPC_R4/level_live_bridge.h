@@ -1,4 +1,6 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
+#include "level_recover_bridge.h"
 #include "../xrRenderDX10/r5_native_sampler.h"
 #include "../xrRender/r5_options.h"
 #include <psapi.h>
@@ -209,6 +211,10 @@
 #include "../../Include/level_forward.h" // N7 M4 fx forward static stream
 #include "../../Include/level_equipment.h" // N7 M4 B primary HUD equipment stream + validator
 #include "../../Include/level_surface.h"
+#include "../../xr_3da/IGame_Level.h"
+#include "../../Include/level_peaks.h"
+#include "../../Include/level_flare.h"
+#include "../../Include/level_setting_rows.h"
 #include "../../Include/level_pip_cutout.h"
 #include "../../Include/level_static_aref.h"
 #include "../../Include/level_foliage.h"
@@ -355,8 +361,7 @@ struct State {
 // code and the token have no effect there.
 inline bool faultArmed() {
     static const bool armed = [] {
-        const char* cmd = GetCommandLineA();
-        return cmd != nullptr && std::strstr(cmd, "-level_fault") != nullptr;
+        return r5_diag_gate::has("-level_fault");
     }();
     return armed;
 }
@@ -367,9 +372,19 @@ inline State& state() {
     return s;
 }
 
-inline void fail(const char* token) {
+inline level_recover::Retry& retry() {
+    static level_recover::Retry value;
+    return value;
+}
+
+inline void lose(const char* token, level_recover::Cause cause) {
     State& s = state();
+    if (level_recover::parseDepth())
+        cause = level_recover::Cause::fatal; // a refused command line
+    if (cause == level_recover::Cause::fatal)
+        level_recover::latch().fatal(); // also when the view is already lost
     if (s.failed) return;
+    const bool again = level_recover::latch().lose(cause) && level_recover::policy();
     s.failed = true;
     s.collecting = false;
     // N7 M1 weather (D): any poisoned run drops the shared weather image
@@ -393,18 +408,81 @@ inline void fail(const char* token) {
     level_grass_bridge::clear();
     level_reticle_bridge::onFailure();
     r5::discardOrphanLiveViews();
-    Msg("LEVELIVE error %s", token ? token : "unknown");
+    // Anything but refused content keeps its error row, retried or not.
+    if (cause != level_recover::Cause::content || !again)
+        Msg("LEVELIVE error %s", token ? token : "unknown");
+    if (again) {
+        retry().lose(Device.dwTimeContinual);
+        Msg("R5DROP %u view family=live reason=%s retry_ms=%u count=%u", Device.dwFrame,
+            token ? token : "unknown", retry().waitMs, retry().losses);
+        return;
+    }
+    retry().clear();
+    if (level_recover::policy() && !level_recover::latch().terminal)
+        Msg("R5DROP %u view family=live reason=off_until_level_load count=%u", Device.dwFrame, retry().losses);
+}
+
+// The default: the view is thrown away and, under the policy, built again a few times per level.
+inline void fail(const char* token) {
+    lose(token, level_recover::Cause::view);
+}
+
+// Never retried: device and backend loss, submission, resources, exceptions, command line.
+inline void fatal(const char* token) {
+    lose(token, level_recover::Cause::fatal);
+}
+
+// Content native cannot build into a view: only this view is lost and tried again later.
+inline void refuseView(const char* token) {
+    lose(token, level_recover::Cause::content);
+}
+
+// M4 1c: forget a recoverable failure so the next view is built from scratch.
+inline void recover() {
+    State& s = state();
+    s.failed = false;
+    s.collecting = false;
+    s.open = false;
+    s.draws.clear();
+    s.trees.clear();
+    s.staticMaterial.clear();
+    s.staticGloss.clear();
+    s.staticArefPasses.clear();
+    s.sequencerBridgeGeneration = 0xffffffffu; // history is stale: the next view cuts it
+    s.hasPrevViewProjection[0] = s.hasPrevViewProjection[1] = false;
+    level_rigid_bridge::recover();
+    level_skin_bridge::recover();
+    level_hands_bridge::recover();
+    level_equipment_bridge::recover();
+    level_lighting_bridge::recover();
+}
+
+// R4 resets its temporal history on a frame that renders no scene; the native
+// sequencer has to drop its own, or the next frame blends the old image.
+inline void dropHistory() {
+    State& s = state();
+    s.frameSequencer.dropHistory(level_frame::ViewId::Main);
+    s.frameSequencer.dropHistory(level_frame::ViewId::Pip);
+}
+
+// Called once per device frame, before anything collects.
+inline void pollRecovery() {
+    if (!level_recover::policy() || level_recover::latch().terminal || !retry().due(Device.dwTimeContinual))
+        return;
+    recover();
+    Msg("R5DROP %u view family=live reason=retry count=%u", Device.dwFrame, retry().losses);
 }
 
 inline void initOnce() {
     State& s = state();
     if (s.parsed) return;
     s.parsed = true;
+    const level_recover::ParseGuard guard{s.failed};
 
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv) {
-        fail("command_line_parse_failed");
+        fatal("command_line_parse_failed");
         return;
     }
 
@@ -592,9 +670,41 @@ inline bool collecting() {
     return state().collecting;
 }
 
+inline level_setting_rows::Seen& settingRowsSeen()
+{
+    static level_setting_rows::Seen seen;
+    return seen;
+}
+
+// N8 M4 A11: one R5PEAK row. Demand above cap is a refused list.
+inline void logPeakRow(const level_peaks::Row& row)
+{
+    Msg("R5PEAK %u level=%s view=%s list=%s demand=%zu cap=%zu over=%d final=%d", Device.dwFrame,
+        row.level, row.pip ? "pip" : "main", row.list, row.demand,
+        row.cap, row.over ? 1 : 0, row.final ? 1 : 0);
+}
+
+inline void logSettingRows(u32 frame);
+
 inline void onLevelLoad() {
+    level_peaks::configure(HW.nativeOnly ? &logPeakRow : nullptr,
+        [] { return !!RImplementation.m_bRenderingPipScope; });
+    level_peaks::setLevel(g_pGameLevel ? g_pGameLevel->name().c_str() : nullptr);
+    level_flare::sharedCache<level_post_pp::NoiseImage>().forgetFailures();
+    settingRowsSeen().reset();
+    // Also at load, so a level that stops before its first main view has them.
+    if (HW.nativeOnly)
+        logSettingRows(Device.dwFrame);
     initOnce();
     State& s = state();
+    // A level load always starts over after a recoverable failure.
+    if (level_recover::policy() && s.failed && !level_recover::latch().terminal)
+        recover();
+    level_recover::latch().levelLoaded();
+    retry().clear();
+    level_recover::omissionRows().reset();
+    level_recover::detailRows().reset();
+    level_preview::rows().reset();
     if (!s.enabled || s.failed) return;
     if (!level_catalog::instance().active) {
         fail("catalog_not_active");
@@ -647,29 +757,58 @@ inline void onLevelLoad() {
     level_lighting_bridge::onLevelLoad();
 }
 
+inline level_setting_rows::Silent silentSettings()
+{
+    level_setting_rows::Silent s;
+    s.dlssg = ps_r_dlssg_mode != DLSSG_MODE_OFF;
+    s.dlssgMode = ps_r_dlssg_mode == DLSSG_MODE_4X ? "4x" : ps_r_dlssg_mode == DLSSG_MODE_3X ? "3x" : "2x";
+    s.sunDetails = !!ps_r2_ls_flags.test(R2FLAG_SUN_DETAILS);
+    const auto copy = [](float (&out)[4], const Fvector4& in) {
+        out[0] = in.x, out[1] = in.y, out[2] = in.z, out[3] = in.w;
+    };
+    copy(s.grassShadows, ps_ssfx_grass_shadows);
+    s.bloomThreshold = ps_r2_ls_bloom_threshold;
+    s.bloomThresholdDefault = FS.path_exist(fsgame::game_weathers) ? 1e-5f : 1.f;
+    s.bloomSpeed = ps_r2_ls_bloom_speed;
+    s.parallaxRange = ps_r2_df_parallax_range;
+    s.smapLowLod = !!ps_r2_ls_flags_ext.test(R2FLAGEXT_SMAP_LOW_LOD);
+    s.wireframe = !!ps_r2_ls_flags_ext.test(R2FLAGEXT_WIREFRAME);
+    s.anisoSmap = ps_r__tf_Anisotropic_SMAP;
+    s.tessellation = !!ps_r2_ls_flags_ext.test(R2FLAGEXT_ENABLE_TESSELLATION);
+    s.dlssSelected = ps_r_pp_aa_mode == DLSS;
+    s.fsr3Selected = ps_r_pp_aa_mode == FSR3;
+    s.dlssQuality = ps_r_dlss_quality;
+    s.dlssQualityNative = ps_r_dlss_quality == DLSS_QUALITY_DLAA;
+    s.fsr3Quality = ps_r_fsr3_quality;
+    s.fsr3QualityNative = ps_r_fsr3_quality == FSR3_QUALITY_NATIVE_AA;
+    s.dlssPreset = ps_r_dlss_preset;
+    s.dlssPresetDefault = ps_r_dlss_preset == 0; // NVSDK_NGX_DLSS_Hint_Render_Preset_Default
+    s.scale3dss = ps_r_dlss_3dss_scale_factor;
+    s.hudRaindrops = !!psDeviceFlags.test(rs_SSFX_HUD_RAINDROPS);
+    copy(s.hudDrops1, ps_ssfx_hud_drops_1_cfg);
+    copy(s.hudDrops2, ps_ssfx_hud_drops_2_cfg);
+    return s;
+}
+
 // Lead items 202 and 203: one row per substituted setting and per named limit,
 // the first time it is seen. checkrun fails a run with a "setting" row unless the
 // run declares that setting deliberate; "limit" rows are notes.
 inline void logSettingRows(u32 frame)
 {
-    static uint64_t logged = 0;
-    unsigned bit = 0;
+    auto& seen = settingRowsSeen();
     const auto setting = [&](bool active, const char* name, double value, double used) {
-        const uint64_t mask = 1ull << bit++;
-        if (active && r5_options::substitute() && !(logged & mask))
-        {
-            logged |= mask;
+        if (seen.due(name, active && r5_options::substitute(), level_setting_rows::text(value)))
             Msg("R5OMIT %u setting option=%s value=%g used=%g", frame, name, value, used);
-        }
     };
     const auto limit = [&](bool active, const char* name) {
-        const uint64_t mask = 1ull << bit++;
-        if (active && !(logged & mask))
-        {
-            logged |= mask;
+        if (seen.due(name, active, {}))
             Msg("R5OMIT %u limit name=%s", frame, name);
-        }
     };
+    level_setting_rows::silent(silentSettings(), [&](const char* command, bool active, const std::string& value) {
+        // The key is apart from the setting rows above: a command may have both.
+        if (seen.due((std::string("ignored:") + command).c_str(), active, value))
+            Msg("R5OMIT %u limit name=%s_not_applied value=%s", frame, command, value.c_str());
+    });
     // Lead item 224: the bias each grade and post pass was built with.
     static unsigned seenGrade = 0, seenPostPp = 0;
     const auto built = [frame](const r5_sampler::Built& pass, unsigned& seen, const char* name) {
@@ -720,9 +859,14 @@ inline void logSettingRows(u32 frame)
     limit(ps_r_pp_aa_mode == SMAA, "smaa_not_applied");
     limit(extra(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare, "old_style_flare_not_drawn");
     limit(ps_r__tf_Mipbias_SMAP != 0.f, "smap_mipbias_not_applied"); // lead item 224
+    // Developer overlays that draw through D3D11 are skipped at their draw sites in native.
+    limit(HW.nativeOnly && psDeviceFlags.test(rsOcclusionDraw), "rs_occ_draw_not_drawn");
+    limit(HW.nativeOnly && g_stats_flags.is(st_sound), "snd_stats_not_drawn");
     limit(true, "fixed_sampler_ui_puddle_storm_wet_reticle");
-    limit(sampler.anisotropy != static_cast<uint32_t>(std::clamp(ps_r__tf_Anisotropic, 1, 16)) ||
-            sampler.mipBias != ps_r__tf_Mipbias,
+    // The sampler is only known once the level's textures are built.
+    limit(level_texture::instance().ready &&
+            (sampler.anisotropy != static_cast<uint32_t>(std::clamp(ps_r__tf_Anisotropic, 1, 16)) ||
+                sampler.mipBias != ps_r__tf_Mipbias),
         "sampler_change_applies_at_next_level_load");
 }
 
@@ -738,7 +882,7 @@ inline void releaseDynamicCaches()
     // GPU first: it must be idle before the CPU copies it was fed from go away.
     if (!r5::releaseLiveCaches())
     {
-        fail("release_caches_failed");
+        fatal("release_caches_failed");
         return;
     }
     level_model_bridge::clearCaches();
@@ -752,6 +896,7 @@ inline void releaseDynamicCaches()
 }
 
 inline void onLevelUnload() {
+    level_peaks::flush(true);
     State& s = state();
     s.visuals.clear();
     s.trees.clear();
@@ -827,6 +972,14 @@ inline void rejectScope() {
 }
 
 inline void consider(const level_live::Candidate& in) {
+    if (state().collecting && level_recover::inject(level_recover::Step::draw)) {
+        level_recover::report("draw", "static", "injected");
+        return;
+    }
+    const auto refuse = [](const char* token) {
+        if (!level_recover::dropDraw("static", token))
+            fail(token);
+    };
     State& s = state();
     if (!s.collecting || s.failed) return;
 
@@ -836,7 +989,7 @@ inline void consider(const level_live::Candidate& in) {
     const level_live::Outcome outcome =
         level_live::classify(level_catalog::instance(), in, identity, draw, error, s.surfaceActive);
     if (outcome == level_live::Outcome::Error) {
-        fail(error.empty() ? "classify_failed" : error.c_str());
+        refuse(error.empty() ? "classify_failed" : error.c_str());
         return;
     }
     if (outcome != level_live::Outcome::Selected) return;
@@ -852,7 +1005,7 @@ inline void consider(const level_live::Candidate& in) {
         return;
     }
     if (s.draws.size() >= static_cast<size_t>(UINT32_MAX)) {
-        fail("ordinal_overflow");
+        refuse("ordinal_overflow");
         return;
     }
     draw.ordinal = static_cast<uint32_t>(s.draws.size());
@@ -860,10 +1013,14 @@ inline void consider(const level_live::Candidate& in) {
 }
 
 inline void considerProgressive(const void* key, level_live::ProgressiveQuery query) {
+    const auto refuse = [](const char* token) {
+        if (!level_recover::dropDraw("static", token))
+            fail(token);
+    };
     State& s = state();
     if (!s.collecting || s.failed) return;
     if (!key) {
-        fail("null_visual");
+        refuse("null_visual");
         return;
     }
 
@@ -881,7 +1038,10 @@ inline void considerProgressive(const void* key, level_live::ProgressiveQuery qu
     level_live::ProgressiveDraw chosen{};
     std::string error;
     if (!level_live::selectProgressive(level_catalog::instance(), query, chosen, error, s.surfaceActive)) {
-        fail(error.empty() ? "progressive_select_failed" : error.c_str());
+        if (error == "invalid_generation" || error == "catalog_not_ready")
+            fail(error.c_str());
+        else
+            refuse(error.empty() ? "progressive_select_failed" : error.c_str());
         return;
     }
     if (query.generation != s.generation || s.generation == 0) {
@@ -889,7 +1049,7 @@ inline void considerProgressive(const void* key, level_live::ProgressiveQuery qu
         return;
     }
     if (s.progressiveCount == UINT32_MAX) {
-        fail("progressive_overflow");
+        refuse("progressive_overflow");
         return;
     }
     level_live::hashProgressiveDraw(s.progressive, chosen);
@@ -900,7 +1060,7 @@ inline void considerProgressive(const void* key, level_live::ProgressiveQuery qu
     // traversal. Zero-triangle decisions stay LEVELLOD-only.
     if (s.surfaceActive && chosen.indexCount != 0) {
         if (s.draws.size() >= static_cast<size_t>(UINT32_MAX)) {
-            fail("ordinal_overflow");
+            refuse("ordinal_overflow");
             return;
         }
         level_view::Draw draw = level_live::progressiveSurfaceDraw(query, chosen);
@@ -929,13 +1089,13 @@ inline bool treeParityEligible(bool deferred, bool foliage) {
 
 inline wchar_t treeParityOverride(const wchar_t* name) {
     wchar_t value[2]{};
-    return GetEnvironmentVariableW(name, value, 2) == 1 ? value[0] : L'\0';
+    return r5_diag_gate::envW(name, value, 2) == 1 ? value[0] : L'\0';
 }
 
 inline bool staticArefRequested(bool pip, bool deferred) {
     static const wchar_t overrideValue = treeParityOverride(L"OGSR_N8_STATIC_AREF");
-    static const bool syntheticPost = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
-        std::strstr(GetCommandLineA(), "-ptt");
+    static const bool syntheticPost = r5_diag_gate::has("-level_post_trace_test") ||
+        r5_diag_gate::has("-ptt");
     return level_static_aref::enabled(pip, state().native, deferred, state().gradePresent,
         r5::legacyN7Mode(), overrideValue, r5::liveStaticMode(), syntheticPost);
 }
@@ -1020,15 +1180,19 @@ constexpr uint32_t kTreePmType = 11u;
 // slide window (absolute start iBase + offset, real num_verts/num_tris) for
 // PM. Zero-triangle window decisions only bump zeroTriangles. Fails closed.
 inline void considerTree(TreeCandidate in, const level_pip_wind::Binding& wind) {
+    const auto refuse = [](const char* token) {
+        if (!level_recover::dropDraw("tree", token))
+            fail(token);
+    };
     State& s = state();
     if (!s.collecting || s.failed || !s.foliageActive) return;
     if (!in.key) {
-        fail("null_visual");
+        refuse("null_visual");
         return;
     }
     const auto found = s.visuals.find(in.key);
     if (found == s.visuals.end()) {
-        fail("unmapped_level_visual");
+        refuse("unmapped_level_visual");
         return;
     }
     const Binding& binding = found->second;
@@ -1037,11 +1201,11 @@ inline void considerTree(TreeCandidate in, const level_pip_wind::Binding& wind) 
         return;
     }
     if (in.type != binding.type || in.shaderId != binding.shaderId) {
-        fail("visual_meta_mismatch");
+        refuse("visual_meta_mismatch");
         return;
     }
     if (in.type != kTreeStType && in.type != kTreePmType) {
-        fail("not_tree_visual");
+        refuse("not_tree_visual");
         return;
     }
 
@@ -1052,69 +1216,69 @@ inline void considerTree(TreeCandidate in, const level_pip_wind::Binding& wind) 
     }
     const level_catalog::VisualEntry* entry = catalog.findVisual(binding.visual);
     if (!entry) {
-        fail("visual_not_in_catalog");
+        refuse("visual_not_in_catalog");
         return;
     }
     if (entry->levelIndex != binding.visual ||
         entry->type != in.type ||
         entry->shaderId != in.shaderId) {
-        fail("visual_meta_mismatch");
+        refuse("visual_meta_mismatch");
         return;
     }
     if (!catalog.getShader(entry->shaderId)) {
-        fail("shader_not_in_catalog");
+        refuse("shader_not_in_catalog");
         return;
     }
 
     const level_geometry::GeometryRef& ref = entry->normal.ref;
     if (!ref.valid) {
-        fail("invalid_normal_geometry_ref");
+        refuse("invalid_normal_geometry_ref");
         return;
     }
     if (ref.vbId == level_geometry::unknown ||
         ref.ibId == level_geometry::unknown ||
         ref.vCount == 0) {
-        fail("incomplete_geometry_ids_or_verts");
+        refuse("incomplete_geometry_ids_or_verts");
         return;
     }
     if (!level_view::geometryRefsMatch(ref, in.geom)) {
-        fail("tree_geom_mismatch");
+        refuse("tree_geom_mismatch");
         return;
     }
 
     const level_catalog::VertexBufferMeta* vbMeta = catalog.getVertexBuffer(false, ref.vbId);
     if (!vbMeta) {
-        fail("vb_not_in_catalog");
+        refuse("vb_not_in_catalog");
         return;
     }
     if (vbMeta->layout.stride < 12u) {
-        fail("vb_stride_mismatch");
+        refuse("vb_stride_mismatch");
         return;
     }
     const uint64_t refEndVertex = static_cast<uint64_t>(ref.vBase) + static_cast<uint64_t>(ref.vCount);
     if (refEndVertex > static_cast<uint64_t>(vbMeta->layout.vertexCount) ||
         static_cast<uint64_t>(vbMeta->layout.vertexCount) * static_cast<uint64_t>(vbMeta->layout.stride) >
             static_cast<uint64_t>(vbMeta->byteSize)) {
-        fail("vb_vertex_bounds_exceeded");
+        refuse("vb_vertex_bounds_exceeded");
         return;
     }
     const level_catalog::IndexBufferMeta* ibMeta = catalog.getIndexBuffer(false, ref.ibId);
     if (!ibMeta) {
-        fail("ib_not_in_catalog");
+        refuse("ib_not_in_catalog");
         return;
     }
     if (static_cast<uint64_t>(ibMeta->indexCount) * sizeof(uint16_t) > static_cast<uint64_t>(ibMeta->byteSize)) {
-        fail("ib_index_bounds_exceeded");
+        refuse("ib_index_bounds_exceeded");
         return;
     }
 
     const level_geometry::Selection& sel = in.selection;
     if (!sel.valid || sel.set != level_geometry::GeomSet::normal) {
-        fail("tree_selection_invalid");
+        refuse("tree_selection_invalid");
         return;
     }
     if (in.instances.empty()) {
-        fail("empty_tree_batch");
+        refuse("empty_tree_batch");
         return;
     }
 
@@ -1125,38 +1289,38 @@ inline void considerTree(TreeCandidate in, const level_pip_wind::Binding& wind) 
 
     if (in.type == kTreePmType) {
         if (ref.lodCount == 0) {
-            fail("tree_without_windows");
+            refuse("tree_without_windows");
             return;
         }
         if (sel.lodCount != ref.lodCount) {
-            fail("tree_lod_count_mismatch");
+            refuse("tree_lod_count_mismatch");
             return;
         }
         if (sel.lodId < 0 || static_cast<uint32_t>(sel.lodId) >= ref.lodCount) {
-            fail("tree_lod_out_of_range");
+            refuse("tree_lod_out_of_range");
             return;
         }
         uint32_t winCount = 0;
         const level_catalog::SlideWindow* windows = catalog.getWindows(entry->normal, winCount);
         if (!windows || winCount != ref.lodCount) {
-            fail("windows_missing");
+            refuse("windows_missing");
             return;
         }
         const level_catalog::SlideWindow& window = windows[static_cast<uint32_t>(sel.lodId)];
         if (sel.windowOffset != window.offset ||
             sel.windowVerts != window.num_verts ||
             sel.windowTris != window.num_tris) {
-            fail("tree_window_mismatch");
+            refuse("tree_window_mismatch");
             return;
         }
         if (static_cast<uint64_t>(window.num_verts) > ref.vCount) {
-            fail("tree_window_verts_out_of_range");
+            refuse("tree_window_verts_out_of_range");
             return;
         }
         const uint64_t windowEnd = static_cast<uint64_t>(window.offset) + static_cast<uint64_t>(window.num_tris) * 3u;
         if (windowEnd > ref.iCount ||
             static_cast<uint64_t>(ref.iBase) + windowEnd > static_cast<uint64_t>(ibMeta->indexCount)) {
-            fail("ib_index_bounds_exceeded");
+            refuse("ib_index_bounds_exceeded");
             return;
         }
         if (window.num_tris == 0) {
@@ -1170,11 +1334,11 @@ inline void considerTree(TreeCandidate in, const level_pip_wind::Binding& wind) 
     } else { // ST: full geometry, not progressive
         if (sel.lodId != -1 || sel.lodCount != 0 ||
             sel.windowOffset != 0 || sel.windowVerts != 0 || sel.windowTris != 0) {
-            fail("tree_st_selection_invalid");
+            refuse("tree_st_selection_invalid");
             return;
         }
         if (ref.lodCount != 0) {
-            fail("unexpected_lod_count_on_st");
+            refuse("unexpected_lod_count_on_st");
             return;
         }
         if (ref.iCount == 0) {
@@ -1183,7 +1347,7 @@ inline void considerTree(TreeCandidate in, const level_pip_wind::Binding& wind) 
         }
         const uint64_t drawEnd = static_cast<uint64_t>(ref.iBase) + static_cast<uint64_t>(ref.iCount);
         if (drawEnd > static_cast<uint64_t>(ibMeta->indexCount)) {
-            fail("ib_index_bounds_exceeded");
+            refuse("ib_index_bounds_exceeded");
             return;
         }
         lod = -1;
@@ -1193,7 +1357,7 @@ inline void considerTree(TreeCandidate in, const level_pip_wind::Binding& wind) 
     }
 
     if (s.draws.size() >= static_cast<size_t>(UINT32_MAX)) {
-        fail("ordinal_overflow");
+        refuse("ordinal_overflow");
         return;
     }
     level_view::Draw draw{};
@@ -1221,6 +1385,32 @@ inline void considerTree(TreeCandidate in, const level_pip_wind::Binding& wind) 
 // range. The value arrives validated from level_view::selectStaticMaterial;
 // the bridge re-checks the bound at this boundary and grows the scratch once
 // per accepted draw, in the exact order the draws were appended.
+// A static group whose material, gloss or alpha reference is refused leaves the view as a whole.
+inline bool& staticGroupRefused() {
+    static bool refused = false;
+    return refused;
+}
+
+inline void refuseStaticGroup(const char* token) {
+    if (level_recover::dropDraw("static_material", token))
+        staticGroupRefused() = true;
+    else
+        fail(token);
+}
+
+// Takes back the draws, tree batches and per-draw words appended since first.
+inline void dropStaticGroup(size_t first) {
+    State& s = state();
+    if (!std::exchange(staticGroupRefused(), false) || first > s.draws.size())
+        return;
+    s.draws.resize(first);
+    while (!s.trees.empty() && s.trees.back().ordinal >= first)
+        s.trees.pop_back();
+    if (s.staticMaterial.size() > first) s.staticMaterial.resize(first);
+    if (s.staticGloss.size() > first) s.staticGloss.resize(first);
+    if (s.staticArefPasses.size() > first) s.staticArefPasses.resize(first);
+}
+
 inline void considerStaticMaterial(size_t first, float value) {
     State& s = state();
     if (!s.collecting || s.failed) return;
@@ -1229,7 +1419,7 @@ inline void considerStaticMaterial(size_t first, float value) {
         return;
     }
     if (!std::isfinite(value) || value < level_view::kStaticMaterialMin || value > level_view::kStaticMaterialMax) {
-        fail("static_material_value_range");
+        refuseStaticGroup("static_material_value_range");
         return;
     }
     for (size_t i = first; i < s.draws.size(); ++i)
@@ -1268,7 +1458,7 @@ inline void considerStaticAref(size_t first, const SPass* pass) {
     for (size_t i = first; i < s.draws.size(); ++i) {
         const auto& draw = s.draws[i];
         if (draw.material >= surfaces.size() || draw.material >= textures.materials.size()) {
-            fail("static_aref_material_missing");
+            refuseStaticGroup("static_aref_material_missing");
             return;
         }
         const auto& surface = surfaces[draw.material];
@@ -1280,7 +1470,7 @@ inline void considerStaticAref(size_t first, const SPass* pass) {
         if (!passBase) {
             const CTexture* base = nullptr;
             if (level_gloss_loader::detail::findStage(pass, 0, base) != level_gloss_loader::detail::StageError::None) {
-                fail("static_aref_base_stage_invalid");
+                refuseStaticGroup("static_aref_base_stage_invalid");
                 return;
             }
             passBase = level_gloss_loader::normalizeName(base->cName.c_str());
@@ -1288,7 +1478,7 @@ inline void considerStaticAref(size_t first, const SPass* pass) {
         }
         const auto image = surface.images[0];
         if (passBase->empty() || image >= textures.names.size() || textures.names[image] != *passBase) {
-            fail("static_aref_base_mismatch");
+            refuseStaticGroup("static_aref_base_mismatch");
             return;
         }
         s.staticArefPasses[i] = confirmed;
@@ -1819,7 +2009,7 @@ inline void logSunAccepted(
     const level_local::Stream& local,
     const level_skin::Stream& equipment,
     bool sampled) {
-    for (uint32_t c = 0; c < 3u; ++c) {
+    for (uint32_t c = 0; r5_diag_gate::frameLog() && c < 3u; ++c) {
         const level_shadow::Cascade& cascade = stream.cascades[c];
         std::string line = "LEVELSUN ";
         level_live::appendU32(line, dev);
@@ -2592,7 +2782,12 @@ inline void logSunAccepted(
 template<class Validate, class... Lists>
 inline bool checkEffect(const char* family, Validate validate, Lists&... lists)
 {
-    return level_preview::validateOptional(level_interactive::enabled(), validate, [=] {
+    bool injected = !(lists.empty() && ...) && level_recover::inject(level_recover::Step::stream);
+    return level_preview::validateOptional(level_interactive::enabled(), [&] {
+        return !std::exchange(injected, false) && validate();
+    }, [=] {
+        if (level_recover::policy())
+            level_recover::report("stream", family, "invalid_payload");
         level_preview::omit(level_preview::Issue::OptionalStream, family, "invalid_effect_payload");
     }, lists...);
 }
@@ -2620,6 +2815,13 @@ inline void commit(
         s.staticGloss.clear();
         level_model_bridge::resetView();
         level_equipment_bridge::cancel(pip);
+        // A lost view's producers must not carry a half-open view into the next one.
+        if (s.failed && level_recover::policy() && !level_recover::latch().terminal) {
+            level_rigid_bridge::recover();
+            level_skin_bridge::recover();
+            level_hands_bridge::recover();
+            level_lighting_bridge::recover();
+        }
         return;
     }
 
@@ -3151,7 +3353,9 @@ inline void commit(
     // N7 M4 meadow (D): the frozen portable validator gates the published
     // view on every mode, joined or disabled alike; the inactive path is the
     // cheap empty check every earlier run already satisfies.
-    if (!level_meadow::validate(view.meadow, false)) {
+    const auto meadowValid = [&] { return level_meadow::validate(view.meadow, false); };
+    if (!(level_recover::policy() ? checkEffect("meadow", meadowValid, view.meadow.lods, view.meadow.batches)
+                                  : meadowValid())) {
         fail("meadow_view_validation_failed");
         return;
     }
@@ -3160,7 +3364,7 @@ inline void commit(
 
     if (treeCutoutRequested(view.pip, view.deferred, view.foliage)) {
         // R4 calc_alpha_test clips against the binder's m_taa_jitter.w.
-        (view.pip ? view.pipTreeAlphaRef : view.mainTreeAlphaRef) = ps_r_alphatest_threshold;
+        (view.pip ? view.pipTreeAlphaRef : view.mainTreeAlphaRef) = level_gloss::alphaRef(ps_r_alphatest_threshold);
     }
 
     const bool windRequested = treeWindRequested(view.pip, view.deferred, view.foliage);
@@ -3276,7 +3480,7 @@ inline void commit(
         view.staticGloss = std::move(s.staticGloss);
         if (staticArefRequested(view.pip, view.deferred)) {
             // The R4 m_taa_jitter.w binder supplies this word to calc_alpha_test.
-            const float threshold = ps_r_alphatest_threshold;
+            const float threshold = level_gloss::alphaRef(ps_r_alphatest_threshold);
             if (!level_static_aref::validThreshold(threshold)) {
                 fail("static_aref_threshold_invalid");
                 return;
@@ -3327,8 +3531,11 @@ inline void commit(
     // velocity starts from the zero-motion path instead of blending across.
     // R4's luminance adapts on through a cut, so native exposure does too.
     s.frameSequencer.keepExposure(HW.nativeOnly && !r5::legacyN7Mode());
-    if (HW.nativeOnly && !pip)
+    if (HW.nativeOnly && !pip) {
         logSettingRows(view.frame);
+        level_peaks::setLevel(g_pGameLevel ? g_pGameLevel->name().c_str() : nullptr);
+        level_peaks::flush(false);
+    }
     if (!pip &&
         (Device.vCameraPosition.distance_to_sqr(Device.vCameraPositionSaved) > 25.f ||
          Device.vCameraDirection.dotproduct(Device.vCameraDirectionSaved) < 0.25f)) {
@@ -3423,15 +3630,18 @@ inline void commit(
             ? 2.f * view.frameRecord.jitterX / static_cast<float>(view.width) : 0.f;
         const float jy = view.height > 0
             ? -2.f * view.frameRecord.jitterY / static_cast<float>(view.height) : 0.f;
-        auto applyJitter = [](float m[16], float ox, float oy) {
-            for (int i = 0; i < 4; ++i) {
-                m[i * 4 + 0] += ox * m[i * 4 + 3];
-                m[i * 4 + 1] += oy * m[i * 4 + 3];
-            }
-        };
-        applyJitter(view.viewProjection, jx, jy);
+        level_frame::jitterClip(view.viewProjection, jx, jy);
         if (view.lighting.active)
-            applyJitter(view.lighting.projection, jx, jy);
+            level_frame::jitterClip(view.lighting.projection, jx, jy);
+        // R4's HUD shaders jitter the raster and take velocity from the clips
+        // before jitter: every HUD raster matrix moves, prevHandsProjection
+        // stays unjittered and the HUD velocity writer removes this offset.
+        level_frame::jitterClip(view.handsProjection, jx, jy);
+        level_frame::jitterClip(view.emissive.hudViewProjection, jx, jy);
+        level_frame::jitterClip(view.transparent.hudViewProjection, jx, jy);
+        level_frame::jitterClip(view.particles.hudViewProjection, jx, jy);
+        view.hudJitterNdc[0] = jx;
+        view.hudJitterNdc[1] = jy;
         // The emissive/transparent gates recompute world * VP in
         // double and compare against each draw's stored wvp within
         // 1e-5. Patching the stored float wvp with the float clip
@@ -3439,29 +3649,31 @@ inline void commit(
         // 1711, emissive draw 5), so the product is recomputed in
         // double from world * jittered VP and stored once as float:
         // the closest float to the validator's own reference.
-        auto recomputeWvp = [&view](float wvp[16], const float world[16]) {
+        auto recomputeWvp = [](float wvp[16], const float world[16], const float vp[16]) {
             for (int row = 0; row < 4; ++row)
                 for (int col = 0; col < 4; ++col)
                 {
                     double sum = 0.0;
                     for (int k = 0; k < 4; ++k)
                         sum += static_cast<double>(world[row * 4 + k]) *
-                            static_cast<double>(
-                                view.viewProjection[k * 4 + col]);
+                            static_cast<double>(vp[k * 4 + col]);
                     wvp[row * 4 + col] = static_cast<float>(sum);
                 }
         };
         for (auto& draw : view.emissive.draws)
-            if (!draw.hud) // the HUD raster is not jittered
-                recomputeWvp(draw.geometry.wvp, draw.geometry.world);
+            recomputeWvp(draw.geometry.wvp, draw.geometry.world,
+                draw.hud ? view.emissive.hudViewProjection : view.viewProjection);
+        for (auto& draw : view.transparent.hud)
+            recomputeWvp(draw.model.wvp, draw.model.world, view.transparent.hudViewProjection);
         for (auto& draw : view.transparent.sorted)
-            recomputeWvp(draw.model.wvp, draw.model.world);
+            recomputeWvp(draw.model.wvp, draw.model.world, view.viewProjection);
         for (auto& draw : view.transparent.distort)
-            recomputeWvp(draw.model.wvp, draw.model.world);
+            recomputeWvp(draw.model.wvp, draw.model.world, view.viewProjection);
         // S9: the priority list passes the same world * VP gate.
         for (auto& draw : view.transparent.priority)
-            recomputeWvp(draw.model.wvp, draw.model.world);
-        Msg("LEVELFRAME frame=%u play=%u view=main gen=%u phase=%u period=%u "
+            recomputeWvp(draw.model.wvp, draw.model.world, view.viewProjection);
+        if (r5_diag_gate::frameLog())
+            Msg("LEVELFRAME frame=%u play=%u view=main gen=%u phase=%u period=%u "
             "jx=%.6f jy=%.6f px=%.6f py=%.6f hist=%d prev=%d aa=%d",
             view.frameRecord.frame, view.frameRecord.play,
             view.frameRecord.generation, view.frameRecord.jitterPhase,
@@ -3584,7 +3796,7 @@ inline void commit(
         // must reject it (mirroring would be invisible: the real
         // centre sits within 0.002 of the frame centre).
         if (view.lens.active &&
-            std::strstr(GetCommandLineA(), "-lwm")) {
+            r5_diag_gate::has("-lwm")) {
             view.lens.circle.centerX += 0.25f;
             view.lens.circle.centerY += 0.25f;
         }
@@ -3592,7 +3804,8 @@ inline void commit(
         // for this PiP view, logged every PiP frame so cadence (one
         // line per committed PiP frame) and bounds can be checked
         // against R4's R4LENS rect offline.
-        Msg("LEVELPIP frame=%u play=%u active=%d rect=%d,%d %dx%d "
+        if (r5_diag_gate::frameLog())
+            Msg("LEVELPIP frame=%u play=%u active=%d rect=%d,%d %dx%d "
             "lens=%d circle=%.6f,%.6f r=%.6f shade=%.6f",
             view.frame, view.play, view.pipSampling.active ? 1 : 0,
             view.pipSampling.bounds.x, view.pipSampling.bounds.y,
@@ -3614,7 +3827,7 @@ inline void commit(
             view.reticle.eyeWorld = {eye.x, eye.y, eye.z};
             view.reticle.sunDirWorld = {sun.x, sun.y, sun.z};
         }
-        if (view.reticle.active && std::strstr(GetCommandLineA(), "-lwm"))
+        if (view.reticle.active && r5_diag_gate::has("-lwm"))
             view.reticle.lensMaskControl = true;
     }
 
@@ -3635,9 +3848,9 @@ inline void commit(
     if (s.native) {
         view.postDof = capturePostDof(renderer.Target, pip, ps_pnv_mode);
         // -s0omit: every effect that changes each frame, for comparisons with the old base.
-        static const bool virtualHeightOmitted = std::strstr(GetCommandLineA(), "-vhomit") != nullptr ||
-            std::strstr(GetCommandLineA(), "-s0omit") != nullptr;
-        static const bool terrainShiftOmitted = std::strstr(GetCommandLineA(), "-tpomit") != nullptr;
+        static const bool virtualHeightOmitted = r5_diag_gate::has("-vhomit") ||
+            r5_diag_gate::has("-s0omit");
+        static const bool terrainShiftOmitted = r5_diag_gate::has("-tpomit");
         // Lead 44A: off in hybrid (M1 depth and terrain samples).
         view.virtualHeight = {HW.nativeOnly && !virtualHeightOmitted,
             ps_r2_ls_flags_ext.test(R2FLAGEXT_TERRAIN_PARALLAX) != 0, !terrainShiftOmitted,
@@ -3647,7 +3860,7 @@ inline void commit(
                 ps_ssfx_terrain_offset.w}};
         // Native only, as virtualHeight. -level_terrain_puddles_omit is the negative.
         static const bool terrainPuddlesOmitted =
-            std::strstr(GetCommandLineA(), "-level_terrain_puddles_omit") != nullptr;
+            r5_diag_gate::has("-level_terrain_puddles_omit");
         view.terrainPuddles = {};
         // "Puddles and reflections" off: R4 compiles without SSFX_PUDDLES.
         if (HW.nativeOnly && !terrainPuddlesOmitted && ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) &&
@@ -3665,7 +3878,7 @@ inline void commit(
                 Msg("R5OMIT %u terrain_puddles reason=terrain_parallax count=%llu", Device.dwFrame, puddleOmits);
         }
         // Native only. -level_ssr_omit is the negative.
-        static const bool ssrOmitted = std::strstr(GetCommandLineA(), "-level_ssr_omit") != nullptr;
+        static const bool ssrOmitted = r5_diag_gate::has("-level_ssr_omit");
         view.ssr = {};
         if (HW.nativeOnly && !ssrOmitted && view.deferred && ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) &&
             g_pGamePersistent->Environment().CurrentEnv && !fis_zero(g_pGamePersistent->Environment().wetness_factor))
@@ -3692,7 +3905,7 @@ inline void commit(
         }
         // Last frame's wind and benders, from the words R4 binds as *_old. MAIN only:
         // the scope has no velocity target. -wmomit is the negative.
-        static const bool windMotionOmitted = std::strstr(GetCommandLineA(), "-wmomit") != nullptr;
+        static const bool windMotionOmitted = r5_diag_gate::has("-wmomit");
         view.windMotion.reset();
         if (HW.nativeOnly && !pip && !windMotionOmitted && !r5::legacyN7Mode() &&
             g_pGamePersistent->Environment().CurrentEnv)
@@ -3720,8 +3933,8 @@ inline void commit(
         const level_post_bloom::ColorGrade grade{imageCorrections.exposure, imageCorrections.saturation,
             imageCorrections.color, ps_r2_ls_flags.test(R2FLAGEXT_USE_ACES) != 0};
         if (level_view::parityCapturedForView(pip, HW.nativeOnly, s.gradePresent, r5::legacyN7Mode())) {
-            static const bool syntheticParity = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
-                std::strstr(GetCommandLineA(), "-ptt");
+            static const bool syntheticParity = r5_diag_gate::has("-level_post_trace_test") ||
+                r5_diag_gate::has("-ptt");
             if (!syntheticParity && view.deferred) {
                 view.mainParity = level_view::MainParity{
                     ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) != 0, grade};
@@ -3730,8 +3943,8 @@ inline void commit(
         if (!pip) {
             view.postBloomGates = {shader_exports.get_hud_params().x, scope_fake_radius, ps_pnv_mode};
             if (s.gradePresent && !r5::legacyN7Mode()) {
-                static const bool syntheticPost = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
-                    std::strstr(GetCommandLineA(), "-ptt");
+                static const bool syntheticPost = r5_diag_gate::has("-level_post_trace_test") ||
+                    r5_diag_gate::has("-ptt");
                 if (auto* target = renderer.Target) {
                     const bool heatvision = level_post_dof::isHeatvision(ps_pnv_mode);
                     auto& shafts = view.postShafts;
@@ -3818,8 +4031,8 @@ inline void commit(
         if (level_view::sceneEffectsCapturedForPip(pip, HW.nativeOnly, s.gradePresent, r5::legacyN7Mode()) &&
             r5::liveStaticMode() && renderer.Target)
         {
-            static const bool syntheticScope = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
-                std::strstr(GetCommandLineA(), "-ptt");
+            static const bool syntheticScope = r5_diag_gate::has("-level_post_trace_test") ||
+                r5_diag_gate::has("-ptt");
             if (!syntheticScope)
             {
                 view.lensFlare = level_flare_bridge::captureLens(view.viewProjection);
@@ -3854,6 +4067,14 @@ inline void commit(
             view.postBloom.grade = grade;
         }
         r5::textureTime(Device.dwTimeContinual); // animated level textures: the frame R4 binds this frame
+        if (level_recover::inject(level_recover::Step::view)) {
+            fail("injected_view");
+            return;
+        }
+        if (level_recover::inject(level_recover::Step::terminal)) {
+            fatal("injected_terminal");
+            return;
+        }
         if (!r5::enqueueLiveView(view)) {
             const char* guard = "";
             int ordinal = -1;
@@ -3864,7 +4085,7 @@ inline void commit(
                 view.frame, view.play, pip ? "pip" : "main",
                 guard && guard[0] ? guard : "none", ordinal,
                 static_cast<unsigned long>(hr));
-            fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
+            fatal(FAILED(hr) ? "backend_broken" : pip ? "backend_rejected_pip" : "backend_rejected_main");
             return;
         }
         // N8 M1 1D: only an actually enqueued view arms its history for
@@ -3875,7 +4096,7 @@ inline void commit(
             logPostDof(view.postDof, true, pip, frame, playIdx, sampled);
     } else if (sampled) {
         if (!r4diag::submit(view, renderer)) {
-            fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
+            fatal(pip ? "backend_rejected_pip" : "backend_rejected_main");
             return;
         }
     }
@@ -3885,21 +4106,23 @@ inline void commit(
             view.wallmarks, view.particles, view.forward, view.emissive, view.transparent,
             view.meadow, view.local, view.equipment, sampled);
 
-    const std::string line = level_live::formatViewLine(
-        view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,
-        view.draws.data(), view.draws.size(), view.viewProjection);
-    Msg("%s", line.c_str());
-    const std::string lodLine = level_live::formatLodLine(
-        view.frame, view.pip, s.progressiveCount, s.progressive.state);
-    Msg("%s", lodLine.c_str());
-    if (s.foliageActive)
+    if (r5_diag_gate::frameLog()) {
+        const std::string line = level_live::formatViewLine(
+            view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,
+            view.draws.data(), view.draws.size(), view.viewProjection);
+        Msg("%s", line.c_str());
+        const std::string lodLine = level_live::formatLodLine(
+            view.frame, view.pip, s.progressiveCount, s.progressive.state);
+        Msg("%s", lodLine.c_str());
+    }
+    if (s.foliageActive && r5_diag_gate::frameLog())
         Msg("%s", formatTreeLine(view.frame, view.pip, s.zeroTriangles, view.trees).c_str());
     if (view.pipWind && sampled)
         for (const auto& tree : view.trees)
             logTreeWind(view, tree, view.draws[tree.ordinal].visual, "accepted");
     if (!view.pip && sampled && (view.mainWind || view.mainTreeAlphaRef || traceMainFoliage()))
         logMainFoliage(view);
-    if (s.atmosphereActive)
+    if (s.atmosphereActive && r5_diag_gate::frameLog())
         Msg("%s", formatSkyLine(view.frame, view.pip, view.atmosphere).c_str());
     // N6 M1: accepted-view rows follow the view's LEVELSKY row exactly.
     if (rigid)

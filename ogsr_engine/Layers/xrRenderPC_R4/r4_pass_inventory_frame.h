@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // Opt-in R4 pass inventory, frame control and report (Claude Sonnet 5.5). Diagnostic only.
 // Include after stdafx.h. Collection is in r4_pass_inventory.h; read that header for what seq means.
 //
@@ -61,7 +62,7 @@ inline Cfg& cfg() { static Cfg c; return c; }
 inline bool init() {
     Cfg& c = cfg();
     int argc = 0;
-    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    wchar_t** argv = r5_diag_gate::argv(&argc);
     bool sw = false, hasFrames = false;
     std::wstring framesArg;
     if (argv) {

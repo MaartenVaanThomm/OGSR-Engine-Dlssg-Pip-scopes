@@ -15,6 +15,7 @@
 
 #include "../../Include/level_post_bloom.h"
 #include "../../Include/level_post_bloom_shader.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -95,7 +96,8 @@ public:
         };
         list->ResourceBarrier(2, barriers);
         const std::array<float, level_post_bloom::mapConstantCount> constants{
-            grade.color[0], grade.color[1], grade.color[2], grade.exposure, grade.saturation, exposureScale,
+            grade.color[0], grade.color[1], grade.color[2], level_post_bloom::displayCurveExposure(grade),
+                grade.saturation, exposureScale,
             lensExposure, std::bit_cast<float>(compiledDisplay ? 2u : lensInput ? 1u : 0u),
         };
         bindPipeline(list, *drawPipeline);
@@ -168,7 +170,7 @@ public:
         const auto& grade = settings.grade;
         const std::array<float, level_post_bloom::buildConstantCount> constants{
             settings.threshold, settings.skyIntensity, level_post_bloom::skyEpsilon, response.mapsInBuild() ? 1.f : 0.f,
-            grade.color[0], grade.color[1], grade.color[2], grade.exposure,
+            grade.color[0], grade.color[1], grade.color[2], level_post_bloom::displayCurveExposure(grade),
             grade.saturation, response.exposureScale,
         };
         bindPipeline(list, buildPipeline_);
@@ -480,12 +482,12 @@ private:
         Microsoft::WRL::ComPtr<ID3DBlob> vs, ps, root;
         constexpr auto& shader = level_post_bloom_shader::source;
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
-        HRESULT hr = D3DCompile(shader, sizeof(shader) - 1, "level_post_bloom_shader.h",
+        HRESULT hr = r5_shader::compile(shader, sizeof(shader) - 1, "level_post_bloom_shader.h",
             nullptr, nullptr, "VSMain", "vs_5_0", flags, 0, &vs, nullptr);
         if (FAILED(hr))
             return hr;
         const auto compilePixel = [&](const auto& source) {
-            return D3DCompile(source, sizeof(source) - 1, "level_post_bloom_shader.h",
+            return r5_shader::compile(source, sizeof(source) - 1, "level_post_bloom_shader.h",
                 nullptr, nullptr, "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
         };
         switch (stage)
@@ -494,7 +496,7 @@ private:
         case Stage::mapShafts:
         {
             const D3D_SHADER_MACRO defines[]{{"R5_SHAFTS_TERM", "1"}, {nullptr, nullptr}};
-            hr = D3DCompile(level_post_bloom_shader::map, sizeof(level_post_bloom_shader::map) - 1,
+            hr = r5_shader::compile(level_post_bloom_shader::map, sizeof(level_post_bloom_shader::map) - 1,
                 "level_post_bloom_shader.h", defines, nullptr, "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
             break;
         }
@@ -593,7 +595,7 @@ private:
         psoDesc.NumRenderTargets = 1;
         psoDesc.RTVFormats[0] = kFormat;
         psoDesc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&psoDesc, IID_PPV_ARGS(&pipeline.pso));
+        hr = r5_shader::graphicsPipeline(device, &psoDesc, IID_PPV_ARGS(&pipeline.pso));
         if (FAILED(hr))
             return hr;
 

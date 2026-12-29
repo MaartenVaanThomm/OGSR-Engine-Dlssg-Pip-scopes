@@ -62,6 +62,7 @@
 #include "../../Include/level_emissive_shader.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -239,7 +240,7 @@ private:
             D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        const HRESULT hr = D3DCompile(source, std::strlen(source), nullptr,
+        const HRESULT hr = r5_shader::compile(source, std::strlen(source), nullptr,
             defines, nullptr, entry, profile, flags, 0, out->GetAddressOf(),
             &errors);
         if (FAILED(hr) || !*out || (*out)->GetBufferSize() == 0)
@@ -688,7 +689,7 @@ private:
             for (auto& target : desc.BlendState.RenderTarget)
                 target.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED |
                     D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
-        hr = device->CreateGraphicsPipelineState(&desc,
+        hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(out->ReleaseAndGetAddressOf()));
         if (FAILED(hr) || !*out)
             return FAILED(hr) ? hr : E_FAIL;

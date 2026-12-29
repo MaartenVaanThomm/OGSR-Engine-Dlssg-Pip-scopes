@@ -54,6 +54,7 @@
 #include "physicobject.h"
 #include "UIGameSP.h"
 #include "../Layers/xrRenderPC_R4/level_ui_tap.h"
+#include "../Include/r5_timing.h"
 #include "ui/UIPDAWnd.h"
 #include "ui/UIBtnHint.h"
 
@@ -452,8 +453,11 @@ void CLevel::OnRender()
     void R5CrowStep(); // ai/crow/ai_crow.cpp; inert without -r5_crow
     R5CrowStep();
 
+    r5_timing::Steps step("r_calculate");
     Render->Calculate();
+    step.next("r_render");
     Render->Render();
+    step.next("r_ui");
 
     ::Render->ui_is_rendering = true;
 

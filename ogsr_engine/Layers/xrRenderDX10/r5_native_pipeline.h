@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 // r5_native_pipeline.h — fixed-root-signature graphics PSO cache ("r5 native").
 //
@@ -77,6 +78,7 @@
 #include "r5_native_shader.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -90,7 +92,7 @@ inline DXGI_FORMAT liveColorFormat()
 {
     static const bool grade = [] {
         int argc = 0;
-        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        LPWSTR* const argv = r5_diag_gate::argv(&argc);
         if (!argv)
             return false;
         bool found = false;
@@ -272,7 +274,7 @@ public:
             BuildKey(desc, key);
 
             Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
-            hr = device_->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pso));
+            hr = r5_shader::graphicsPipeline(device_.Get(), &desc, IID_PPV_ARGS(&pso));
             if (FAILED(hr) || !pso)
             {
                 const HRESULT removed = device_->GetDeviceRemovedReason();

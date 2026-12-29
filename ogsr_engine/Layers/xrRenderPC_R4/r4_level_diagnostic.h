@@ -96,6 +96,7 @@
 #include "r4_rigid.h"
 #include "r4_skin.h"
 #include "r4_surface_textures.h"
+#include "../../Include/r5_shader.h"
 
 namespace r4diag {
 
@@ -405,7 +406,7 @@ inline bool createPipeline(ID3D11Device* device, Pipeline& out) {
     ComPtr<ID3DBlob> psBlob;
     ComPtr<ID3DBlob> errBlob;
 
-    HRESULT hr = D3DCompile(
+    HRESULT hr = r5_shader::compile(
         level_diag::source, sourceLen, "level_diagnostic_shader.hlsl",
         nullptr, nullptr, "VSMain", "vs_5_0", compileFlags, 0u, &vsBlob, &errBlob);
     if (FAILED(hr) || !vsBlob) {
@@ -414,7 +415,7 @@ inline bool createPipeline(ID3D11Device* device, Pipeline& out) {
     }
 
     errBlob.Reset();
-    hr = D3DCompile(
+    hr = r5_shader::compile(
         level_diag::source, sourceLen, "level_diagnostic_shader.hlsl",
         nullptr, nullptr, "PSMain", "ps_5_0", compileFlags, 0u, &psBlob, &errBlob);
     if (FAILED(hr) || !psBlob) {
@@ -850,7 +851,7 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
     ComPtr<ID3DBlob> vsTreeBlob;
     ComPtr<ID3DBlob> errBlob;
 
-    HRESULT hr = D3DCompile(
+    HRESULT hr = r5_shader::compile(
         level_surface::source, sourceLen, "level_surface_shader.h",
         nullptr, nullptr, "VSMain", "vs_5_0", compileFlags, 0u, &vsBlob, &errBlob);
     if (FAILED(hr) || !vsBlob) {
@@ -859,7 +860,7 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
     }
 
     errBlob.Reset();
-    hr = D3DCompile(
+    hr = r5_shader::compile(
         level_surface::source, sourceLen, "level_surface_shader.h",
         nullptr, nullptr, "PSMain", "ps_5_0", compileFlags, 0u, &psBlob, &errBlob);
     if (FAILED(hr) || !psBlob) {
@@ -917,7 +918,7 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
         // (never before it). Same source, flags and profile as VSMain; the
         // pixel shader above is reused unchanged (same VP and PS, no wind).
         errBlob.Reset();
-        hr = D3DCompile(
+        hr = r5_shader::compile(
             level_surface::source, sourceLen, "level_surface_shader.h",
             nullptr, nullptr, "VSTree", "vs_5_0", compileFlags, 0u, &vsTreeBlob, &errBlob);
         if (FAILED(hr) || !vsTreeBlob) {
@@ -964,7 +965,7 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
         // triangle comes from SV_VertexID, so no input layout is created.
         ComPtr<ID3DBlob> vsSkyBlob;
         errBlob.Reset();
-        hr = D3DCompile(
+        hr = r5_shader::compile(
             level_surface::source, sourceLen, "level_surface_shader.h",
             nullptr, nullptr, "VSSky", "vs_5_0", compileFlags, 0u, &vsSkyBlob, &errBlob);
         if (FAILED(hr) || !vsSkyBlob) {
@@ -974,7 +975,7 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
 
         ComPtr<ID3DBlob> psSkyBlob;
         errBlob.Reset();
-        hr = D3DCompile(
+        hr = r5_shader::compile(
             level_surface::source, sourceLen, "level_surface_shader.h",
             nullptr, nullptr, "PSSky", "ps_5_0", compileFlags, 0u, &psSkyBlob, &errBlob);
         if (FAILED(hr) || !psSkyBlob) {

@@ -30,6 +30,7 @@
 
 #include "../../Include/level_skin.h"
 #include "../../Include/level_skin_shader.h"
+#include "../../Include/r5_shader.h"
 
 namespace r4diag {
 
@@ -235,7 +236,7 @@ inline bool createPipeline(ID3D11Device* device, Pipeline& out) {
     ComPtr<ID3DBlob> psBlob;
     ComPtr<ID3DBlob> errBlob;
 
-    HRESULT hr = D3DCompile(
+    HRESULT hr = r5_shader::compile(
         level_skin::source, sourceLen, "level_skin_shader.h",
         nullptr, nullptr, "VSMain", "vs_5_0", compileFlags, 0u, &vsBlob, &errBlob);
     if (FAILED(hr) || !vsBlob) {
@@ -244,7 +245,7 @@ inline bool createPipeline(ID3D11Device* device, Pipeline& out) {
     }
 
     errBlob.Reset();
-    hr = D3DCompile(
+    hr = r5_shader::compile(
         level_skin::source, sourceLen, "level_skin_shader.h",
         nullptr, nullptr, "PSMain", "ps_5_0", compileFlags, 0u, &psBlob, &errBlob);
     if (FAILED(hr) || !psBlob) {

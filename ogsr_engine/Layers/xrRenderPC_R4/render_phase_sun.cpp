@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/level_gloss.h"
 #include "../xrRender/r5_options.h"
 
 #include "render_phase_sun.h"
@@ -30,7 +31,11 @@ void render_sun::init()
     sun = smart_cast<light*>(RImplementation.Lights.sun_adapted._get()); // fuckingsun
 
     const Fcolor sun_color = sun->color;
-    o.active = ps_r2_ls_flags.test(R2FLAG_SUN) && (u_diffuse2s(sun_color.r, sun_color.g, sun_color.b) > EPS);
+    float sunSpec = u_diffuse2s(sun_color.r, sun_color.g, sun_color.b);
+    // Native-only: an all-zero gloss range must not drop the sun pass (R4 does).
+    if (HW.nativeOnly)
+        sunSpec = level_gloss::nativeSunSpec(sunSpec, EPS);
+    o.active = ps_r2_ls_flags.test(R2FLAG_SUN) && (sunSpec > EPS);
     last_active = o.active;
 
     if (!o.active)

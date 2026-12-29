@@ -89,15 +89,35 @@ class CRender;
 namespace level_local_bridge
 {
 
+// Set when rejectRow left the current light out instead of failing the view.
+inline const char*& refusedLight()
+{
+    static const char* value = nullptr;
+    return value;
+}
+
 // One bounded LEVELLOCALREJECT row for one failed light (or no light yet),
 // then the run-wide poison through the live bridge. Names are truncated,
 // the reason is a literal with the offending PS or texture stage/name when
 // relevant, never a pointer.
-inline void rejectRow(uint32_t dev, uint32_t play, bool pip, uint32_t idx, const char* reason)
+inline void rejectRow(uint32_t dev, uint32_t play, bool pip, uint32_t idx, const char* reason,
+    level_recover::Cause cause = level_recover::Cause::content)
 {
-    Msg("LEVELLOCALREJECT %u %u %s %u %.128s", dev, play, pip ? "pip" : "main", idx,
+    if (level_recover::rowDue(reason))
+        Msg("LEVELLOCALREJECT %u %u %s %u %.128s", dev, play, pip ? "pip" : "main", idx,
         reason != nullptr ? reason : "unknown");
-    level_live_bridge::fail("local_harvest_failed");
+    // One light, not a setting of the view: leave it out.
+    if (cause == level_recover::Cause::content && idx != 0xFFFFFFFFu && level_recover::dropDraw("light", reason))
+    {
+        refusedLight() = "light";
+        return;
+    }
+    if (cause == level_recover::Cause::content)
+        level_live_bridge::refuseView("local_harvest_failed");
+    else if (cause == level_recover::Cause::fatal)
+        level_live_bridge::fatal("local_harvest_failed");
+    else
+        level_live_bridge::fail("local_harvest_failed");
 }
 
 namespace detail
@@ -260,7 +280,7 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
         // distinct image identities per view: the first Spot keeps cookie,
         // the first new distinct Spot takes cookie2 (mask bit idx set),
         // later Spots reuse either by resolved identity, a third distinct
-        // image fails closed.
+        // image fails closed outside interactive play (see below).
         if (std::strcmp(got[3], r2_RT_albedo) != 0)
             return reject("stage3_name", got[3]);
         std::shared_ptr<const level_model_surface::Image> image = level_model_images::resolve(got[2]);
@@ -268,7 +288,7 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
             return reject("cookie_missing", got[2]);
         if (!level_model_surface::validateImage(*image, false))
             return reject("cookie_invalid", got[2]);
-        if (idx >= level_local::kMaxVolumes)
+        if (idx >= level_local::kMaxTotalVolumes)
             return reject("cookie_mismatch", got[2]);
         // One texture under different names resolves to distinct shared images
         // with identical content: canonicalize onto cookie by full content
@@ -277,26 +297,20 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
         // aliasMemo holds the one proven alias of this view, so repeats of
         // its pointer skip the full byte compare; it dies with this harvest,
         // never across frames.
-        if (stream.cookie == nullptr)
-            stream.cookie = image;
-        else if (stream.cookie == image) {
-        } else if (aliasMemo != nullptr && *aliasMemo == image) {
-        } else if (level_local::sameImageContent(*stream.cookie, *image)) {
-            if (aliasMemo != nullptr)
-                *aliasMemo = image;
-        } else if (stream.cookie->hash == image->hash) {
+        const level_local::CookieSlot slot =
+            level_local::placeCookie(stream, image, static_cast<uint32_t>(idx), aliasMemo);
+        if (slot == level_local::CookieSlot::collision)
             return reject("cookie_hash_collision", got[2]);
-        } else if (stream.cookie2 == nullptr) {
-            stream.cookie2 = image;
-            stream.cookie2Mask.set(idx);
-        } else if (stream.cookie2 == image) {
-            stream.cookie2Mask.set(idx);
-        } else if (level_local::sameImageContent(*stream.cookie2, *image)) {
-            stream.cookie2Mask.set(idx);
-        } else if (stream.cookie2->hash == image->hash) {
-            return reject("cookie_hash_collision", got[2]);
-        } else
-            return reject("cookie_mismatch", got[2]);
+        if (slot == level_local::CookieSlot::third) {
+            // Interactive play draws this light with the first cookie, as
+            // Vulkan does; replays stay strict.
+            if (!level_local::substituteThirdCookie(level_interactive::enabled(), HW.nativeOnly))
+                return reject("cookie_mismatch", got[2]);
+            static bool thirdLogged = false;
+            if (!thirdLogged)
+                Msg("R5OMIT %u spot_cookie not_drawn=third_cookie name=%s", Device.dwFrame, got[2]);
+            thirdLogged = true;
+        }
     }
 
     // Fresh graph for this candidate only, released exactly once via the
@@ -385,17 +399,17 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
         return;
     if (!level_live_bridge::collecting())
     {
-        rejectRow(dev, play, pip, detail::kNoVolume, "local_not_collecting");
+        rejectRow(dev, play, pip, detail::kNoVolume, "local_not_collecting", level_recover::Cause::view);
         return;
     }
     if (dsgraph.context_id != CHW::IMM_CTX_ID)
     {
-        rejectRow(dev, play, pip, detail::kNoVolume, "local_non_immediate_context");
+        rejectRow(dev, play, pip, detail::kNoVolume, "local_non_immediate_context", level_recover::Cause::view);
         return;
     }
     if (out.meadow.generation == 0 || out.meadow.generation != out.stream.generation)
     {
-        rejectRow(dev, play, pip, detail::kNoVolume, "local_generation_mismatch");
+        rejectRow(dev, play, pip, detail::kNoVolume, "local_generation_mismatch", level_recover::Cause::view);
         return;
     }
 
@@ -406,6 +420,7 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
     // Genuine wind image of this view, exactly like the sun stream binds it.
     const uint32_t windImage = out.stream.wind.image;
 
+    level_recover::droppedLights().clear();
     uint32_t idx = 0;
     try
     {
@@ -458,12 +473,12 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
         // any GPU occlusion, stable descending range inside each group. The
         // count cap runs before any reserve. (SSFX shadows/SSS off and sun
         // quality 0 are already pinned by the sun arm.)
-        light_Package sorted = renderer.Lights.package;
-        sorted.sort();
+        size_t chosen = 0;
+        light_Package sorted = level_lighting_bridge::viewLights(renderer, chosen, pip ? "pip" : "main", dev);
         // Preview overflow by GPT-6.3 Astra (Codex). Only trim this copy.
         // The lighting producer still emits the excess direct lights.
         size_t keep = 0;
-        if (!level_lighting_bridge::shadowPrefix(sorted, keep))
+        if (!level_lighting_bridge::shadowPrefix(sorted, keep, chosen))
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "invalid_shadow_group");
             return;
@@ -474,7 +489,7 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
                 static_cast<unsigned>(sorted.v_shadowed.size()), static_cast<unsigned>(keep));
             sorted.v_shadowed.resize(keep);
         }
-        if (sorted.v_shadowed.size() > level_local::kMaxVolumes)
+        if (sorted.v_shadowed.size() > (level_lighting_bridge::lightBudget().relevance ? level_local::kMaxTotalVolumes : level_local::kMaxVolumes))
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "volume_count_limit");
             return;
@@ -484,18 +499,45 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
         // one full byte compare per view no matter how often the alias
         // repeats, and no reference retained past this harvest.
         std::shared_ptr<const level_model_surface::Image> aliasMemo;
-        for (light* L : sorted.v_shadowed)
-        {
-            if (!considerLight(L, idx, renderer, out.local, dev, play, pip, windImage, &aliasMemo))
-                return;
-            ++idx;
-        }
+        size_t groupFirst = 0;
+        const bool complete = level_preview_lights::harvestLights(sorted.v_shadowed, IRender_Light::OMNIPART,
+            [&](light* L) {
+                refusedLight() = nullptr;
+                if (considerLight(L, idx, renderer, out.local, dev, play, pip, windImage, &aliasMemo))
+                {
+                    ++idx;
+                    level_local::joinFace(out.local.volumes, groupFirst);
+                    return level_preview_lights::LightResult::kept;
+                }
+                return refusedLight() ? level_preview_lights::LightResult::refused
+                                      : level_preview_lights::LightResult::stop;
+            },
+            [&] {
+                groupFirst = out.local.volumes.size();
+                // Restores the volumes, cookies and the next volume index.
+                return [&out, &idx, first = idx, cookie = out.local.cookie, cookie2 = out.local.cookie2,
+                           mask = out.local.cookie2Mask, volumes = out.local.volumes.size()] {
+                    idx = first;
+                    out.local.cookie = cookie;
+                    out.local.cookie2 = cookie2;
+                    out.local.cookie2Mask = mask;
+                    out.local.volumes.resize(volumes);
+                };
+            },
+            [](const light* L) { level_recover::droppedLights().push_back(L); });
+        if (!complete)
+            return;
+        static size_t batched[2] = {};
+        const size_t drawn = out.local.volumes.size();
+        if (drawn != batched[pip ? 1 : 0] && (drawn > level_local::kMaxVolumes || batched[pip ? 1 : 0] > level_local::kMaxVolumes))
+            Msg("N8LIGHTBATCH %u %s volumes=%u", dev, pip ? "pip" : "main", static_cast<unsigned>(drawn));
+        batched[pip ? 1 : 0] = drawn;
         if (level_live_bridge::state().failed)
             return;
     }
     catch (...)
     {
-        rejectRow(dev, play, pip, idx, "local_harvest_exception");
+        rejectRow(dev, play, pip, idx, "local_harvest_exception", level_recover::Cause::fatal);
     }
 }
 

@@ -7,6 +7,7 @@
 
 #include "../../Include/level_post_pp.h"
 #include "../../Include/level_post_pp_shader.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -93,11 +94,11 @@ private:
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> vs, ps, rootBlob;
-        HRESULT hr = D3DCompile(shader, sizeof(shader) - 1, "level_post_pp_shader.h",
+        HRESULT hr = r5_shader::compile(shader, sizeof(shader) - 1, "level_post_pp_shader.h",
             nullptr, nullptr, "VSMain", "vs_5_0", flags, 0, &vs, nullptr);
         if (FAILED(hr))
             return hr;
-        hr = D3DCompile(shader, sizeof(shader) - 1, "level_post_pp_shader.h",
+        hr = r5_shader::compile(shader, sizeof(shader) - 1, "level_post_pp_shader.h",
             nullptr, nullptr, "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
         if (FAILED(hr))
             return hr;
@@ -171,7 +172,7 @@ private:
         pipeline.NumRenderTargets = 1;
         pipeline.RTVFormats[0] = format;
         pipeline.SampleDesc.Count = 1;
-        return device->CreateGraphicsPipelineState(&pipeline, IID_PPV_ARGS(&pso_));
+        return r5_shader::graphicsPipeline(device, &pipeline, IID_PPV_ARGS(&pso_));
     }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;

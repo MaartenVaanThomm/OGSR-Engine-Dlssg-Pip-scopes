@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -344,7 +345,7 @@ private:
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         const auto compile = [&](const char* entry, const char* target, Microsoft::WRL::ComPtr<ID3DBlob>& out) {
-            return D3DCompile(kStormShader, sizeof(kStormShader) - 1, "r5_native_storm.h", nullptr, nullptr,
+            return r5_shader::compile(kStormShader, sizeof(kStormShader) - 1, "r5_native_storm.h", nullptr, nullptr,
                 entry, target, flags, 0, &out, nullptr);
         };
         Microsoft::WRL::ComPtr<ID3DBlob> vs, ps[kKinds], blob;
@@ -422,7 +423,7 @@ private:
             pipeline.RTVFormats[0] = format;
             pipeline.DSVFormat = DXGI_FORMAT_D32_FLOAT;
             pipeline.SampleDesc.Count = 1;
-            hr = device->CreateGraphicsPipelineState(&pipeline, IID_PPV_ARGS(pso_[i].ReleaseAndGetAddressOf()));
+            hr = r5_shader::graphicsPipeline(device, &pipeline, IID_PPV_ARGS(pso_[i].ReleaseAndGetAddressOf()));
             if (FAILED(hr))
                 return hr;
         }

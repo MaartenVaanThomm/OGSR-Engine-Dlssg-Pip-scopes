@@ -63,8 +63,10 @@
 #include <string>
 #include <unordered_map>
 
+#include "../../Include/level_forward.h"
 #include "../../Include/level_gloss.h"
 #include "../../Include/level_texture.h"
+#include "../../Include/level_wind_scan.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/xrRender_console.h"
 #include "level_lighting_bridge.h"
@@ -87,6 +89,10 @@ struct State {
     // of the state on every load start and on any load failure, exactly
     // like the existing map.
     bool windArmed = false;
+    // The sun wind scan found no branch wind shader: the level needs no waves
+    // image. Never set together with windArmed; a bad or ambiguous branch
+    // shader still fails the load.
+    bool windNone = false;
     uint32_t windImage = level_gloss::unused;
     // Terrain puddles: the three level-independent textures of CBlender_BmmD.
     uint32_t puddlePerlin = level_gloss::unused;
@@ -297,6 +303,30 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
     for (uint32_t id = 0; id < cat.names.size(); ++id)
         s.nameToId.emplace(cat.names[id], id);
 
+    // Water's base image is the one its script binds, which the level's shader
+    // list need not name.
+    if (level_interactive::nativeOnly()) {
+        for (uint32_t shaderId = 0; shaderId < shaders.size(); ++shaderId) {
+            const Shader* shader = shaders[shaderId]._get();
+            if (!shader)
+                continue;
+            for (uint32_t e = 0; e < 2; ++e) {
+                const ShaderElement* element = shader->E[e]._get();
+                if (!element || element->passes.empty() || !element->passes[0]._get())
+                    continue;
+                const SPass* pass = element->passes[0]._get();
+                if (!pass->vs._get() || !pass->ps._get() ||
+                    !level_forward::baseFromPass(pass->vs->cName.c_str(), pass->ps->cName.c_str()))
+                    continue;
+                uint32_t failStage = 0;
+                uint32_t id = level_gloss::unused;
+                // A pass with no usable stage 0 is refused where it is drawn.
+                if (detail::appendStageImage(pass, 0, true, failStage, id))
+                    Msg("LEVELTEX water base shader=%u image=%u", shaderId, id);
+            }
+        }
+    }
+
     for (uint32_t shaderId = 0; shaderId < shaders.size(); ++shaderId) {
         const ref_shader& holder = shaders[shaderId];
         if (!holder._get())
@@ -454,8 +484,7 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
     // LEVELTEX error, exactly like the scans above.
     if (level_lighting_bridge::sun()) {
         static_assert(SE_R2_SHADOW < 6, "sun wind scan reads the real shadow element");
-        std::string windName;
-        bool sawWind = false;
+        level_wind_scan::Scan wind;
         for (uint32_t shaderId = 0; shaderId < shaders.size(); ++shaderId) {
             const ref_shader& holder = shaders[shaderId];
             if (!holder._get())
@@ -519,21 +548,27 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
                 Msg("LEVELTEX error gloss_bad_wind shader=%u", shaderId);
                 return false;
             }
-            if (!sawWind) {
-                windName = name;
-                sawWind = true;
-            } else if (name != windName) {
+            if (!wind.add(name)) {
                 s = State{};
                 Msg("LEVELTEX error gloss_wind_ambiguous shader=%u", shaderId);
                 return false;
             }
         }
-        if (!sawWind) {
+        if (wind.none() && !level_interactive::nativeOnly()) {
             s = State{};
             Msg("LEVELTEX error gloss_no_wind");
             return false;
         }
-        if (s.nameToId.find(windName) != s.nameToId.end()) {
+        if (wind.none()) {
+            wind.addGrass(!!FS.exist(fsgame::level, fsgame::level_files::level_details));
+            if (!wind.none())
+                Msg("LEVELTEX wind grass reason=no_branch_shader");
+        }
+        if (wind.none()) {
+            s.windNone = true;
+            Msg("LEVELTEX wind none reason=no_branch_shader");
+        } else {
+        if (s.nameToId.find(wind.name) != s.nameToId.end()) {
             s = State{};
             Msg("LEVELTEX error gloss_wind_known");
             return false;
@@ -543,13 +578,14 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
         // catalog id comes from the name map, never from a hardcoded index
         // or asset name.
         uint32_t windId = level_gloss::unused;
-        if (!detail::appendImageName(windName, true, windId) || windId == level_gloss::unused) {
+        if (!detail::appendImageName(wind.name, true, windId) || windId == level_gloss::unused) {
             s = State{};
             Msg("LEVELTEX error gloss_bad_wind");
             return false;
         }
         s.windImage = windId;
         s.windArmed = true;
+        }
     }
     if (!detail::appendImageName("fx\\puddles_perlin", true, s.puddlePerlin) ||
         !detail::appendImageName("fx\\water_normal", true, s.puddleNormal) ||

@@ -42,6 +42,7 @@
 #include <cstring>
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_timing.h"
 
 namespace r5
 {
@@ -85,6 +86,7 @@ inline HRESULT WaitForValue(ID3D12Fence* fence, unsigned long long value, HANDLE
     if (first == UINT64_MAX) return DXGI_ERROR_DEVICE_REMOVED;
     if (first >= value)
         return S_OK;
+    r5_timing::Span span("gpu_wait", nullptr, r5_timing::Kind::Phase);
     const HRESULT hr = fence->SetEventOnCompletion(value, event);
     if (FAILED(hr))
         return hr;

@@ -6,6 +6,7 @@
 // so they keep their exact value. ssr_setup.w (ray noise from the volumetric
 // target, default 0) is not ported; level_live_bridge.h logs it when set.
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 #include <cstdio>
 #include <cstring>
@@ -14,6 +15,7 @@
 
 #include "../../Include/level_ssr.h"
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -419,7 +421,7 @@ private:
         D3D12_HEAP_PROPERTIES heap{};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         // Test switch: the first allocation reports out of memory.
-        static const bool failInjected = std::strstr(GetCommandLineA(), "-level_ssr_fail_alloc") != nullptr;
+        static const bool failInjected = r5_diag_gate::has("-level_ssr_fail_alloc");
         const auto make = [&](DXGI_FORMAT format, D3D12_RESOURCE_FLAGS flags,
                               Microsoft::WRL::ComPtr<ID3D12Resource>& out) -> HRESULT {
             if (failInjected)
@@ -485,7 +487,7 @@ private:
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> vs, trace, combine, blob;
         const auto compile = [&](const char* entry, const char* target, Microsoft::WRL::ComPtr<ID3DBlob>& out) {
-            return D3DCompile(kSsrShader, sizeof(kSsrShader) - 1, "r5_native_ssr.h", nullptr, nullptr, entry, target,
+            return r5_shader::compile(kSsrShader, sizeof(kSsrShader) - 1, "r5_native_ssr.h", nullptr, nullptr, entry, target,
                 flags, 0, &out, nullptr);
         };
         HRESULT hr = compile("VSMain", "vs_5_0", vs);
@@ -542,14 +544,14 @@ private:
         pipeline.NumRenderTargets = 1;
         pipeline.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
         pipeline.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&pipeline, IID_PPV_ARGS(trace_.ReleaseAndGetAddressOf()));
+        hr = r5_shader::graphicsPipeline(device, &pipeline, IID_PPV_ARGS(trace_.ReleaseAndGetAddressOf()));
         if (FAILED(hr))
             return hr;
         pipeline.PS = {combine->GetBufferPointer(), combine->GetBufferSize()};
         pipeline.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
         pipeline.BlendState.RenderTarget[0].RenderTargetWriteMask =
             D3D12_COLOR_WRITE_ENABLE_RED | D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
-        return device->CreateGraphicsPipelineState(&pipeline, IID_PPV_ARGS(combine_.ReleaseAndGetAddressOf()));
+        return r5_shader::graphicsPipeline(device, &pipeline, IID_PPV_ARGS(combine_.ReleaseAndGetAddressOf()));
     }
 
     Targets targets_[2];

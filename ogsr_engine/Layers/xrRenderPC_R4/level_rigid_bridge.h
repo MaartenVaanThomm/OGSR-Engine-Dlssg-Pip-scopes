@@ -1,4 +1,8 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
+
+#include "level_recover_bridge.h"
+#include "../../Include/level_peaks.h"
 // N6 M1 rigid-object producer (-level_rigid, exact argv switch).
 // Included from the engine PCH context (r4_loader.cpp / r4_R_render.cpp /
 // r__dsgraph_render.cpp after stdafx.h); never from a backend header.
@@ -162,11 +166,13 @@ inline void initOnce()
     if (s.parsed)
         return;
     s.parsed = true;
+    const level_recover::ParseGuard guard{s.failed};
 
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv)
     {
+        level_recover::latch().fatal();
         fail("command_line_parse_failed");
         return;
     }
@@ -272,6 +278,15 @@ inline bool requested()
 
 // Level replacement: one monotonic generation, no wrap, and no continuity
 // across the replacement.
+// M4 1c: forget a recoverable failure (the live bridge decides when).
+inline void recover()
+{
+    State& s = state();
+    s.failed = false;
+    clearView(s);
+    s.history.clear();
+}
+
 inline void onLevelLoad()
 {
     if (!enabled())
@@ -335,6 +350,13 @@ inline bool beginView(uint32_t dev, bool pip)
 
 // One pass-0 candidate of the current view, already classified by the actual
 // visual type and render mode.
+// A refusal before the candidate was counted.
+inline void refuse(const char* token)
+{
+    if (!level_recover::dropDraw("rigid", token))
+        fail(token);
+}
+
 inline void consider(const Candidate& c)
 {
     State& s = state();
@@ -359,67 +381,81 @@ inline void consider(const Candidate& c)
 
     // Selected: every structural precondition is checked here so a malformed
     // draw reports a specific token instead of only failing validate later.
+    // A refused candidate takes back its own count; the others stay.
+    const auto refuseOne = [&s](const char* token) {
+        if (level_recover::dropDraw("rigid", token))
+            --s.total;
+        else
+            fail(token);
+    };
     if (!c.model || !*c.model)
     {
-        fail("rigid_model_missing");
+        refuseOne("rigid_model_missing");
         return;
     }
     if (c.object >= 65535u)
     {
-        fail("rigid_object_id");
+        refuseOne("rigid_object_id");
         return;
     }
     if (c.lifetime == 0)
     {
-        fail("rigid_object_lifetime");
+        refuseOne("rigid_object_lifetime");
         return;
     }
     if (c.child >= 65535u)
     {
-        fail("rigid_child_id");
+        refuseOne("rigid_child_id");
         return;
     }
     if (c.bone >= 65535u)
     {
-        fail("rigid_bone_id");
+        refuseOne("rigid_bone_id");
         return;
     }
     if (!c.vb || c.vbRows == 0 || c.vbRows > 65536u)
     {
-        fail("rigid_vertex_replica_missing");
+        refuseOne("rigid_vertex_replica_missing");
         return;
     }
     if (!c.ib || c.ibCount == 0)
     {
-        fail("rigid_index_replica_missing");
+        refuseOne("rigid_index_replica_missing");
         return;
     }
     if (c.count == 0 || (c.count % 3u) != 0)
     {
-        fail("rigid_index_count");
+        refuseOne("rigid_index_count");
         return;
     }
     if (static_cast<uint64_t>(c.first) + c.count > c.ibCount)
     {
-        fail("rigid_index_range");
+        refuseOne("rigid_index_range");
         return;
     }
     if (c.vertices == 0 || c.vertices > c.vbRows)
     {
-        fail("rigid_vertex_range");
+        refuseOne("rigid_vertex_range");
         return;
     }
     for (int i = 0; i < 16; ++i)
     {
         if (!std::isfinite(c.world[i]))
         {
-            fail("rigid_world_not_finite");
+            refuseOne("rigid_world_not_finite");
             return;
         }
     }
+    // Strict runs keep failing at stream validation.
+    if (!level_rigid::detail::affineMatrix(c.world) && level_recover::dropDraw("rigid", "rigid_world_not_affine"))
+    {
+        --s.total;
+        return;
+    }
+    level_peaks::note(level_peaks::List::rigid, s.stream.draws.size() + 1, kMaxDraws);
     if (s.selected == UINT32_MAX || s.stream.draws.size() >= kMaxDraws)
     {
-        fail("rigid_draw_limit");
+        refuseOne("rigid_draw_limit");
         return;
     }
 
@@ -429,7 +465,7 @@ inline void consider(const Candidate& c)
     draw.model = level_rigid::modelHash(c.model);
     if (draw.model == 0)
     {
-        fail("rigid_model_hash");
+        refuseOne("rigid_model_hash");
         return;
     }
     draw.child = c.child;
@@ -630,15 +666,18 @@ inline void logAccepted(uint32_t dev, bool pip, const level_rigid::Stream& rigid
     State& s = state();
     if (s.failed)
         return;
-    uint32_t historyCount = 0;
-    for (const level_rigid::Draw& d : rigid.draws)
-        if (d.history)
-            ++historyCount;
+    if (r5_diag_gate::frameLog())
+    {
+        uint32_t historyCount = 0;
+        for (const level_rigid::Draw& d : rigid.draws)
+            if (d.history)
+                ++historyCount;
 
-    const uint64_t digest = level_rigid::digest(rigid);
-    const uint64_t key = keyHash(rigid);
-    Msg("%s", formatRigidLine(dev, pip, s.total, s.selected, s.multi, s.other, historyCount, digest).c_str());
-    Msg("%s", formatKeyLine(dev, pip, s.selected, key).c_str());
+        const uint64_t digest = level_rigid::digest(rigid);
+        const uint64_t key = keyHash(rigid);
+        Msg("%s", formatRigidLine(dev, pip, s.total, s.selected, s.multi, s.other, historyCount, digest).c_str());
+        Msg("%s", formatKeyLine(dev, pip, s.selected, key).c_str());
+    }
     clearCounters(s);
 }
 

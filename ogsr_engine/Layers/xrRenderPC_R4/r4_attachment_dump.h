@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // Opt-in raw attachment dump for N0 A/A comparisons (Claude Sonnet 5.5). Diagnostic only.
 // Include after stdafx.h. D3D11 is used here only; the files and manifest carry no D3D types.
 //
@@ -118,7 +119,7 @@ inline void manifestWrite(const std::string& line) {
     std::fflush(s.manifest);
 }
 inline bool argValue(const wchar_t* name, std::wstring& out) {
-    int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    int argc = 0; auto argv = r5_diag_gate::argv(&argc);
     bool found = false;
     if (argv) {
         for (int i = 1; i + 1 < argc; ++i) if (!std::wcscmp(argv[i], name)) { out = argv[i + 1]; found = true; break; }

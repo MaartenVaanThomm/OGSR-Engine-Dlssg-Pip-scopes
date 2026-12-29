@@ -115,6 +115,35 @@ inline constexpr std::uint32_t kMaxTotalInstances = 524288;
 inline constexpr std::uint32_t kMaxLods = 4096;
 inline constexpr std::uint32_t kMaxLodQuads = 16384;
 inline constexpr std::uint32_t kMaxTotalQuads = 65536;
+
+// A LOD item with a non-finite screen size (NaN lod_factor from a sphere
+// smaller than its box) is packed by R4 with fade alpha 0, and lod.ps clips
+// every pixel of it. It draws nothing, so it is left out.
+inline bool lodDraws(float ssa)
+{
+    return std::isfinite(ssa);
+}
+
+// The count of items left out, reported when it first appears and each time it
+// grows within one level generation.
+struct LodSkips
+{
+    std::uint32_t generation = 0;
+    std::uint32_t most = 0;
+
+    bool note(std::uint32_t level, std::uint32_t count)
+    {
+        if (level != generation)
+        {
+            generation = level;
+            most = 0;
+        }
+        if (count <= most)
+            return false;
+        most = count;
+        return true;
+    }
+};
 inline constexpr std::uint32_t kMaxMeshVertices = 65536;
 inline constexpr std::uint32_t kMaxMeshIndices = 393216;
 inline constexpr std::uint32_t kMaxSetupCount = 16;

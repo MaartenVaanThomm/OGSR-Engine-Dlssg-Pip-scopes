@@ -2,6 +2,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 
 #include "../xrRender/HW.h"
 #include "../../xr_3da/XR_IOConsole.h"
@@ -24,11 +25,13 @@
 #include "r5_native_frames.h" // fenceAudit()
 #endif
 #include "../../Include/r5_audit.h"
+#include "../../Include/r5_timing.h"
 #include "../xrRenderPC_R4/level_ui_tap.h"
 #include "../xrRenderPC_R4/level_ui_bridge.h"
 #include "r5_level_draw.h"
 #include "r5_level_life_log.h"
 #include "r5_scene.h"
+#include "native_read_ahead.h"
 #include "level_live_mode.h"
 #include "../../Include/window_mode.h"
 #pragma comment(lib, "d3d12.lib")
@@ -57,7 +60,7 @@ static bool imguiDx11Active = false;
 static bool levelLiveNoImportRequested()
 {
     int argc = 0;
-    LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* const argv = r5_diag_gate::argv(&argc);
     if (!argv)
         return false;
 
@@ -82,14 +85,14 @@ static DXGI_FORMAT swapChainFormat()
     }
 
     wchar_t value[2]{};
-    if (GetEnvironmentVariableW(L"OGSR_N8_BGRA", value, _countof(value)) != 1 ||
+    if (r5_diag_gate::envW(L"OGSR_N8_BGRA", value, _countof(value)) != 1 ||
         value[0] != L'1')
     {
         return DXGI_FORMAT_R8G8B8A8_UNORM;
     }
 
     int argc = 0;
-    LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* const argv = r5_diag_gate::argv(&argc);
     if (!argv)
         return DXGI_FORMAT_R8G8B8A8_UNORM;
     bool grade = false;
@@ -318,6 +321,17 @@ void CHW::CreateDevice(HWND m_hWnd)
         }
         noLegacy = true;
         nativeOnly = true;
+        r5_timing::setVideoMemory([](unsigned long long& used, unsigned long long& budget) {
+            IDXGIAdapter3* adapter = nullptr;
+            if (!HW.m_pAdapter || FAILED(HW.m_pAdapter->QueryInterface(&adapter)))
+                return false;
+            DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+            const HRESULT hr = adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info);
+            adapter->Release();
+            used = info.CurrentUsage;
+            budget = info.Budget;
+            return SUCCEEDED(hr);
+        });
         nativePresents = 0;
         FeatureLevel = D3D_FEATURE_LEVEL_11_0;
         Msg("* R5 native-only: D3D12 core and presentation lists created (d3d11=0 d3d11on12=0)");
@@ -1159,6 +1173,14 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
     if (!m_pSwapChain)
         return;
 
+    struct TimedPresent
+    {
+        ~TimedPresent()
+        {
+            r5_timing::presented(Device.dwFrame, g_pGameLevel && g_pGameLevel->bReady, Device.dwPrecacheFrame);
+        }
+    } timedPresent;
+
     struct AuditFrame
     {
         ~AuditFrame()
@@ -1182,8 +1204,12 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
         const HRESULT result = level_ui_bridge::present(chain, syncInterval, flags);
         chain->Release();
         if (FAILED(result))
+        {
             Msg("! r5 present failed: hr=0x%08x step=[%s] native_record=[%s]", static_cast<u32>(result),
                 r5::presentFailureStep(), r5::presentFailureLiveCall());
+            if (nativeOnly)
+                native_read_ahead::stop("device_loss");
+        }
 #if defined(OGSR_PRIVATE_FAULT)
         if (FAILED(result) && r5::faultFired())
         {
@@ -1205,20 +1231,21 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
                     static_cast<unsigned>(format));
                 liveOutputFormatLogged = true;
             }
-            if (live.hasPip)
+            const bool frameLog = r5_diag_gate::frameLog();
+            if (frameLog && live.hasPip)
             {
                 Msg("LEVELIVE present %u %u %u %016llx %u %016llx import=0",
                     live.deviceFrame, live.playFrame, live.mainDraws,
                     static_cast<unsigned long long>(live.mainDigest), live.pipDraws,
                     static_cast<unsigned long long>(live.pipDigest));
             }
-            else
+            else if (frameLog)
             {
                 Msg("LEVELIVE present %u %u %u %016llx 0 - import=0",
                     live.deviceFrame, live.playFrame, live.mainDraws,
                     static_cast<unsigned long long>(live.mainDigest));
             }
-            if (live.exposureValid)
+            if (frameLog && live.exposureValid)
             {
                 Msg("LEVELGRADE present=%u frame=%u gen=%u measured=%.6g adapted=%.6g scale=%.6g",
                     live.deviceFrame, live.exposureFrame, live.exposureGeneration,

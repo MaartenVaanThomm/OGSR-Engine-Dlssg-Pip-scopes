@@ -114,6 +114,15 @@ inline void jitterOffset(uint32_t phase, uint32_t period, float& x, float& y) {
     y = halton(p + 1, 3) - 0.5f;
 }
 
+// Sub-pixel raster jitter in clip space, through the w column of a row-major
+// row-vector matrix: the matrix form of R4's get_taa_jitter.
+inline void jitterClip(float m[16], float ndcX, float ndcY) {
+    for (int i = 0; i < 4; ++i) {
+        m[i * 4 + 0] += ndcX * m[i * 4 + 3];
+        m[i * 4 + 1] += ndcY * m[i * 4 + 3];
+    }
+}
+
 class Sequencer {
 public:
     // Starts one presented frame for a view. Fills identity, generation,
@@ -202,6 +211,13 @@ public:
         if (!keepExposure_) ++s.exposureGeneration;
         s.cameraCut = s.cameraCut || s.historyValid;
         s.historyValid = false;
+    }
+
+    // A presented stretch without a scene (menu, load): the history predates
+    // it. R4 resets its temporal history there and keeps adapting exposure.
+    void dropHistory(ViewId view) {
+        cameraCut(view);
+        state_[index(view)].cameraCut = false;
     }
 
     // Records the exposure scale for the current generation only. A stale

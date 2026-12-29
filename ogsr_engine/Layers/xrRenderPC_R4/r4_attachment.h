@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // Synchronous, diagnostic-only immediate-context readback. Hashes complete
 // logical rows (including depth/stencil bits), not viewport/scissor contents.
 // This stalls the GPU and does not freeze inputs for replay. Only single-sample
@@ -25,7 +26,7 @@ namespace r4attach {
 inline bool enabled(unsigned frame) {
 #if defined(NDEBUG) && defined(_WIN64)
     static const bool requested = [] {
-        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        int argc = 0; auto argv = r5_diag_gate::argv(&argc);
         bool found = false;
         if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], L"-r4_readback")) found = true; LocalFree(argv); }
         return found;
@@ -38,7 +39,7 @@ inline bool enabled(unsigned frame) {
 // Twin comparisons require -r4_twin and either -r4_ordered or -r4_final.
 inline bool twinEnabled(unsigned frame) {
     static const bool requested = [] {
-        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        int argc = 0; auto argv = r5_diag_gate::argv(&argc);
         bool twin = false, ordered = false, final = false;
         if (argv) {
             for (int i = 1; i < argc; ++i) {

@@ -422,7 +422,7 @@ BOOL CHOM::visible(sPoly& P) // special case for traverse_sector
 
 void CHOM::OnRender()
 {
-    if (psDeviceFlags.is(rsOcclusionDraw))
+    if (psDeviceFlags.is(rsOcclusionDraw) && !HW.nativeOnly)
     {
         Raster.on_dbg_render();
 

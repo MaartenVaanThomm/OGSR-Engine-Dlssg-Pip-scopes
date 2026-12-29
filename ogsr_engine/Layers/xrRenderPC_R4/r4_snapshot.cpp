@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "r4_snapshot.h"
 #include <wrl/client.h>
 #include <shellapi.h>
@@ -76,7 +77,7 @@ bool orderedEnabled()
     // Exact argv token, initialized once even when deferred contexts race.
     static const bool enabled = [] {
         int argc = 0;
-        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        auto argv = r5_diag_gate::argv(&argc);
         if (!argv) return false;
         bool found = false;
         for (int i = 1; i < argc; ++i)
@@ -91,7 +92,7 @@ bool compactEnabled()
     static const bool enabled = [] {
         if (!orderedEnabled()) return false;
         int argc = 0;
-        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        auto argv = r5_diag_gate::argv(&argc);
         if (!argv) return false;
         bool found = false;
         for (int i = 1; i < argc; ++i)
@@ -106,7 +107,7 @@ bool rebindEnabled()
     static const bool enabled = [] {
         if (!orderedEnabled()) return false;
         int argc = 0;
-        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        auto argv = r5_diag_gate::argv(&argc);
         if (!argv) return false;
         bool found = false;
         for (int i = 1; i < argc; ++i)
@@ -121,7 +122,7 @@ bool rebindStressEnabled()
     static const bool enabled = [] {
         if (!rebindEnabled()) return false;
         int argc = 0;
-        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        auto argv = r5_diag_gate::argv(&argc);
         if (!argv) return false;
         bool found = false;
         for (int i = 1; i < argc; ++i)

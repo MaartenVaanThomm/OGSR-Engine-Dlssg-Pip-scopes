@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/r5_diag_gate.h"
 #include "../Include/level_ambient_seed.h"
 #include "gamepersistent.h"
 #include "../xr_3da/fmesh.h"
@@ -223,7 +224,7 @@ AmbientSeed& ambientSeed()
     static AmbientSeed state = [] {
         AmbientSeed s;
         char value[32]{};
-        const DWORD length = GetEnvironmentVariableA("R5_DIAG_AMBIENT", value, sizeof(value));
+        const DWORD length = r5_diag_gate::envA("R5_DIAG_AMBIENT", value, sizeof(value));
         s.on = length > 0 && length < sizeof(value) && level_ambient::parseSwitch(value, s.seed);
         if (s.on)
             Msg("R5DIAG switch name=R5_DIAG_AMBIENT value=seed seed=%u", s.seed);

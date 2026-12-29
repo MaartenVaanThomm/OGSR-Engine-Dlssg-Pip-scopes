@@ -3,6 +3,8 @@
 
 #include "../ogsr_engine/Include/immersion_replay_script.h"
 #include "../ogsr_engine/Include/immersion_sim_clock.h"
+#include <random>
+#include <thread>
 
 #include <algorithm>
 #include <numeric>
@@ -238,4 +240,76 @@ TEST(ImmersionSimClock, ReferenceQuickStepSeedFixesShuffleOrder)
     CHECK(shuffled(1) == std::vector<int>{0});
     CHECK(shuffled(8) == shuffled(8));
     CHECK(shuffled(64) == shuffled(64));
+}
+
+namespace
+{
+thread_local std::mt19937 g_threadStream{77u};
+
+// The production path around one rain calculation: stream, guard, exchange. A wet computing call
+// draws from "the thread's" generator, as Born and Hit do.
+struct RainRig
+{
+    immersion_sim::ReferenceStream<std::mt19937> own;
+    std::uint32_t lastFrame{0xFFFFFFFFu};
+
+    std::vector<std::uint32_t> Call(std::uint32_t generation, std::uint32_t frame, float density, int draws)
+    {
+        std::vector<std::uint32_t> out;
+        own.Prepare(generation);
+        const immersion_sim::StreamExchange scope{*own.stream, g_threadStream};
+        if (immersion_sim::ClassifyRainCall(lastFrame, frame, density, 0.001f) != immersion_sim::RainCall::compute)
+            return out;
+        for (int i = 0; i < draws; ++i)
+            out.push_back(static_cast<std::uint32_t>(g_threadStream()));
+        return out;
+    }
+};
+} // namespace
+
+TEST(ImmersionSimClock, ReferenceRainStreamContinuesAcrossCallsAndThreads)
+{
+    RainRig rig;
+    std::mt19937 expected{immersion_sim::ReferenceRainSeed}; // uninterrupted
+    std::uint32_t generation = 1, frame = 0;
+
+    const auto step = [&](float density, int draws, bool sameFrame, bool worker) {
+        if (!sameFrame)
+            ++frame;
+        const bool computes = !sameFrame && density > 0.f;
+        const auto one = [&] {
+            const std::mt19937 before = g_threadStream;
+            const auto drawn = rig.Call(generation, frame, density, draws);
+            CHECK(before == g_threadStream);
+            CHECK_EQ(drawn.size(), static_cast<std::size_t>(computes ? draws : 0));
+            for (const auto value : drawn)
+                CHECK_EQ(value, static_cast<std::uint32_t>(expected()));
+            CHECK(*rig.own.stream == expected);
+        };
+        if (worker)
+            std::thread(one).join();
+        else
+            one();
+    };
+
+    step(0.f, 0, false, false);   // dry start
+    step(1.f, 511, false, true);  // first rain
+    step(1.f, 8, true, false);    // duplicate after a wet call
+    step(1.f, 16, false, false);
+    step(0.f, 16, false, true);   // dry again
+    step(0.5f, 32, false, true);  // second weather change
+
+    ++generation; // the replay reset: from the seed again, with state left over from before
+    expected.seed(immersion_sim::ReferenceRainSeed);
+    step(1.f, 511, false, false);
+}
+
+TEST(ImmersionSimClock, ReferenceRainDigestFollowsTheWholeState)
+{
+    std::mt19937 a{immersion_sim::ReferenceRainSeed}, b = a;
+    CHECK_EQ(immersion_sim::StateDigest(a), immersion_sim::StateDigest(b));
+    b.discard(1);
+    CHECK(immersion_sim::StateDigest(a) != immersion_sim::StateDigest(b));
+    static_assert(immersion_sim::ReferenceRainSeed != immersion_sim::Seed);
+    static_assert(immersion_sim::ReferenceRainSeed != immersion_sim::ReferenceCameraSeed);
 }

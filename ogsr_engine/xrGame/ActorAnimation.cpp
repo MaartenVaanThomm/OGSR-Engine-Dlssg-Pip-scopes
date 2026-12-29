@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/r5_diag_gate.h"
 #include "Actor.h"
 #include "actor_anim_defs.h"
 
@@ -32,16 +33,7 @@ namespace
 bool gait_hemi_trace_enabled()
 {
     static const bool enabled = [] {
-        constexpr char flag[] = "-r4_hemi_trace";
-        constexpr size_t len = sizeof(flag) - 1;
-        for (const char* at = Core.Params; (at = strstr(at, flag)) != nullptr; at += len)
-        {
-            const bool head = (at == Core.Params) || (at[-1] == ' ') || (at[-1] == '\t') || (at[-1] == '"');
-            const char tail = at[len];
-            if (head && (tail == '\0' || tail == ' ' || tail == '\t' || tail == '"'))
-                return true;
-        }
-        return false;
+        return r5_diag_gate::has("-r4_hemi_trace");
     }();
     return enabled;
 }

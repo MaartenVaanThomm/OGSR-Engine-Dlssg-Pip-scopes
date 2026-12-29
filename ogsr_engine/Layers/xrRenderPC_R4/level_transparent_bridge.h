@@ -1,4 +1,7 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
+
+#include "../../Include/level_peaks.h"
 // Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
 // below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 transparent CPU producer (D). Included from R4 translation units after
@@ -411,7 +414,8 @@ inline bool trySkipPda(const SPass* pass, dxRender_Visual* visual, const char* v
         provenZero(std::string_view(vsn), std::string_view(psn), skeleton, influences, false,
             params, proof, depthProof, reason))
     {
-        Msg("LEVELZPDA %u %u %s %u %u %08x %08x %08x %08x %08x", dev, play,
+        if (r5_diag_gate::frameLog())
+            Msg("LEVELZPDA %u %u %s %u %u %08x %08x %08x %08x %08x", dev, play,
             pip ? "pip" : "main", phase, ordinal, pdaFloatBits(params.pdaX),
             pdaFloatBits(params.pdaY), pdaFloatBits(params.vision),
             pdaFloatBits(params.pdaZ), pdaFloatBits(params.dropsY));
@@ -678,6 +682,8 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     if (level_live_bridge::state().failed)
         return;
     std::vector<level_transparent::Draw>& list = hud ? stream.hud : stream.sorted;
+    level_peaks::note(hud ? level_peaks::List::transparent_hud : level_peaks::List::transparent_sorted,
+        list.size() + 1, level_transparent::kMaxDraws);
     if (list.size() >= level_transparent::kMaxDraws)
     {
         failRow("sorted_draw_limit");
@@ -819,6 +825,7 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
 {
     if (level_live_bridge::state().failed)
         return;
+    level_peaks::note(level_peaks::List::transparent_distort, stream.distort.size() + 1, level_transparent::kMaxDraws);
     if (stream.distort.size() >= level_transparent::kMaxDraws)
     {
         failRow("distort_draw_limit");
@@ -884,7 +891,7 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
         if (std::find(logged.begin(), logged.end(), pair) == logged.end())
         {
             logged.push_back(pair);
-            Msg("R5OMIT %u distort scope_reticle_not_drawn %s", dev, pair.c_str());
+            Msg("R5OMIT %u distort scope_reticle_distort_not_drawn %s", dev, pair.c_str());
         }
         return;
     }
@@ -919,7 +926,7 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     }
     if (family == level_transparent::Family::DistortMask)
     {
-        static const bool maskOmitted = strstr(Core.Params, "-s9omit") != nullptr;
+        static const bool maskOmitted = r5_diag_gate::has("-s9omit");
         if (maskOmitted)
             return;
         // R4 takes the blend from the model's l_special: xdistortcolor uses
@@ -986,6 +993,7 @@ inline void considerPriorityItem(level_transparent::Stream& stream, const SPass*
     level_transparent::Draw draw{};
     if (considerModelDraw(draw, item, pass, liveVp, ordinal, calcLOD(item.ssa), 0.f, family, influences, vsn, psn,
             mainPass, reject))
+        level_peaks::note(level_peaks::List::transparent_priority, stream.priority.size() + 1, level_transparent::kMaxDraws);
         stream.priority.push_back(std::move(draw));
 }
 
@@ -1096,6 +1104,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         uint32_t ordinal = 0;
         while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
         {
+            level_peaks::note(level_peaks::List::transparent_ordinal, ordinal + 1, level_transparent::kMaxDraws);
             if (ordinal >= level_transparent::kMaxDraws)
             {
                 failRow("sorted_traverse_limit");
@@ -1106,6 +1115,8 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
                 // Bound the discovered set too: stack depth plus consumed
                 // ordinals never exceeds the draw cap, so a degenerate chain
                 // cannot grow the local stack without bound.
+                level_peaks::note(level_peaks::List::transparent_ordinal, stack.size() + ordinal + 1,
+                    level_transparent::kMaxDraws);
                 if (stack.size() >= level_transparent::kMaxDraws - ordinal)
                 {
                     failRow("sorted_traverse_limit");
@@ -1123,7 +1134,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         if (level_live_bridge::state().failed)
             return;
         // M3 S9: the same walk and ordinals as level_particle_bridge.h.
-        static const bool priorityOmitted = strstr(Core.Params, "-s9omit") != nullptr;
+        static const bool priorityOmitted = r5_diag_gate::has("-s9omit");
         uint32_t priorityOrdinal = 0;
         for (const auto& group : dsgraph.mapMatrixPasses[1][0])
         {
@@ -1133,6 +1144,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
                 break; // the particle harvest fails the view for this
             for (const auto& item : *group.second.items)
             {
+                level_peaks::note(level_peaks::List::priority_ordinal, priorityOrdinal + 1u, 65536u);
                 if (priorityOrdinal < 65536u && item.pVisual != nullptr && item.pVisual->Type != MT_PARTICLE_EFFECT)
                 {
                     if (priorityOmitted)
@@ -1142,9 +1154,14 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
                             Msg("R5OMIT %u dynamic_priority1 not_drawn reason=s9omit", dev);
                         priorityOmitLogged = true;
                     }
-                    else if (out.transparent.priority.size() < level_transparent::kMaxDraws)
-                        considerPriorityItem(out.transparent, group.first, item, liveVp, priorityOrdinal, dev, play, pip,
+                    else
+                    {
+                        level_peaks::note(level_peaks::List::priority_demand, out.transparent.priority.size() + 1,
+                            level_transparent::kMaxDraws);
+                        if (out.transparent.priority.size() < level_transparent::kMaxDraws)
+                            considerPriorityItem(out.transparent, group.first, item, liveVp, priorityOrdinal, dev, play, pip,
                             mainPass);
+                    }
                 }
                 ++priorityOrdinal;
             }
@@ -1160,7 +1177,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         // M3 S8: mapHUDSorted, same back-to-front walk, main view only.
         const level_equipment_bridge::ZoomedSorted& zoomed = level_equipment_bridge::zoomedSorted();
         const bool hasZoomed = zoomed.frame == Device.dwFrame && !zoomed.items.empty();
-        static const bool hudOmitted = strstr(Core.Params, "-s8omit") != nullptr;
+        static const bool hudOmitted = r5_diag_gate::has("-s8omit");
         if (HW.nativeOnly && !pip && (!dsgraph.mapHUDSorted.empty() || hasZoomed) && hudOmitted)
         {
             static bool hudOmitLogged = false;
@@ -1180,6 +1197,8 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
             {
                 while (current != nullptr)
                 {
+                    level_peaks::note(level_peaks::List::hud_ordinal, stack.size() + hudOrdinal + 1,
+                        level_transparent::kMaxDraws);
                     if (stack.size() >= level_transparent::kMaxDraws - hudOrdinal)
                     {
                         failRow("hud_traverse_limit");
@@ -1202,6 +1221,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
                     [](const auto& a, const auto& b) { return a.first > b.first; });
                 for (const auto& [key, value] : items)
                 {
+                    level_peaks::note(level_peaks::List::hud_ordinal, hudOrdinal + 1, level_transparent::kMaxDraws);
                     if (hudOrdinal >= level_transparent::kMaxDraws || level_live_bridge::state().failed)
                         break;
                     considerSortedNode(out.transparent, key, value, hudVp, hudOrdinal, dev, play, pip, mainPass, true);
@@ -1229,6 +1249,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
             }
             for (const auto& item : *group.second.items)
             {
+                level_peaks::note(level_peaks::List::transparent_ordinal, ordinal + 1, level_transparent::kMaxDraws);
                 if (ordinal >= level_transparent::kMaxDraws)
                 {
                     failRow("distort_traverse_limit");
@@ -1241,6 +1262,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     }
     catch (...)
     {
+        level_recover::latch().fatal();
         failRow("trans_harvest_exception");
     }
 }

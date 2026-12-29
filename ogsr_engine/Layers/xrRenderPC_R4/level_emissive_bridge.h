@@ -1,4 +1,7 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
+
+#include "../../Include/level_peaks.h"
 // Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
 // below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 emissive CPU producer (D). Included from R4 translation units after
@@ -90,6 +93,7 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
 {
     if (level_live_bridge::state().failed)
         return;
+    level_peaks::note(level_peaks::List::emissive, stream.draws.size() + 1, level_emissive::kMaxDraws);
     if (stream.draws.size() >= level_emissive::kMaxDraws)
     {
         failRow("emit_draw_limit");
@@ -200,7 +204,7 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
         return;
     }
     // Proof negative: -m3_omit_detector leaves the screen dots and numbers out.
-    static const bool omitDetector = strstr(Core.Params, "-m3_omit_detector") != nullptr;
+    static const bool omitDetector = r5_diag_gate::has("-m3_omit_detector");
     if (mode == level_emissive::Mode::Detector3 && omitDetector)
         return;
     level_shadow_model::Draw geometry{};
@@ -383,6 +387,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         uint32_t visits = 0;
         while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
         {
+            level_peaks::note(level_peaks::List::emissive_visit, visits + 1, level_emissive::kMaxDraws);
             if (visits >= level_emissive::kMaxDraws)
             {
                 failRow("emit_traverse_limit");
@@ -393,6 +398,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
                 // Bound the discovered set too: stack depth plus processed
                 // visits never exceeds the draw cap, so a degenerate left
                 // chain cannot grow the local stack without bound.
+                level_peaks::note(level_peaks::List::emissive_visit, stack.size() + visits + 1, level_emissive::kMaxDraws);
                 if (stack.size() >= level_emissive::kMaxDraws - visits)
                 {
                     failRow("emit_traverse_limit");
@@ -421,6 +427,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
             {
                 while (current != nullptr)
                 {
+                    level_peaks::note(level_peaks::List::emissive_visit, stack.size() + hudVisits + visits + 1, level_emissive::kMaxDraws);
                     if (stack.size() + hudVisits + visits >= level_emissive::kMaxDraws)
                     {
                         failRow("emit_traverse_limit");
@@ -446,6 +453,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     }
     catch (...)
     {
+        level_recover::latch().fatal();
         failRow("emit_harvest_exception");
     }
 }

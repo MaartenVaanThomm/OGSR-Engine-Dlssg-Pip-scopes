@@ -22,9 +22,11 @@
 // means the frame was dropped loudly by the caller, never a stale snapshot.
 // If the decoder did not update this frame the previous snapshot is reused.
 //
-// State is a shared static inline cache, bounded (max 256 entries and
-// 256 MiB of base data combined across static DDS and movie images, no
-// single image above 128 MiB). level_ui_images::
+// State is a shared static inline cache, bounded by level_ui::kMaxCachedTextures
+// entries and kMaxCachedTextureBytes of base data combined across static DDS and
+// movie images, no single image above 128 MiB. A full cache drops images no draw
+// holds, movie snapshots first (M4 A7); a destroyed movie texture releases its
+// snapshot. level_ui_images::
 // clear() drops everything; worker H calls it at DestroyDevice and level
 // unload. No GPU, device, mapping or readback anywhere: this is CPU only.
 // Author: Mistral Large 4 (Mistral Vibe, T3 Code)
@@ -32,6 +34,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -39,6 +42,7 @@
 #include <DirectXTex.h>
 
 #include "../../Include/level_ui.h"
+#include "../../Include/level_ui_cache.h"
 
 namespace level_ui_images {
 
@@ -48,9 +52,8 @@ constexpr uint64_t maxBytes = level_ui::kMaxCachedTextureBytes;
 constexpr uint64_t maxImageBytes = uint64_t(128) * 1024 * 1024;
 
 struct State {
-    std::unordered_map<std::string, std::shared_ptr<const level_ui::Image>> cache;
-    std::unordered_map<std::string, std::shared_ptr<const level_ui::Image>> movies;
-    uint64_t bytes = 0;
+    level_ui_cache::Store<level_ui::Image> store{maxEntries, maxBytes};
+    std::mutex releaseLock;
 };
 
 inline State& state() {
@@ -161,26 +164,29 @@ inline std::shared_ptr<const level_ui::Image> resolve(const std::string& name, l
 
     State& s = state();
     if (role == level_ui::Role::Movie) {
-        const auto found = s.movies.find(key);
-        if (found == s.movies.end())
+        auto found = s.store.movie(key);
+        if (!found || found->width != width || found->height != height)
             return nullptr;
-        if (found->second->width != width || found->second->height != height)
-            return nullptr;
-        return found->second;
+        return found;
     }
 
-    const auto cached = s.cache.find(key);
-    if (cached != s.cache.end()) {
-        if (cached->second->width != width || cached->second->height != height)
+    if (auto cached = s.store.image(key)) {
+        if (cached->width != width || cached->height != height)
             return nullptr;
-        return cached->second;
+        return cached;
     }
 
     string_path path{};
     if (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
         !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
-        !FS.exist(path, "$game_textures$", key.c_str(), ".dds"))
-        return nullptr;
+        !FS.exist(path, "$game_textures$", key.c_str(), ".dds")) {
+        // A missing file draws the engine's placeholder, as the texture
+        // loader does (dx10Texture.cpp); the caller's size is the placeholder's.
+        // A file that exists and is corrupt or mis-sized is still refused.
+        if (!FS.exist(path, "$game_textures$", "ed\\ed_not_existing_texture", ".dds"))
+            return nullptr;
+        Msg("! LEVELUI missing image, placeholder used name=%.255s", key.c_str());
+    }
     IReader* file = FS.r_open(path);
     if (!file)
         return nullptr;
@@ -191,11 +197,9 @@ inline std::shared_ptr<const level_ui::Image> resolve(const std::string& name, l
     if (!ok || image.width != width || image.height != height)
         return nullptr;
 
-    if (s.cache.size() + s.movies.size() >= maxEntries || s.bytes + image.rgba.size() > maxBytes)
-        return nullptr;
     auto shared = std::make_shared<const level_ui::Image>(std::move(image));
-    s.cache.emplace(key, shared);
-    s.bytes += shared->rgba.size();
+    if (!s.store.addImage(key, shared, shared->rgba.size()))
+        return nullptr;
     return shared;
 }
 
@@ -213,26 +217,26 @@ inline bool noteMovieFrame(const std::string& name, uint32_t width, uint32_t hei
         return false;
     State& s = state();
     const auto key = normalizeName(name);
-    const auto old = s.movies.find(key);
-    if (keepFirst && old != s.movies.end())
+    if (keepFirst && s.store.movie(key))
         return true;
-    if (old == s.movies.end() && s.cache.size() + s.movies.size() >= maxEntries)
-        return false;
-    // A replacement subtracts the old byte size BEFORE the budget comparison.
-    const uint64_t base = s.bytes - (old != s.movies.end() ? old->second->rgba.size() : 0);
-    if (base + vuya.size() > maxBytes)
-        return false;
     level_ui::Image image{};
     image.width = width;
     image.height = height;
     image.hash = level_ui::hashBytes(vuya.data(), vuya.size());
     image.rgba = vuya;
     auto shared = std::make_shared<const level_ui::Image>(std::move(image));
-    if (old != s.movies.end())
-        s.bytes -= old->second->rgba.size();
-    s.movies[key] = shared;
-    s.bytes += shared->rgba.size();
-    return true;
+    return s.store.setMovie(key, shared, shared->rgba.size());
+}
+
+// True when the budget dropped this movie's snapshot and its texture is still
+// there: the frame must be staged again even if the decoder has no new one.
+inline bool movieDropped(const std::string& name) { return state().store.wasDropped(normalizeName(name)); }
+
+// Called when a movie texture is destroyed. Textures can unload in parallel.
+inline void releaseMovie(const std::string& name) {
+    State& s = state();
+    const std::lock_guard<std::mutex> lock(s.releaseLock);
+    s.store.releaseMovie(normalizeName(name));
 }
 
 // CPU staging for one decoded movie frame, shared by dx10SH_Texture.cpp.
@@ -273,7 +277,19 @@ inline bool stageMovieFrame(uint32_t paddedWidth, uint32_t paddedHeight, uint32_
     return true;
 }
 
+// M4 B14: a screenshot was written to `path`. Drops the image cached under its
+// name, so the next draw reads the new file; the GPU copy retires with it.
+inline void invalidateSave(const char* path) {
+    if (path == nullptr)
+        return;
+    string_path root{};
+    FS.update_path(root, "$game_saves$", "");
+    const std::string name = level_ui_cache::saveImageName<std::string>(path, root);
+    if (!name.empty())
+        state().store.eraseImage(name);
+}
+
 // Called by worker H at DestroyDevice and level unload.
-inline void clear() { state() = State{}; }
+inline void clear() { state().store.clear(); }
 
 } // namespace level_ui_images

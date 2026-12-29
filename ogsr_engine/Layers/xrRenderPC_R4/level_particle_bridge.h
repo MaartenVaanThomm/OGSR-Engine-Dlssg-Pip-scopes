@@ -1,4 +1,6 @@
 #pragma once
+
+#include "../../Include/level_peaks.h"
 // N7 M4 particle producer. Runs immediately after the wallmark harvest at
 // the exact -level_fx gate. It passively observes the three live forward
 // graphs and expands accepted sprite particles into CPU vertices only.
@@ -269,11 +271,13 @@ inline void considerParticle(
         failRow("particle_quad_limit");
         return;
     }
+    level_peaks::note(level_peaks::List::particle, stream.draws.size() + 1, kMaxDraws);
     if (stream.draws.size() >= kMaxDraws)
     {
         failRow("particle_draw_limit");
         return;
     }
+    level_peaks::note(level_peaks::List::particle_visit, ordinal + 1u, kMaxOrdinals);
     if (ordinal >= kMaxOrdinals)
     {
         failRow("particle_ordinal_limit");
@@ -308,6 +312,7 @@ inline void considerParticle(
 
 inline void visitOrdinal(uint32_t& ordinal, const auto& item)
 {
+    level_peaks::note(level_peaks::List::particle_visit, ordinal + 1u, kMaxOrdinals);
     if (ordinal >= kMaxOrdinals)
         failRow("particle_traverse_limit");
     else
@@ -415,6 +420,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     }
     catch (...)
     {
+        level_recover::latch().fatal();
         failRow("particle_harvest_exception");
     }
 }

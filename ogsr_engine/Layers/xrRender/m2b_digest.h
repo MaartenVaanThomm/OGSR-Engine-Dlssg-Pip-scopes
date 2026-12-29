@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // N8 M2 2B: opt-in (-m2b_digest) canonical blender/pass metadata log, identical
 // for R4, hybrid and no-legacy runs. Claude Sonnet 5.6 (Claude Code).
 // Included only by dxRenderDeviceRender.cpp.
@@ -13,7 +14,7 @@
 
 namespace m2b
 {
-inline bool flag(const char* token) { return shader_stage::hasToken(Core.Params, token); }
+inline bool flag(const char* token) { return r5_diag_gate::has(token); }
 
 struct Digest
 {

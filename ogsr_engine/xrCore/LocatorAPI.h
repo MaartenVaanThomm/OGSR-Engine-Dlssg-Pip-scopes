@@ -50,6 +50,30 @@ public:
         shared_str real_file_path;
     };
 
+    // Where a file's bytes lie on the disk. A copy, for DiskReader.
+    struct DiskPlace
+    {
+        std::string path; // the file itself, or the archive it is in
+        u64 offset{}, bytes{}; // in a squashfs archive: 0 and the unpacked size
+        u64 inode{};
+        bool archived{}, squash{};
+    };
+
+    // Reads such places and drops the bytes, so that Windows keeps the pages in memory. It has its own
+    // handles and buffer and uses nothing of the file system object. One per thread.
+    class XRCORE_API DiskReader
+    {
+        struct Impl;
+        std::unique_ptr<Impl> impl;
+
+    public:
+        DiskReader();
+        ~DiskReader();
+        DiskReader(DiskReader&&) noexcept;
+        // False when it can't be read, or when stopped() said so; asked before every megabyte. Adds the bytes read to done.
+        bool read(const DiskPlace& place, const std::function<bool()>& stopped, u64& done);
+    };
+
 private:
     static constexpr size_t VFS_STANDARD_FILE = std::numeric_limits<size_t>::max();
     static constexpr size_t BIG_FILE_READER_WINDOW_SIZE = 1024 * 1024;
@@ -103,6 +127,7 @@ private:
         IC CStreamReader* stream(const char* fname, const struct file& desc);
         IC void cleanup();
         void close();
+        DiskPlace disk_place(const struct file& desc) const;
 
     private:
         // SquashFS
@@ -194,11 +219,14 @@ public:
     IWriter* w_open_ex(LPCSTR initial, LPCSTR N);
     IC IWriter* w_open_ex(LPCSTR N) { return w_open_ex(nullptr, N); }
     void w_close(IWriter*& S);
+    void file_written(LPCSTR full_path); // written without w_open: makes it known here
 
     const file* exist(LPCSTR N);
     const file* exist(LPCSTR path, LPCSTR name);
     const file* exist(string_path& fn, LPCSTR path, LPCSTR name);
     const file* exist(string_path& fn, LPCSTR path, LPCSTR name, LPCSTR ext);
+    // name: a full name as exist() returns it. False for an unknown file.
+    bool disk_place(const char* name, DiskPlace& out);
 
     void file_delete(LPCSTR path, LPCSTR nm);
     void file_delete(LPCSTR full_path) { file_delete(nullptr, full_path); }

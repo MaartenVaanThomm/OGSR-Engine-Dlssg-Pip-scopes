@@ -20,6 +20,7 @@
 #include <deque>
 #include <mutex>
 #include <thread>
+#include "../../Include/r5_shader.h"
 
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "d3dcompiler.lib")
@@ -710,7 +711,7 @@ bool CDx11DlssGBridge::InitDepthConvertShader()
 
     ID3DBlob* pCsBlob = nullptr;
     ID3DBlob* pErrBlob = nullptr;
-    const HRESULT hr = D3DCompile(
+    const HRESULT hr = r5_shader::compile(
         kDepthCsHlsl,
         std::strlen(kDepthCsHlsl),
         "DlssGDepthConvertCS",

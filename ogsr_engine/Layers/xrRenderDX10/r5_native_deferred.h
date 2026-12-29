@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 // r5_native_deferred.h — N7 M1 deferred-lighting pass (Worker A).
 //
@@ -145,9 +146,17 @@
 #include "r5_native_ssr.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
+
+// Redraws the local shadow slices of lamp batch k (lead 413).
+struct LocalBatchDraw
+{
+    void* context;
+    HRESULT (*render)(void* context, std::uint32_t batch);
+};
 
 class DeferredPass
 {
@@ -258,7 +267,7 @@ public:
         const TransparentCache* transparentCache = nullptr,
         ID3D12Resource* localDepth = nullptr,
         bool pointRaw = false, bool heightFog = false,
-        bool skyBlend = false) noexcept
+        bool skyBlend = false, const LocalBatchDraw* batchDraw = nullptr) noexcept
     {
         try
         {
@@ -447,7 +456,7 @@ public:
                     return E_INVALIDARG;
                 }
                 if (localStream->volumes.size() >
-                    level_local::kMaxVolumes)
+                    level_local::kMaxTotalVolumes)
                 {
                     return E_INVALIDARG;
                 }
@@ -735,6 +744,45 @@ public:
             list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
             list->OMSetRenderTargets(1, &accumRtv, FALSE, nullptr);
             list->DrawInstanced(3, 1, 0, 0);
+
+            // Further lamp batches (Claude Sonnet 5.6): the caller redraws the shadow slices, then
+            // their light is added. Constants and t14 rows are per batch, so nothing the list still
+            // reads is overwritten.
+            level_local::Batches batches;
+            if (localStream != nullptr && localBound &&
+                !level_local::planBatches(localStream->volumes, batches))
+                return E_INVALIDARG;
+            for (std::uint32_t k = 1; k < batches.count; ++k)
+            {
+                if (batchDraw == nullptr)
+                    return E_INVALIDARG;
+                const D3D12_RESOURCE_BARRIER toWrite = detail::transition(localDepth,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+                list->ResourceBarrier(1, &toWrite);
+                const HRESULT batchHr = batchDraw->render(batchDraw->context, k);
+                if (FAILED(batchHr))
+                    return batchHr;
+                const D3D12_RESOURCE_BARRIER toRead = detail::transition(localDepth,
+                    D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                list->ResourceBarrier(1, &toRead);
+                list->SetDescriptorHeaps(1, heaps);
+                list->SetGraphicsRootSignature(root_.Get());
+                list->RSSetViewports(1, &viewport);
+                list->RSSetScissorRects(1, &scissor);
+                list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                list->SetPipelineState(psoAccumAdd_.Get());
+                list->SetGraphicsRootConstantBufferView(0,
+                    upload.constants_->GetGPUVirtualAddress() + kBatchConstantsOff + (k - 1) * 512);
+                list->SetGraphicsRootConstantBufferView(3,
+                    upload.constants_->GetGPUVirtualAddress() + 512);
+                list->SetGraphicsRootShaderResourceView(1,
+                    upload.lights_->GetGPUVirtualAddress() + batches.first(k) * sizeof(level_lighting::Light));
+                list->SetGraphicsRootShaderResourceView(4,
+                    upload.lights_->GetGPUVirtualAddress() + kLightsBytes + k * kLocalBlockStride);
+                list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
+                list->OMSetRenderTargets(1, &accumRtv, FALSE, nullptr);
+                list->DrawInstanced(3, 1, 0, 0);
+            }
 
             if (shadow != nullptr)
             {
@@ -1197,6 +1245,7 @@ public:
     void reset() noexcept
     {
         psoAccum_.Reset();
+        psoAccumAdd_.Reset();
         psoResolve_.Reset();
         psoDisplay_.Reset();
         psoDisplayLinear_.Reset();
@@ -1496,9 +1545,10 @@ private:
         Microsoft::WRL::ComPtr<ID3D12PipelineState> resolve;
         Microsoft::WRL::ComPtr<ID3D12PipelineState> display;
         Microsoft::WRL::ComPtr<ID3D12PipelineState> displayLinear;
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> accumAdd;
         hr = createPipelines(device, root.Get(), vs.Get(), psAccum.Get(),
             psResolve.Get(), psDisplay.Get(), psDisplayLinear.Get(),
-            accum, resolve, display, displayLinear);
+            accum, resolve, display, displayLinear, accumAdd);
         if (FAILED(hr))
         {
             if (device->GetDeviceRemovedReason() != S_OK)
@@ -1513,6 +1563,7 @@ private:
         psDisplayLinear_ = std::move(psDisplayLinear);
         root_ = std::move(root);
         psoAccum_ = std::move(accum);
+        psoAccumAdd_ = std::move(accumAdd);
         psoResolve_ = std::move(resolve);
         psoDisplay_ = std::move(display);
         psoDisplayLinear_ = std::move(displayLinear);
@@ -1556,7 +1607,7 @@ private:
             {
                 Microsoft::WRL::ComPtr<ID3DBlob> code;
                 Microsoft::WRL::ComPtr<ID3DBlob> errors;
-                const HRESULT hr = D3DCompile(source.c_str(), source.size(),
+                const HRESULT hr = r5_shader::compile(source.c_str(), source.size(),
                     "r5_deferred", nullptr, nullptr, job.entry, job.target,
                     flags, 0, code.GetAddressOf(), errors.GetAddressOf());
                 if (FAILED(hr) || !code || code->GetBufferSize() == 0)
@@ -1862,7 +1913,8 @@ private:
         Microsoft::WRL::ComPtr<ID3D12PipelineState>& accum,
         Microsoft::WRL::ComPtr<ID3D12PipelineState>& resolve,
         Microsoft::WRL::ComPtr<ID3D12PipelineState>& display,
-        Microsoft::WRL::ComPtr<ID3D12PipelineState>& displayLinear)
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& displayLinear,
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& accumAdd)
     {
         if (device == nullptr || root == nullptr || vs == nullptr ||
             psAccum == nullptr || psResolve == nullptr ||
@@ -1876,18 +1928,25 @@ private:
             fillDesc(desc, root, vs, psAccum,
                 DXGI_FORMAT_R16G16B16A16_FLOAT);
             HRESULT hr =
-                device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&accum));
+                r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&accum));
             if (FAILED(hr) || !accum)
+                return FAILED(hr) ? hr : E_FAIL;
+            // Further lamp batches add their direct light to the first.
+            desc.BlendState.RenderTarget[0].BlendEnable = TRUE;
+            desc.BlendState.RenderTarget[0].DestBlend = D3D12_BLEND_ONE;
+            desc.BlendState.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ONE;
+            hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&accumAdd));
+            if (FAILED(hr) || !accumAdd)
                 return FAILED(hr) ? hr : E_FAIL;
             fillDesc(desc, root, vs, psResolve,
                 DXGI_FORMAT_R16G16B16A16_FLOAT);
-            hr = device->CreateGraphicsPipelineState(
+            hr = r5_shader::graphicsPipeline(device,
                 &desc, IID_PPV_ARGS(&resolve));
             if (FAILED(hr) || !resolve)
                 return FAILED(hr) ? hr : E_FAIL;
             fillDesc(desc, root, vs, psDisplay,
                 DXGI_FORMAT_R8G8B8A8_UNORM);
-            hr = device->CreateGraphicsPipelineState(
+            hr = r5_shader::graphicsPipeline(device,
                 &desc, IID_PPV_ARGS(&display));
             if (FAILED(hr) || !display)
                 return FAILED(hr) ? hr : E_FAIL;
@@ -1898,7 +1957,7 @@ private:
             static const bool gradePresent = [] {
                 int argc = 0;
                 LPWSTR* const argv =
-                    CommandLineToArgvW(GetCommandLineW(), &argc);
+                    r5_diag_gate::argv(&argc);
                 if (!argv)
                     return false;
                 bool found = false;
@@ -1913,7 +1972,7 @@ private:
                 gradePresent
                     ? DXGI_FORMAT_R16G16B16A16_FLOAT
                     : DXGI_FORMAT_R8G8B8A8_UNORM);
-            hr = device->CreateGraphicsPipelineState(
+            hr = r5_shader::graphicsPipeline(device,
                 &desc, IID_PPV_ARGS(&displayLinear));
             if (FAILED(hr) || !displayLinear)
                 return FAILED(hr) ? hr : E_FAIL;
@@ -1935,7 +1994,9 @@ private:
     // COLUMNS at +80. Uploaded column j holds CPU row-major words
     // [j, 4+j, 8+j, 12+j]; the shader's dot(P4, columnJ) then equals the
     // row-vector product's component j.
-    static constexpr UINT64 kConstantsBytes = 1024;
+    // b0 and b1 of the first batch, then one b0 copy per further batch.
+    static constexpr UINT64 kBatchConstantsOff = 1024;
+    static constexpr UINT64 kConstantsBytes = kBatchConstantsOff + (level_local::kBatchSlots - 1) * 512;
     static constexpr UINT64 kLightsBytes = 65536;
     static constexpr UINT64 kLocalHeaderBytes = 16;
     static constexpr UINT64 kLocalRowBytes = 144;
@@ -1944,7 +2005,9 @@ private:
     static constexpr UINT64 kLocalRowLmapOff = 80;
     static constexpr UINT64 kLocalBytes = kLocalHeaderBytes +
         level_local::kMaxVolumes * kLocalRowBytes; // 11536
-    static constexpr UINT64 kUploadLightsBytes = kLightsBytes + kLocalBytes;
+    // One t14 tail per batch; the light rows are shared and only offset.
+    static constexpr UINT64 kLocalBlockStride = (kLocalBytes + 255) / 256 * 256;
+    static constexpr UINT64 kUploadLightsBytes = kLightsBytes + level_local::kBatchSlots * kLocalBlockStride;
     static_assert(kLocalBytes == 11536,
         "t14 tail must be 16 + 80*144 bytes");
     // level_deferred_shader.h bounds the volume rows with the same number.
@@ -2362,6 +2425,28 @@ private:
                 upload.constants_->Map(0, &readNone, &cpu);
             if (FAILED(hr) || cpu == nullptr)
                 return FAILED(hr) ? hr : E_FAIL;
+            // Lamp batches (Claude Sonnet 5.6). With one batch these bytes are the unbatched ones.
+            level_local::Batches batches;
+            batches.count = 1;
+            if (local != nullptr && local->active &&
+                !level_local::planBatches(local->volumes, batches))
+            {
+                const D3D12_RANGE wroteNone{ 0, 0 };
+                upload.constants_->Unmap(0, &wroteNone);
+                return E_INVALIDARG;
+            }
+            const std::uint32_t rowCount = constants.count;
+            for (std::uint32_t k = batches.count; k-- > 1;)
+            {
+                level_deferred::Constants batch = constants;
+                batch.count = (k + 1 == batches.count ? rowCount : batches.end[k]) - batches.first(k);
+                batch.sunActive = 0u; // the sun is added once, by the first batch
+                BYTE* at = static_cast<BYTE*>(cpu) + kBatchConstantsOff + (k - 1) * 512;
+                std::memset(at, 0, 512);
+                std::memcpy(at, &batch, sizeof(batch));
+            }
+            if (batches.count > 1)
+                constants.count = batches.end[0];
             std::memcpy(cpu, &constants, sizeof(constants));
             BYTE* constantsCpu = static_cast<BYTE*>(cpu);
             std::memset(constantsCpu + sizeof(constants), 0,
@@ -2409,66 +2494,71 @@ private:
             // must hold one COLUMN of the CPU row-major matrix (column j
             // = words j/4+j/8+j/12+j), matching C's dot(P4, Load4)
             // linkage exactly.
-            BYTE* localBase = static_cast<BYTE*>(cpu) + kLightsBytes;
-            std::uint32_t header[4] = {};
-            std::size_t localRows = 0;
-            level_local::CookieMask cookie2Mask{};
-            if (local != nullptr && local->active)
+            for (std::uint32_t batch = 0; batch < batches.count; ++batch)
             {
-                localRows = local->volumes.size();
-                if (localRows > level_local::kMaxVolumes)
+                BYTE* localBase = static_cast<BYTE*>(cpu) + kLightsBytes + batch * kLocalBlockStride;
+                std::size_t firstRow = 0;
+                std::uint32_t header[4] = {};
+                std::size_t localRows = 0;
+                level_local::CookieMask cookie2Mask{};
+                if (local != nullptr && local->active)
                 {
-                    const D3D12_RANGE wroteNone{ 0, 0 };
-                    upload.lights_->Unmap(0, &wroteNone);
-                    return E_INVALIDARG;
-                }
-                cookie2Mask = local->cookie2Mask;
-                // No cookie2 image with a nonzero mask, and no mask bit
-                // past the last row: either would make the shader sample
-                // a null t15 or read a stale flag. The full kind/shape
-                // rules stay in level_local::validate (called by record).
-                if ((cookie2Mask.any() && local->cookie2 == nullptr) ||
-                    (cookie2Mask >> localRows).any())
-                {
-                    const D3D12_RANGE wroteNone{ 0, 0 };
-                    upload.lights_->Unmap(0, &wroteNone);
-                    return E_INVALIDARG;
-                }
-                header[0] = 1u;
-                header[1] = static_cast<std::uint32_t>(localRows);
-                header[2] = localRows == 0 ? 0u : local->sizes.array;
-            }
-            std::memcpy(localBase, header, sizeof(header));
-            for (std::size_t i = 0; i < localRows; ++i)
-            {
-                const level_local::Volume& volume = local->volumes[i];
-                BYTE* row = localBase + kLocalHeaderBytes +
-                    i * kLocalRowBytes;
-                const bool hasGeometry =
-                    !volume.graph.statics.empty() ||
-                    volume.graph.treeBatches != 0 ||
-                    volume.graph.dynamic != 0;
-                const std::uint32_t useCookie2 =
-                    cookie2Mask.test(i) ? 1u : 0u;
-                const std::uint32_t edge[4] = { volume.edge,
-                    hasGeometry ? 1u : 0u, useCookie2, 0u };
-                std::memcpy(row + kLocalRowEdgeOff, edge, sizeof(edge));
-                float shadowCols[16]{};
-                float lmapCols[16]{};
-                for (int col = 0; col < 4; ++col)
-                {
-                    for (int r = 0; r < 4; ++r)
+                    firstRow = batches.first(batch);
+                    localRows = batches.end[batch] - firstRow;
+                    if (localRows > level_local::kMaxVolumes)
                     {
-                        shadowCols[col * 4 + r] =
-                            volume.shadow[r * 4 + col];
-                        lmapCols[col * 4 + r] =
-                            volume.lmap[r * 4 + col];
+                        const D3D12_RANGE wroteNone{ 0, 0 };
+                        upload.lights_->Unmap(0, &wroteNone);
+                        return E_INVALIDARG;
                     }
+                    cookie2Mask = local->cookie2Mask;
+                    // No cookie2 image with a nonzero mask, and no mask bit
+                    // past the last row: either would make the shader sample
+                    // a null t15 or read a stale flag. The full kind/shape
+                    // rules stay in level_local::validate (called by record).
+                    if ((cookie2Mask.any() && local->cookie2 == nullptr) ||
+                        (cookie2Mask >> local->volumes.size()).any())
+                    {
+                        const D3D12_RANGE wroteNone{ 0, 0 };
+                        upload.lights_->Unmap(0, &wroteNone);
+                        return E_INVALIDARG;
+                    }
+                    header[0] = 1u;
+                    header[1] = static_cast<std::uint32_t>(localRows);
+                    header[2] = localRows == 0 ? 0u : local->sizes.array;
                 }
-                std::memcpy(row + kLocalRowShadowOff, shadowCols,
-                    sizeof(shadowCols));
-                std::memcpy(row + kLocalRowLmapOff, lmapCols,
-                    sizeof(lmapCols));
+                std::memcpy(localBase, header, sizeof(header));
+                for (std::size_t i = 0; i < localRows; ++i)
+                {
+                    const level_local::Volume& volume = local->volumes[firstRow + i];
+                    BYTE* row = localBase + kLocalHeaderBytes +
+                        i * kLocalRowBytes;
+                    const bool hasGeometry =
+                        !volume.graph.statics.empty() ||
+                        volume.graph.treeBatches != 0 ||
+                        volume.graph.dynamic != 0;
+                    const std::uint32_t useCookie2 =
+                        cookie2Mask.test(firstRow + i) ? 1u : 0u;
+                    const std::uint32_t edge[4] = { volume.edge,
+                        hasGeometry ? 1u : 0u, useCookie2, 0u };
+                    std::memcpy(row + kLocalRowEdgeOff, edge, sizeof(edge));
+                    float shadowCols[16]{};
+                    float lmapCols[16]{};
+                    for (int col = 0; col < 4; ++col)
+                    {
+                        for (int r = 0; r < 4; ++r)
+                        {
+                            shadowCols[col * 4 + r] =
+                                volume.shadow[r * 4 + col];
+                            lmapCols[col * 4 + r] =
+                                volume.lmap[r * 4 + col];
+                        }
+                    }
+                    std::memcpy(row + kLocalRowShadowOff, shadowCols,
+                        sizeof(shadowCols));
+                    std::memcpy(row + kLocalRowLmapOff, lmapCols,
+                        sizeof(lmapCols));
+                }
             }
             const D3D12_RANGE wroteLights{
                 0, static_cast<SIZE_T>(kUploadLightsBytes),
@@ -2489,6 +2579,7 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> psDisplayLinear_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoAccum_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoAccumAdd_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoResolve_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDisplay_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDisplayLinear_;

@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // N8 M2 2C: opt-in (-m2c_catalog -m2c_level <folder>) level asset metadata probe
 // for R4, hybrid and no-legacy. Loads the level's shader list, geometry, visuals
 // and textures, plus the material catalog per level shader id and the movie and
@@ -43,7 +44,7 @@ struct FrameChoice
     u32 first{}, later{};
 };
 
-inline bool flag(const char* token) { return shader_stage::hasToken(Core.Params, token); }
+inline bool flag(const char* token) { return r5_diag_gate::has(token); }
 
 inline void describeTexture(CTexture& texture, const char* name, bool sequence, texture_meta::Info& info)
 {
@@ -165,8 +166,8 @@ inline void digestMaterials(const xr_vector<ref_shader>& shaders, const xr_vecto
     Result& out, const Negatives& negative)
 {
     u32 dumpId = u32(-1);
-    if (const char* at = strstr(Core.Params, "-m2c_dump_id "))
-        dumpId = static_cast<u32>(atoi(at + xr_strlen("-m2c_dump_id ")));
+    if (const std::string text = r5_diag_gate::value("-m2c_dump_id"); !text.empty())
+        dumpId = static_cast<u32>(atoi(text.c_str()));
 
     std::map<u32, std::pair<std::uint64_t, u32>> geometry; // shader id -> hash, visuals
     R_ASSERT(cat.visuals.size() == visuals.size());
@@ -694,8 +695,8 @@ void m2c::probeLevelAssets()
         return;
 
     string_path folder{};
-    if (const char* at = strstr(Core.Params, "-m2c_level "))
-        sscanf_s(at + xr_strlen("-m2c_level "), "%259s", folder, static_cast<unsigned>(sizeof(folder)));
+    if (const std::string text = r5_diag_gate::value("-m2c_level"); !text.empty())
+        sscanf_s(text.c_str(), "%259s", folder, static_cast<unsigned>(sizeof(folder)));
     string_path fn;
     if (folder[0])
     {

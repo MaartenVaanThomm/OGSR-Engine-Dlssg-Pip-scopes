@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // N8 M2 2D: opt-in (-r5_vis_digest) per-view digest of the ids of visuals that
 // entered the view and shadow draw lists, in insertion order, and of the light
 // candidates, for comparing R4 with native hybrid.
@@ -44,7 +45,7 @@ inline const Options& options()
     static const Options value = [] {
         Options found;
         int argc = 0;
-        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        LPWSTR* const argv = r5_diag_gate::argv(&argc);
         const auto atLeast = [&found](int mode) { found.mode = found.mode > mode ? found.mode : mode; };
         for (int i = 1; argv && i < argc; ++i)
         {
@@ -89,7 +90,7 @@ inline bool wantsItems(int play)
     static const std::vector<int> plays = [] {
         std::vector<int> found;
         int argc = 0;
-        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        LPWSTR* const argv = r5_diag_gate::argv(&argc);
         for (int i = 1; argv && i + 1 < argc; ++i)
             if (std::wcscmp(argv[i], L"-r5_vis_ids") == 0)
                 for (const wchar_t* p = argv[i + 1]; *p;)

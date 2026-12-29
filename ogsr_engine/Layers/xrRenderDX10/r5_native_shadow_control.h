@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 #if defined(OGSR_N7_SHADOW_CONTROLS)
 // N7 M3 diagnostics by GPT-6.2 Sol (Codex).
@@ -42,13 +43,13 @@ struct ShadowControl
     static HRESULT read(bool pip, ShadowControl& control) noexcept
     {
         constexpr wchar_t name[] = L"OGSR_N7_SHADOW_CONTROL";
-        const DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
+        const DWORD size = r5_diag_gate::envW(name, nullptr, 0);
         if (size == 0)
             return GetLastError() == ERROR_ENVVAR_NOT_FOUND ? S_OK : E_INVALIDARG;
         try
         {
             std::wstring value(size, L'\0');
-            const DWORD length = GetEnvironmentVariableW(name, value.data(), size);
+            const DWORD length = r5_diag_gate::envW(name, value.data(), size);
             if (length == 0 || length >= size)
                 return E_INVALIDARG;
             return parse(std::wstring_view(value.data(), length), pip, control);

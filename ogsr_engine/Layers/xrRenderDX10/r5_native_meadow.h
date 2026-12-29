@@ -807,7 +807,11 @@ private:
         D3D12_SHADER_RESOURCE_VIEW_DESC windDesc{};
         D3D12_CPU_DESCRIPTOR_HANDLE windCpu{};
         D3D12_GPU_DESCRIPTOR_HANDLE windGpu{};
-        hr = textureLookup(wind.image, &windResource, &windDesc, &windCpu,
+        // LOD quads never sample the waves; grass does, so grass with no
+        // waves image fails here. The LOD-only table stays valid.
+        if (wind.none && grassDraws != 0)
+            return R5_UNEXPECTED;
+        hr = textureLookup(wind.none ? 0u : wind.image, &windResource, &windDesc, &windCpu,
             &windGpu);
         if (FAILED(hr))
             return hr;

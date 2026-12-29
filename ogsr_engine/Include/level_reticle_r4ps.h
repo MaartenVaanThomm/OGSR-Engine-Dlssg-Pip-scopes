@@ -28,10 +28,7 @@ inline Registry& registry() {
     return r;
 }
 
-// name is the shader file name, e.g. "3dss_reticle_pso.ps".
-inline void store(const char* name, const void* data, std::size_t size) {
-    if (!name || !data || size == 0)
-        return;
+inline std::shared_ptr<Blob> makeBlob(const void* data, std::size_t size) {
     auto blob = std::make_shared<Blob>();
     const auto* p = static_cast<const std::uint8_t*>(data);
     blob->bytes.assign(p, p + size);
@@ -39,6 +36,14 @@ inline void store(const char* name, const void* data, std::size_t size) {
     for (std::uint8_t b : blob->bytes)
         h = (h ^ b) * 1099511628211ULL;
     blob->hash = h;
+    return blob;
+}
+
+// name is the shader file name, e.g. "3dss_reticle_pso.ps".
+inline void store(const char* name, const void* data, std::size_t size) {
+    if (!name || !data || size == 0)
+        return;
+    auto blob = makeBlob(data, size);
     Registry& r = registry();
     std::lock_guard<std::mutex> guard(r.lock);
     r.shaders[name] = std::move(blob);

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "dxUIRender.h"
 
 #include "dxUIShader.h"
@@ -299,7 +300,7 @@ void dxUIRender::submitWorldBatch(std::ptrdiff_t count)
     }
 
     level_world_ui::logLine = [](const char* line) { Msg("%s", line); };
-    if (strstr(Core.Params, "-m3_omit_tracers"))
+    if (r5_diag_gate::has("-m3_omit_tracers"))
     {
         level_world_ui::drop("omit_switch", Device.dwFrame, size_t(count));
         return;

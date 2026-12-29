@@ -27,6 +27,7 @@
 #include "r5_native_pipeline.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -304,13 +305,13 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_diag::source, sizeof(level_diag::source) - 1,
+        HRESULT hr = r5_shader::compile(level_diag::source, sizeof(level_diag::source) - 1,
             "level_diagnostic_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &vs_, &errors);
         if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_diag::source, sizeof(level_diag::source) - 1,
+        hr = r5_shader::compile(level_diag::source, sizeof(level_diag::source) - 1,
             "level_diagnostic_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &ps_, &errors);
         if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)

@@ -70,3 +70,14 @@ TEST(LevelStorm, TrimDropsSplashBatchesFirstAndKeepsTheBolt)
     CHECK_EQ(level_storm::trim(frame), size_t{4});
     CHECK_EQ(frame.draws.size(), level_storm::kMaxDraws);
 }
+
+TEST(LevelStormRain, FractionalQualityPicksR4sShader)
+{
+    CHECK_EQ(level_storm::rainQuality(0.f), 0.f);
+    CHECK_EQ(level_storm::rainQuality(-1.f), 0.f);
+    CHECK_EQ(level_storm::rainQuality(0.4f), 0.f);
+    CHECK_EQ(level_storm::rainQuality(0.6f), 1.f);
+    CHECK_EQ(level_storm::rainQuality(1.4f), 1.f);
+    CHECK_EQ(level_storm::rainQuality(1.6f), 2.f);
+    CHECK_EQ(level_storm::rainQuality(2.f), 2.f);
+}

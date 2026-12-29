@@ -18,6 +18,7 @@
 #include "../../Include/level_post_blur_shader.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -410,11 +411,11 @@ private:
         ComPtr<ID3DBlob> vs, ps, rootBlob;
         constexpr auto& shader = level_post_blur_shader::source;
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
-        HRESULT hr = D3DCompile(shader, sizeof(shader) - 1, "level_post_blur_shader.h",
+        HRESULT hr = r5_shader::compile(shader, sizeof(shader) - 1, "level_post_blur_shader.h",
             nullptr, nullptr, "VSMain", "vs_5_0", flags, 0, &vs, nullptr);
         if (FAILED(hr))
             return hr;
-        hr = D3DCompile(shader, sizeof(shader) - 1, "level_post_blur_shader.h",
+        hr = r5_shader::compile(shader, sizeof(shader) - 1, "level_post_blur_shader.h",
             nullptr, nullptr, "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
         if (FAILED(hr))
             return hr;
@@ -472,7 +473,7 @@ private:
         psoDesc.NumRenderTargets = 1;
         psoDesc.RTVFormats[0] = kFormat;
         psoDesc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&psoDesc, IID_PPV_ARGS(&pipeline.pso));
+        hr = r5_shader::graphicsPipeline(device, &psoDesc, IID_PPV_ARGS(&pipeline.pso));
         if (FAILED(hr))
             return hr;
 

@@ -6,7 +6,9 @@
 
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <string>
 
 namespace level_flare
 {
@@ -90,4 +92,27 @@ inline void build(Quad& quad, const float light[3], const float axisX[3], const 
     for (int c = 0; c < 4; ++c)
         quad.color[c] = quantize(lightColor[c] * gradient * stateBlend);
 }
+// One decode per texture name, failures included, so a missing or unusable file
+// is not searched and decoded every frame. A level change forgets the failures.
+template <class Image> struct LoadCache {
+    std::map<std::string, std::shared_ptr<const Image>> entries;
+
+    template <class Load> std::shared_ptr<const Image> get(const std::string& name, Load load) {
+        if (const auto found = entries.find(name); found != entries.end())
+            return found->second;
+        return entries.emplace(name, load()).first->second;
+    }
+    void forgetFailures() {
+        for (auto it = entries.begin(); it != entries.end();)
+            it = it->second ? std::next(it) : entries.erase(it);
+    }
+};
+
+// The one cache of an image type, shared by the bridge that fills it and the
+// level load that forgets its failures.
+template <class Image> inline LoadCache<Image>& sharedCache() {
+    static LoadCache<Image> cache;
+    return cache;
+}
+
 } // namespace level_flare

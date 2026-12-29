@@ -81,6 +81,7 @@
 #include "../../Include/level_weather_shader.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -799,7 +800,7 @@ private:
             {
                 Microsoft::WRL::ComPtr<ID3DBlob> code;
                 Microsoft::WRL::ComPtr<ID3DBlob> errors;
-                const HRESULT hr = D3DCompile(source.c_str(), source.size(),
+                const HRESULT hr = r5_shader::compile(source.c_str(), source.size(),
                     "r5_weather", nullptr, nullptr, job.entry, job.target,
                     flags, 0, code.GetAddressOf(), errors.GetAddressOf());
                 if (FAILED(hr) || !code || code->GetBufferSize() == 0)
@@ -1156,21 +1157,21 @@ private:
             fillDesc(desc, root, vsSky, psSky, false);
             desc.InputLayout.pInputElementDescs = layout;
             desc.InputLayout.NumElements = 2;
-            HRESULT hr = device->CreateGraphicsPipelineState(
+            HRESULT hr = r5_shader::graphicsPipeline(device,
                 &desc, IID_PPV_ARGS(&sky));
             if (FAILED(hr) || !sky)
                 return FAILED(hr) ? hr : E_FAIL;
             fillDesc(desc, root, vsCloud, psCloud, true);
             desc.InputLayout.pInputElementDescs = layout;
             desc.InputLayout.NumElements = 2;
-            hr = device->CreateGraphicsPipelineState(
+            hr = r5_shader::graphicsPipeline(device,
                 &desc, IID_PPV_ARGS(&cloud));
             if (FAILED(hr) || !cloud)
                 return FAILED(hr) ? hr : E_FAIL;
             fillDesc(desc, root, vsFull, psFull, false);
             desc.InputLayout.pInputElementDescs = nullptr;
             desc.InputLayout.NumElements = 0;
-            hr = device->CreateGraphicsPipelineState(
+            hr = r5_shader::graphicsPipeline(device,
                 &desc, IID_PPV_ARGS(&full));
             if (FAILED(hr) || !full)
                 return FAILED(hr) ? hr : E_FAIL;

@@ -45,6 +45,9 @@ END
 // Icon
 IDI_ICON1 ICON "stalker.ico"
 
+// Built-in native shaders, made by tools/r5_shaders/make.cmd (leads 470, 474)
+R5_SHADERS RCDATA "r5_shaders.bin"
+
 // Splash 
 IDB_PNG1 PNG "ui_splash3.png"
 

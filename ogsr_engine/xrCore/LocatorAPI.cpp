@@ -791,6 +791,28 @@ const CLocatorAPI::file* CLocatorAPI::exist(string_path& fn, LPCSTR path, LPCSTR
     return exist(fn);
 }
 
+CLocatorAPI::DiskPlace CLocatorAPI::archive::disk_place(const struct file& desc) const
+{
+    DiskPlace out{.path = path.c_str(), .archived = true, .squash = type == container::SQFS};
+    if (out.squash)
+        out.inode = desc.inode, out.bytes = desc.size_real;
+    else
+        out.offset = desc.ptr, out.bytes = desc.size_compressed;
+    return out;
+}
+
+bool CLocatorAPI::disk_place(const char* name, DiskPlace& out)
+{
+    const file* desc = exist(name);
+    if (!desc || desc->folder)
+        return false;
+    if (desc->vfs == VFS_STANDARD_FILE)
+        out = {.path = desc->real_file_path.empty() ? name : desc->real_file_path.c_str(), .bytes = desc->size_real};
+    else
+        out = archives[desc->vfs].disk_place(*desc);
+    return true;
+}
+
 xr_vector<char*>* CLocatorAPI::file_list_open(const char* initial, const char* folder, u32 flags)
 {
     string_path N;
@@ -1098,6 +1120,13 @@ void CLocatorAPI::w_close(IWriter*& S)
             Register(fname, VFS_STANDARD_FILE, 0, st.st_size, st.st_size, (u32)st.st_mtime);
         }
     }
+}
+
+void CLocatorAPI::file_written(LPCSTR full_path)
+{
+    struct _stat st;
+    if (_stat(full_path, &st) == 0)
+        Register(full_path, VFS_STANDARD_FILE, 0, st.st_size, st.st_size, (u32)st.st_mtime);
 }
 
 CLocatorAPI::files_it CLocatorAPI::file_find_it(LPCSTR fname)

@@ -60,6 +60,8 @@
 #include <utility>
 #include <vector>
 
+#include "level_recover_bridge.h"
+#include "../../Include/level_peaks.h"
 #include "../../Include/level_meadow.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../xrRender/FLOD.h"
@@ -92,10 +94,11 @@ inline void failRow(const char* token)
 inline void rejectRow(uint32_t dev, uint32_t play, bool pip, const char* vsn,
     const char* psn, uint32_t item, const char* reason)
 {
-    Msg("LEVELMEADOWREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
+    if (level_recover::rowDue(reason))
+        Msg("LEVELMEADOWREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
         vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", item,
         reason != nullptr ? reason : "unknown");
-    level_live_bridge::fail("meadow_harvest_failed");
+    level_live_bridge::refuseView("meadow_harvest_failed");
 }
 
 namespace detail
@@ -236,6 +239,7 @@ inline bool finalizeGroup(std::vector<level_meadow::Lod>& groups,
 {
     if (pending.empty())
         return true;
+    level_peaks::note(level_peaks::List::lod_groups, groups.size() + 1, level_meadow::kMaxLods);
     if (groups.size() >= level_meadow::kMaxLods)
     {
         rejectRow(dev, play, pip, nullptr, nullptr, item, "lod_group_overflow");
@@ -315,6 +319,7 @@ inline bool buildLods(const R_dsgraph_structure& dsgraph, level_meadow::Stream& 
     std::shared_ptr<const level_model_surface::Image> pendingBase;
     std::shared_ptr<const level_model_surface::Image> pendingHemi;
     std::uint64_t totalQuads = 0;
+    std::uint32_t skipped = 0;
     const size_t n = dsgraph.lstLODs.size();
     // Same batch shape as the render: the outer increment past a consumed
     // batch is kept, so group splits land exactly where the render splits.
@@ -329,19 +334,24 @@ inline bool buildLods(const R_dsgraph_structure& dsgraph, level_meadow::Stream& 
             // no group and no vertices.
             if (P.pVisual == nullptr)
                 continue;
-            if (!std::isfinite(P.ssa))
+            // R4 draws nothing for it either, so no omission row.
+            if (!level_meadow::lodDraws(P.ssa))
             {
-                rejectRow(dev, play, pip, nullptr, nullptr, ordinal, "bad_ssa");
-                return false;
+                ++skipped;
+                continue;
             }
             if (P.pVisual->shader._get() == nullptr)
             {
+                if (level_recover::dropDraw("meadow", "lod_shader_missing"))
+                    continue;
                 rejectRow(dev, play, pip, nullptr, nullptr, ordinal, "lod_shader_missing");
                 return false;
             }
             ref_selement elem = P.pVisual->shader->E[SE_R1_LMODELS];
             if (elem._get() == nullptr)
             {
+                if (level_recover::dropDraw("meadow", "lod_shader_missing"))
+                    continue;
                 rejectRow(dev, play, pip, nullptr, nullptr, ordinal, "lod_shader_missing");
                 return false;
             }
@@ -369,6 +379,8 @@ inline bool buildLods(const R_dsgraph_structure& dsgraph, level_meadow::Stream& 
             FLOD* lodV = smart_cast<FLOD*>(P.pVisual);
             if (lodV == nullptr)
             {
+                if (level_recover::dropDraw("meadow", "lod_cast_failed"))
+                    continue;
                 rejectRow(dev, play, pip, nullptr, nullptr, ordinal, "lod_cast_failed");
                 return false;
             }
@@ -433,6 +445,9 @@ inline bool buildLods(const R_dsgraph_structure& dsgraph, level_meadow::Stream& 
                 dev, play, pip, static_cast<uint32_t>(i)))
             return false;
     }
+    static level_meadow::LodSkips skips{};
+    if (skips.note(stream.generation, skipped))
+        Msg("LEVELMEADOWSKIP %u %u %s nonfinite_ssa=%u", dev, play, pip ? "pip" : "main", skipped);
     stream.lods = std::move(groups);
     return true;
 }
@@ -484,14 +499,19 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         }
         if (level_live_bridge::state().failed)
             return;
+        level_grass_bridge::threw() = false;
         if (!level_grass_bridge::harvest(details, pip, out.stream.wind.image, out.meadow))
         {
-            failRow("meadow_grass_rejected");
+            if (level_grass_bridge::threw())
+                failRow("meadow_grass_rejected");
+            else
+                level_live_bridge::refuseView("meadow_harvest_failed");
             return;
         }
     }
     catch (...)
     {
+        level_recover::latch().fatal();
         failRow("meadow_harvest_exception");
     }
 }

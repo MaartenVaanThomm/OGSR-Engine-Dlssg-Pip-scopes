@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/r5_diag_gate.h"
 #include "pip_bench.h"
 
 #include "../xr_3da/XR_IOConsole.h"
@@ -98,7 +99,7 @@ bool StationaryEnabled()
     // Parse Windows arguments rather than matching substrings in Core.Params.
     static const bool enabled = [] {
         int count = 0;
-        auto argv = CommandLineToArgvW(GetCommandLineW(), &count);
+        auto argv = r5_diag_gate::argv(&count);
         bool found = false;
         if (argv)
         {

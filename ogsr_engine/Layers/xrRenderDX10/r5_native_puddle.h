@@ -10,6 +10,7 @@
 #include <string>
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -284,10 +285,10 @@ private:
             return S_OK;
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> vs, ps, blob;
-        HRESULT hr = D3DCompile(kPuddleShader, sizeof(kPuddleShader) - 1, "r5_native_puddle.h", nullptr, nullptr,
+        HRESULT hr = r5_shader::compile(kPuddleShader, sizeof(kPuddleShader) - 1, "r5_native_puddle.h", nullptr, nullptr,
             "VSMain", "vs_5_0", flags, 0, &vs, nullptr);
         if (SUCCEEDED(hr))
-            hr = D3DCompile(kPuddleShader, sizeof(kPuddleShader) - 1, "r5_native_puddle.h", nullptr, nullptr,
+            hr = r5_shader::compile(kPuddleShader, sizeof(kPuddleShader) - 1, "r5_native_puddle.h", nullptr, nullptr,
                 "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
         if (FAILED(hr))
             return hr;
@@ -349,7 +350,7 @@ private:
         pipeline.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
         pipeline.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         pipeline.SampleDesc.Count = 1;
-        return device->CreateGraphicsPipelineState(&pipeline, IID_PPV_ARGS(pso_.ReleaseAndGetAddressOf()));
+        return r5_shader::graphicsPipeline(device, &pipeline, IID_PPV_ARGS(pso_.ReleaseAndGetAddressOf()));
     }
 
     StormPass images_; // texture uploads and scene copies only

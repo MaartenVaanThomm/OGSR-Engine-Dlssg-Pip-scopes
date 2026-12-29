@@ -50,6 +50,8 @@
 
 #include <array>
 #include <cmath>
+#include <cstring>
+#include <initializer_list>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -62,6 +64,49 @@
 namespace level_forward {
 
 enum class Kind : uint32_t { Vertex = 1, Water = 2, LightPlane = 3, SelfLight = 4 };
+
+inline bool passKind(const char* vs, const char* ps, Kind& out)
+{
+    if (vs == nullptr || ps == nullptr)
+        return false;
+    // OGSR priority-one static shaders (GPT-6.3 Astra, Codex).
+    if (std::strcmp(vs, "base_lplanes") == 0 && std::strcmp(ps, "base_lplanes") == 0)
+    {
+        out = Kind::LightPlane;
+        return true;
+    }
+    if (std::strcmp(vs, "dumb") == 0 && std::strcmp(ps, "dumb") == 0)
+    {
+        out = Kind::SelfLight;
+        return true;
+    }
+    if (std::strcmp(vs, "vert") == 0 && std::strcmp(ps, "vert") == 0)
+    {
+        out = Kind::Vertex;
+        return true;
+    }
+    // water_studen and water_ryaska compile the water_regular code: their extra
+    // NEED_FOAM / NEED_TRANSPARENT defines are read by no shader; only the base
+    // texture differs.
+    for (const char* water : {"water_regular", "water_studen", "water_ryaska"})
+    {
+        if (std::strcmp(vs, water) == 0 && std::strcmp(ps, water) == 0)
+        {
+            out = Kind::Water;
+            return true;
+        }
+    }
+    return false;
+}
+
+// A water shader's script binds its own s_base (water\\water_ryaska1) whatever
+// base the level's shader list names (water\\water_ryska). R4 draws the
+// script's one, so the catalog takes that name from the pass.
+inline bool baseFromPass(const char* vs, const char* ps)
+{
+    Kind kind{};
+    return passKind(vs, ps, kind) && kind == Kind::Water;
+}
 
 struct Draw {
     level_wallmark::Draw geometry{};
@@ -163,6 +208,26 @@ inline bool layoutForVisual(const level_catalog::Catalog& cat,
 // caller's renderLod, requires the stricter forward declaration and kind/type
 // pairing, then rederives the normal range from the stored lod. On failure
 // returns false with out untouched.
+namespace detail {
+
+// The image level_wallmark's range checks are run with: the material's slot 0.
+// A water draw binds its pass base image, which may be another one.
+inline bool materialImage(const level_catalog::Catalog& cat, const level_texture::Catalog& textures,
+                          uint32_t visual, Kind kind, uint32_t image, uint32_t& out) noexcept
+{
+    out = image;
+    if (kind != Kind::Water)
+        return true;
+    const level_catalog::VisualEntry* entry = cat.findVisual(visual);
+    if (!entry || entry->shaderId >= textures.materials.size() ||
+        textures.materials[entry->shaderId].textures.empty() || image >= textures.names.size())
+        return false;
+    out = textures.materials[entry->shaderId].textures[0];
+    return true;
+}
+
+} // namespace detail
+
 inline bool select(const level_catalog::Catalog& cat, const level_texture::Catalog& textures, uint32_t ordinal,
                    uint32_t visual, uint32_t image, float renderLod, Kind kind, Draw& out) noexcept {
     if (!cat.ready || !cat.nativeMode || !textures.ready)
@@ -175,17 +240,21 @@ inline bool select(const level_catalog::Catalog& cat, const level_texture::Catal
     if (!detail::layoutForVisual(cat, *entry))
         return false;
 
+    uint32_t slot0 = 0;
+    if (!detail::materialImage(cat, textures, visual, kind, image, slot0))
+        return false;
     level_wallmark::Draw geometry{};
-    if (!level_wallmark::select(cat, textures, ordinal, visual, image, 0.f, renderLod, geometry))
+    if (!level_wallmark::select(cat, textures, ordinal, visual, slot0, 0.f, renderLod, geometry))
         return false;
     if (geometry.distance2 != 0.f || geometry.uvOffset != kUvOffset)
         return false;
     level_wallmark::Draw rederived{};
-    if (!level_wallmark::detail::resolve(cat, textures, ordinal, visual, geometry.lod, image, 0.f, rederived))
+    if (!level_wallmark::detail::resolve(cat, textures, ordinal, visual, geometry.lod, slot0, 0.f, rederived))
         return false;
     if (!level_wallmark::detail::sameDraw(geometry, rederived))
         return false;
 
+    geometry.image = image;
     Draw result{};
     result.geometry = geometry;
     result.kind = kind;
@@ -252,10 +321,14 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat,
             return false;
         if (d.geometry.distance2 != 0.f || d.geometry.uvOffset != kUvOffset)
             return false;
+        uint32_t slot0 = 0;
+        if (!detail::materialImage(cat, textures, d.geometry.visual, d.kind, d.geometry.image, slot0))
+            return false;
         level_wallmark::Draw rederived{};
         if (!level_wallmark::detail::resolve(cat, textures, d.geometry.ordinal, d.geometry.visual,
-                                             d.geometry.lod, d.geometry.image, 0.f, rederived))
+                                             d.geometry.lod, slot0, 0.f, rederived))
             return false;
+        rederived.image = d.geometry.image;
         if (!level_wallmark::detail::sameDraw(d.geometry, rederived))
             return false;
     }

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../../Include/level_flare.h"
+#include "../../Include/r5_diag_gate.h"
 #include "../../xr_3da/IGame_Persistent.h"
 #include "../../xr_3da/Environment.h"
 #include "../../xr_3da/xr_efflensflare.h"
@@ -36,14 +37,8 @@ struct Access : CLensFlare
     using CLensFlare::vecY;
 };
 
-inline std::shared_ptr<const level_post_pp::NoiseImage> load(const char* name)
+inline std::shared_ptr<const level_post_pp::NoiseImage> decode(const char* name)
 {
-    static std::map<std::string, std::shared_ptr<const level_post_pp::NoiseImage>> cache;
-    if (!name || !name[0])
-        return {};
-    if (const auto found = cache.find(name); found != cache.end())
-        return found->second;
-
     // Weather sections name it like a shader texture list, often with ".tga".
     string_path fixed, path;
     xr_strcpy(fixed, name);
@@ -86,7 +81,14 @@ inline std::shared_ptr<const level_post_pp::NoiseImage> load(const char* name)
             return {};
         image->mips.push_back({src->rowPitch, {src->pixels, src->pixels + src->slicePitch}});
     }
-    return cache.emplace(name, std::move(image)).first->second;
+    return image;
+}
+
+inline std::shared_ptr<const level_post_pp::NoiseImage> load(const char* name)
+{
+    if (!name || !name[0])
+        return {};
+    return level_flare::sharedCache<level_post_pp::NoiseImage>().get(name, [name] { return decode(name); });
 }
 
 // CLensFlare::vecX/vecY/vecLight are only current while R4 would draw.
@@ -194,7 +196,8 @@ inline std::optional<level_flare::Quad> capture(u32 dev, u32 play, bool pip)
             result = std::move(quad);
         }
     }
-    Msg("LEVELFLARE %u %u %s draws=%u reason=%s", dev, play, pip ? "pip" : "main", result ? 1u : 0u, reason);
+    if (r5_diag_gate::frameLog())
+        Msg("LEVELFLARE %u %u %s draws=%u reason=%s", dev, play, pip ? "pip" : "main", result ? 1u : 0u, reason);
     return result;
 }
 } // namespace level_flare_bridge

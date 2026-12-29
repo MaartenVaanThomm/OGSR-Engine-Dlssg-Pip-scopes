@@ -1432,3 +1432,29 @@ TEST(LevelReticle, HybridRefusalClearsTheStream) {
     CHECK_EQ(s.counts.rejected, 1u);
     CHECK_EQ(s.lastRejectDetail, std::string("not_rigid_single"));
 }
+
+// Lead 499 A: a rejected sight draw is written without -r5_frame_log, but not in every frame.
+TEST(LevelReticle, RejectionIsLoggedWhenItsCountOrReasonChanges) {
+    level_reticle::RejectionLog log;
+    level_reticle::Stream s;
+    CHECK(!log.shouldLog(s));
+    s.counts.rejected = 1;
+    s.lastReject = level_reticle::RejectReason::MissingTexture;
+    s.lastRejectDetail = "a";
+    CHECK(log.shouldLog(s));
+    s.frame = 2;
+    CHECK(!log.shouldLog(s));
+    s.counts.rejected = 2;
+    CHECK(log.shouldLog(s));
+    s.lastRejectDetail = "b";
+    CHECK(log.shouldLog(s));
+    s.lastReject = level_reticle::RejectReason::BadGeometry;
+    CHECK(log.shouldLog(s));
+    CHECK(!log.shouldLog(s));
+    // Rejected in every second frame: one line.
+    const level_reticle::Stream good;
+    for (int i = 0; i < 10; ++i) {
+        CHECK(!log.shouldLog(good));
+        CHECK(!log.shouldLog(s));
+    }
+}

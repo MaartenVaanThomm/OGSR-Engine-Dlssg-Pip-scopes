@@ -35,6 +35,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include "../../Include/r5_shader.h"
 
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "d3dcompiler.lib")
@@ -115,7 +116,7 @@ HRESULT compileOnce()
         return S_OK;
 
     ComPtr<ID3DBlob> errors;
-    HRESULT hr = D3DCompile(kVertexShader, sizeof(kVertexShader) - 1, nullptr, nullptr, nullptr,
+    HRESULT hr = r5_shader::compile(kVertexShader, sizeof(kVertexShader) - 1, nullptr, nullptr, nullptr,
         "main", "vs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &g_vs, &errors);
     if (FAILED(hr))
     {
@@ -123,7 +124,7 @@ HRESULT compileOnce()
         return hr;
     }
     errors.Reset();
-    hr = D3DCompile(kPixelShader, sizeof(kPixelShader) - 1, nullptr, nullptr, nullptr, "main",
+    hr = r5_shader::compile(kPixelShader, sizeof(kPixelShader) - 1, nullptr, nullptr, nullptr, "main",
         "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &g_ps, &errors);
     if (FAILED(hr))
     {
@@ -195,7 +196,7 @@ HRESULT ensure(ID3D12Device* device)
     pso.DSVFormat = DXGI_FORMAT_UNKNOWN;
     pso.SampleDesc.Count = 1;
     pso.SampleDesc.Quality = 0;
-    hr = device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&g_pso));
+    hr = r5_shader::graphicsPipeline(device, &pso, IID_PPV_ARGS(&g_pso));
     if (FAILED(hr))
     {
         releaseCache();

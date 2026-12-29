@@ -100,12 +100,22 @@ static const float3x3 ap1ToSrgb = {
     -0.02400, -0.12897, 1.15297
 };
 
-float3 r4AcesLmt(float3 ap0, float3 cdlColor, float cdlExposure, float cdlSaturation)
+// cdlExposure < 0 selects R4's USE_ACES-off branch (ssfx_use_aces off, tonemap_srgb.h):
+// the CDL exposure is its magnitude, there are no AP0/AP1 conversions and no blue fix.
+float3 r4AcesLmt(float3 rgb, float3 cdlColor, float cdlExposure, float cdlSaturation)
 {
-    float3 ap1 = clamp(mul(ap0ToAp1, ap0), 0.0f, halfMax);
-    ap1 = contrast(clamp(applyCdl(ap1, cdlColor, cdlExposure, cdlSaturation), 0.0f, halfMax), contrastReduce);
+    const bool aces = cdlExposure >= 0.0f;
+    float3 work = rgb;
+    [flatten] if (aces)
+        work = clamp(mul(ap0ToAp1, rgb), 0.0f, halfMax);
+    float3 graded = applyCdl(work, cdlColor, abs(cdlExposure), cdlSaturation);
+    [flatten] if (aces)
+        graded = clamp(graded, 0.0f, halfMax);
+    graded = contrast(graded, contrastReduce);
     // blueFix stores the transpose of R4's row-vector correction matrix.
-    return mul(blueFix, mul(ap1ToAp0, ap1));
+    [flatten] if (aces)
+        graded = mul(blueFix, mul(ap1ToAp0, graded));
+    return graded;
 }
 
 float3 r4AcesRrt(float3 ap0)
@@ -158,9 +168,21 @@ float3 r4AcesOdt(float3 ap1)
 
 float3 r4MainAcesDisplay(float3 sceneLinear, float3 cdlColor, float cdlExposure, float cdlSaturation)
 {
-    // The FP16 hub is already linear. Start R4's IDT at the primaries conversion.
-    const float3 ap0 = mul(srgbToAp0, max(0.0f, sceneLinear));
-    return r4AcesOdt(r4AcesRrt(r4AcesLmt(ap0, cdlColor, cdlExposure, cdlSaturation)));
+    float3 display;
+    [branch] if (cdlExposure < 0.0f)
+    {
+        // Reinhard with white at 11.2, on the linear sRGB primaries.
+        const float3 x = contrast(r4AcesLmt(max(0.0f, sceneLinear), cdlColor, cdlExposure, cdlSaturation),
+            contrastBoost);
+        display = saturate(r4DisplayEncode(x / (x + 1.0f) / (11.2f / 12.2f)));
+    }
+    else
+    {
+        // The FP16 hub is already linear. Start R4's IDT at the primaries conversion.
+        const float3 ap0 = mul(srgbToAp0, max(0.0f, sceneLinear));
+        display = r4AcesOdt(r4AcesRrt(r4AcesLmt(ap0, cdlColor, cdlExposure, cdlSaturation)));
+    }
+    return display;
 }
 
 )";

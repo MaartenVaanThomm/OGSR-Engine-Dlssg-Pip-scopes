@@ -350,10 +350,12 @@ float2 ClassicParallaxUv(float2 uv, float3 eye, float parallaxHeight, out float 
 float2 SteepParallaxUv(float2 uv, float3 eye, float viewZ, float4 pom)
 {
     float2 finalUv = uv;
-    [branch] if (viewZ < pom.y)
+    precise float absEyeZ = abs(eye.z);
+    precise float stepCount = lerp(pom.x, 3.0f, absEyeZ);
+    // pom.x 0 at a grazing eye has no step: keep the original UV.
+    [branch] if (viewZ < pom.y && stepCount > 1e-4f)
     {
-        precise float absEyeZ = abs(eye.z);
-        precise float stepSize = 0.5f / lerp(pom.x, 3.0f, absEyeZ);
+        precise float stepSize = 0.5f / stepCount;
         precise float distAtt = 1.0f -
             smoothstep(0.8f * pom.y, pom.y, viewZ);
         precise float2 duv = stepSize * eye.xy / (absEyeZ + 0.41f) *

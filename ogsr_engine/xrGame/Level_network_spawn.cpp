@@ -9,6 +9,7 @@
 #include "client_spawn_manager.h"
 #include "..\xr_3da\xr_object.h"
 #include "..\xr_3da\IGame_Persistent.h"
+#include "..\Include\r5_timing.h"
 
 void CLevel::cl_Process_Spawn(NET_Packet& P)
 {
@@ -107,6 +108,7 @@ extern Flags32 psAI_Flags;
 
 void CLevel::g_sv_Spawn(CSE_Abstract* E)
 {
+    r5_timing::Span span("spawn", *E->s_name);
     //-----------------------------------------------------------------
     //	CTimer		T(false);
 

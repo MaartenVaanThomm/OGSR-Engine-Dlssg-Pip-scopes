@@ -41,11 +41,14 @@ private:
 
     void init();
     float mPrevContiniousTime;
+    bool mSeedCrt{true};
 
 public:
     CPerlinNoise1D(int seed) : CPerlinNoiseCustom(seed) { mPrevContiniousTime = 0.0f; }
     float Get(float x);
     float GetContinious(float v);
+    // The table comes from the engine's Random; reference rain also leaves the CRT generator alone.
+    void SkipCrtSeed() { mSeedCrt = false; }
 };
 
 class ENGINE_API CPerlinNoise2D : public CPerlinNoiseCustom

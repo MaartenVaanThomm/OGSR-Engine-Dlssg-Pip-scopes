@@ -2,6 +2,7 @@
 // clipped against view depth like effects_flare.ps. Author: Claude Sonnet 5.6.
 // -level_flare_omit drops the draw: the 2F omitted-draw negative.
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 #include "r5_native_sampler.h"
 #include "../../Include/level_flare.h"
@@ -14,6 +15,7 @@
 #include <cwchar>
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -48,7 +50,7 @@ float4 PSSun(V i) : SV_Target
 
 inline bool flareOmitted()
 {
-    static const bool omit = std::wcsstr(GetCommandLineW(), L"-level_flare_omit") != nullptr;
+    static const bool omit = r5_diag_gate::has("-level_flare_omit");
     return omit;
 }
 
@@ -126,11 +128,11 @@ private:
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> vs, ps, blob;
-        HRESULT hr = D3DCompile(kFlareShader, sizeof(kFlareShader) - 1, "r5_native_flare.h", nullptr, nullptr,
+        HRESULT hr = r5_shader::compile(kFlareShader, sizeof(kFlareShader) - 1, "r5_native_flare.h", nullptr, nullptr,
             "VSMain", "vs_5_0", flags, 0, &vs, nullptr);
         if (FAILED(hr))
             return hr;
-        hr = D3DCompile(kFlareShader, sizeof(kFlareShader) - 1, "r5_native_flare.h", nullptr, nullptr,
+        hr = r5_shader::compile(kFlareShader, sizeof(kFlareShader) - 1, "r5_native_flare.h", nullptr, nullptr,
             mode_ == FlareMode::Gradient ? "PSMain" : "PSSun", "ps_5_0", flags, 0, &ps, nullptr);
         if (FAILED(hr))
             return hr;
@@ -179,7 +181,7 @@ private:
         pipeline.NumRenderTargets = 1;
         pipeline.RTVFormats[0] = format;
         pipeline.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&pipeline, IID_PPV_ARGS(pso_.ReleaseAndGetAddressOf()));
+        hr = r5_shader::graphicsPipeline(device, &pipeline, IID_PPV_ARGS(pso_.ReleaseAndGetAddressOf()));
         if (FAILED(hr))
             return hr;
 

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/r5_diag_gate.h"
 #include "igame_level.h"
 
 #include "xr_area.h"
@@ -238,7 +239,7 @@ void CObjectSpace::CancelPendingLoadCheck()
 
 void CObjectSpace::Load()
 {
-    if (shader_stage::hasToken(Core.Params, "-m2b_cancel_level"))
+    if (r5_diag_gate::has("-m2b_cancel_level"))
         CancelPendingLoadCheck();
 
     hdrCFORM H;

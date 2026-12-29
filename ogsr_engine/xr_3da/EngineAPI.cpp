@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "../Include/r5_diag_gate.h"
 #include "EngineAPI.h"
 #include <shellapi.h>
 #include "xr_ioconsole.h"
@@ -55,7 +56,7 @@ void CEngineAPI::Initialize()
     // Select before CHW creates a device. R4 and R5 share the engine services
     // registered by AttachRender. The swap chain cannot change API mid-game.
     int argc = 0;
-    auto args = CommandLineToArgvW(GetCommandLineW(), &argc);
+    auto args = r5_diag_gate::argv(&argc);
     R_ASSERT(args);
     namespace rs = renderer_selection;
     const rs::Selection sel = rs::parse(args + 1, argc - 1);

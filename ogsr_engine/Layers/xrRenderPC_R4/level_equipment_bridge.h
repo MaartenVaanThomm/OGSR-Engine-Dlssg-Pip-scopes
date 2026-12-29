@@ -1,4 +1,7 @@
 #pragma once
+
+#include "../../Include/level_recover.h"
+#include "../../Include/level_peaks.h"
 // N7 M4 primary first-person equipment producer (-level_fx, exact argv
 // switch owned by level_lighting_bridge). Included from the engine PCH
 // context (r__dsgraph_render.cpp directly, level_live_bridge.h for the R4
@@ -258,6 +261,15 @@ inline bool collecting()
 // producer owns no generation of its own. Drop the open view, history and
 // rigid mesh cache at the boundary. No visual pointer is ever
 // retained past a cache entry's retained handles.
+// M4 1c: forget a recoverable failure (the live bridge decides when).
+inline void recover()
+{
+    State& s = state();
+    s.failed = false;
+    clearView(s);
+    s.history.clear();
+}
+
 inline void onLevelLoad()
 {
     if (!enabled())
@@ -422,6 +434,7 @@ inline bool prepare(level_view::View& view, uint32_t dev, bool pip, bool cut)
 inline bool considerBinding(level_model_surface::Binding&& binding)
 {
     State& s = state();
+    level_peaks::note(level_peaks::List::equipment, s.bindings.size() + 1, kMaxDraws);
     if (s.bindings.size() >= kMaxDraws)
         return false;
     s.bindings.push_back(std::move(binding));

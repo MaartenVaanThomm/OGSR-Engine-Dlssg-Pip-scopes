@@ -1,4 +1,6 @@
 #pragma once
+
+#include "../../Include/level_peaks.h"
 // Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
 // below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 fx wallmark producer (-level_fx, exact argv switch, D). Included from
@@ -109,6 +111,7 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
 {
     if (level_live_bridge::state().failed)
         return;
+    level_peaks::note(level_peaks::List::wallmark, stream.draws.size() + 1, level_wallmark::kMaxDraws);
     if (stream.draws.size() >= level_wallmark::kMaxDraws)
     {
         failRow("wm_draw_limit");
@@ -416,6 +419,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         uint32_t visits = 0;
         while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
         {
+            level_peaks::note(level_peaks::List::wallmark_visit, visits + 1, level_wallmark::kMaxDraws);
             if (visits >= level_wallmark::kMaxDraws)
             {
                 failRow("wm_traverse_limit");
@@ -435,6 +439,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     }
     catch (...)
     {
+        level_recover::latch().fatal();
         failRow("wm_harvest_exception");
     }
 }

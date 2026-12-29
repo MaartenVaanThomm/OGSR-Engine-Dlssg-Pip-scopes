@@ -25,9 +25,23 @@ dxRainRender::~dxRainRender() { ::RImplementation.model_Delete(DM_Drop); }
 void dxRainRender::Copy(IRainRender& _in) { *this = *smart_cast<dxRainRender*>(&_in); }
 
 #include "../../xr_3da/iGame_persistent.h"
+#include "../../xrGame/ImmersionReplay.h"
 
 void dxRainRender::Render(CBackend& cmd_list, CEffect_Rain & owner)
 {
+    // Reference mode: one row for this view on every exit.
+    struct Trace
+    {
+        CEffect_Rain& owner;
+        CEffect_Rain::ReferenceView view{};
+        const bool on{ImmersionReplay::ReferenceActive()};
+        ~Trace()
+        {
+            if (on)
+                owner.LogReferenceView(view, RImplementation.IsRenderingPipScope());
+        }
+    } trace{owner};
+
     float factor = g_pGamePersistent->Environment().CurrentEnv->rain_density;
     if (factor < EPS_L)
         return;
@@ -80,6 +94,15 @@ void dxRainRender::Render(CBackend& cmd_list, CEffect_Rain & owner)
 
         constexpr Fvector2 UV[2][4]{{{0, 1}, {0, 0}, {1, 1}, {1, 0}}, {{1, 0}, {1, 1}, {0, 0}, {0, 1}}};
 
+        if (trace.on)
+        {
+            const u32 index = static_cast<u32>(&one - owner.items.data());
+            ++trace.view.streaks;
+            trace.view.streakSet.add(index);
+            trace.view.streakGeom.add(pos_trail);
+            trace.view.streakGeom.add(pos_head);
+        }
+
         // Everything OK - build vertices
         Fvector P, lineTop, camDir;
         camDir.sub(sC, vEye);
@@ -87,6 +110,11 @@ void dxRainRender::Render(CBackend& cmd_list, CEffect_Rain & owner)
         lineTop.crossproduct(camDir, lineD);
         float w = _drop_width;
         u32 s = one.uv_set;
+        if (trace.on)
+        {
+            trace.view.streakGeom.add(lineTop);
+            trace.view.streakGeom.add(s);
+        }
         P.mad(pos_trail, lineTop, -w);
         verts->set(P, u_rain_color, UV[s][0].x, UV[s][0].y);
         verts++;
@@ -158,6 +186,11 @@ void dxRainRender::Render(CBackend& cmd_list, CEffect_Rain & owner)
                 float scale = P->time / particles_time;
                 mScale.scale(scale, scale, scale);
                 mXform.mul_43(P->mXForm, mScale);
+                if (trace.on)
+                {
+                    ++trace.view.splashes;
+                    trace.view.splashGeom.add(mXform);
+                }
 
                 // XForm verts
                 DM_Drop->transfer(mXform, v_ptr, u_rain_color, i_ptr, pcount * DM_Drop->number_vertices);
@@ -201,12 +234,11 @@ void dxRainRender::Render(CBackend& cmd_list, CEffect_Rain & owner)
 void dxRainRender::Calculate(CEffect_Rain& owner)
 {
     static u32 last_calc_frame = u32(-1);
-    if (last_calc_frame == Device.dwFrame)
-        return;
-    last_calc_frame = Device.dwFrame;
-
-    const float factor = g_pGamePersistent->Environment().CurrentEnv->rain_density;
-    if (factor < EPS_L)
+    // The density is read only past the once-per-frame guard.
+    const bool duplicate = last_calc_frame == Device.dwFrame;
+    const float factor = duplicate ? 0.f : g_pGamePersistent->Environment().CurrentEnv->rain_density;
+    owner.m_refOutcome = immersion_sim::ClassifyRainCall(last_calc_frame, Device.dwFrame, factor, EPS_L);
+    if (owner.m_refOutcome != immersion_sim::RainCall::compute)
         return;
 
     const float _drop_speed = ps_ssfx_rain_1.z;

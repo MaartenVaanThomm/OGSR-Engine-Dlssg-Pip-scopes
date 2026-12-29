@@ -452,3 +452,23 @@ TEST(LevelMeadowStream, BenderCountIsTheNumberOfBendersR4sLoopVisits) {
         CHECK_EQ(level_meadow::benderCount(y), static_cast<float>(visited));
     }
 }
+
+TEST(LevelMeadow, LodWithNonFiniteScreenSizeDrawsNothing)
+{
+    CHECK(level_meadow::lodDraws(0.f));
+    CHECK(level_meadow::lodDraws(0.25f));
+    CHECK(!level_meadow::lodDraws(std::numeric_limits<float>::quiet_NaN()));
+    CHECK(!level_meadow::lodDraws(std::numeric_limits<float>::infinity()));
+    CHECK(!level_meadow::lodDraws(-std::numeric_limits<float>::infinity()));
+}
+
+TEST(LevelMeadow, LodSkipsReportOnGrowthAndAgainAfterALevelLoad)
+{
+    level_meadow::LodSkips skips;
+    CHECK(!skips.note(1, 0));
+    CHECK(skips.note(1, 1));
+    CHECK(!skips.note(1, 1));
+    CHECK(skips.note(1, 2));
+    CHECK(!skips.note(1, 1));
+    CHECK(skips.note(2, 1));
+}

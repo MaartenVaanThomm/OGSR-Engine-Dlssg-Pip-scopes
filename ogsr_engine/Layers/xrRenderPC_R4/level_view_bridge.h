@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // Engine-side adapter for N2 M2/M3 per-view static draw submission.
 // Included in engine PCH context (r4_R_render.cpp after stdafx.h / r4.h).
 
@@ -79,7 +80,7 @@ inline void initOnce() {
     s.parsed = true;
 
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv) {
         s.configError = true;
         s.failed = true;

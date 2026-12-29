@@ -1,4 +1,6 @@
 #pragma once
+
+#include "../../Include/level_peaks.h"
 // Live per-view 3DSS scope reticle draw export for DX12 composition.
 // Included from R4 translation units after stdafx.h / r4.h (level_live_bridge.h).
 // Strictly acyclic: never includes level_live_bridge.h.
@@ -24,6 +26,7 @@
 
 #include "../../Include/level_reticle.h"
 #include "../../Include/level_rigid.h"
+#include "../../Include/r5_diag_gate.h"
 #include "../../Include/level_view.h"
 #include "../../xr_3da/xr_object.h" // CObject for readObjectId (acyclic; cannot include level_shadow_bridge.h)
 #include "../xrRender/FBasicVisual.h"
@@ -58,6 +61,7 @@ struct State {
     bool hasDiagGeneration = false;
     uint32_t diagGeneration = 0;
     std::vector<std::string> seenDiagKeys{};
+    level_reticle::RejectionLog rejections{};
 };
 
 inline constexpr std::size_t kMaxDiagEntriesPerGeneration = 64u;
@@ -76,6 +80,7 @@ inline void resetGuards() {
     s.hasDiagGeneration = false;
     s.diagGeneration = 0;
     s.seenDiagKeys.clear();
+    s.rejections = {};
 }
 
 inline void logDiagOnce(uint32_t generation,
@@ -467,6 +472,7 @@ inline void harvestItem(level_reticle::Stream& stream,
         return;
     }
 
+    level_peaks::note(level_peaks::List::reticle, stream.draws.size() + 1, level_reticle::kMaxReticleDraws);
     if (stream.draws.size() >= level_reticle::kMaxReticleDraws) {
         recordReject(stream, level_reticle::RejectReason::Overflow, "draw_limit");
         return;
@@ -730,6 +736,13 @@ inline void harvestItem(level_reticle::Stream& stream,
 }
 
 inline void logSummary(const level_reticle::Stream& s) {
+    // A sight that is not drawn is an error, so this line does not depend on -r5_frame_log.
+    if (state().rejections.shouldLog(s))
+        Msg("! LEVELRETICLE rejected=%u draws=%u reason=%s:%s frame=%u play=%u gen=%u", s.counts.rejected,
+            s.counts.draws, level_reticle::rejectReasonName(s.lastReject), s.lastRejectDetail.c_str(), s.frame, s.play,
+            s.generation);
+    if (!r5_diag_gate::frameLog())
+        return;
     const char* src = s.sourceMap == level_reticle::SourceMap::ScopeHudSorted2
                           ? "mapScopeHUDSorted2"
                           : (s.sourceMap == level_reticle::SourceMap::ScopeHudSorted

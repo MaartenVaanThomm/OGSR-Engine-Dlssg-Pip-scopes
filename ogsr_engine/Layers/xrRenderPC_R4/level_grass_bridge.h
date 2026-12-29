@@ -44,6 +44,9 @@
 // Grass harvest producer by Muse Spark 1.3 (Meta, T3 Code).
 // Hull/domain empty-wrapper fix by Muse Code powered by muse-ember-1.0 (T3 Code harness).
 
+#include "level_recover_bridge.h"
+#include "../../Include/level_peaks.h"
+#include "../../Include/level_gloss.h"
 #include <array>
 #include <bit>
 #include <cmath>
@@ -65,7 +68,8 @@ namespace level_grass_bridge
 // One precise LEVELGRASSREJECT row. The caller poisons the run on false.
 inline void rejectRow(const char* reason, bool pip, std::uint32_t object)
 {
-    Msg("LEVELGRASSREJECT %s %s obj=%u", pip ? "pip" : "main", reason != nullptr ? reason : "unknown",
+    if (level_recover::rowDue(reason))
+        Msg("LEVELGRASSREJECT %s %s obj=%u", pip ? "pip" : "main", reason != nullptr ? reason : "unknown",
         static_cast<unsigned>(object));
 }
 
@@ -98,6 +102,7 @@ inline void clear() noexcept
     }
     catch (...)
     {
+        level_recover::latch().fatal();
     }
 }
 
@@ -118,6 +123,7 @@ inline bool join(CDetailManager* manager) noexcept
     }
     catch (...)
     {
+        level_recover::latch().fatal();
         return false;
     }
 }
@@ -180,6 +186,13 @@ inline const SPass* pass0(const ref_shader& holder) noexcept
 // one counted row is logged.
 // Returns false after one LEVELGRASSREJECT row on any invalid input, bound
 // violation or live mismatch.
+// Set when the last harvest threw: that is never a content refusal.
+inline bool& threw() noexcept
+{
+    static bool value = false;
+    return value;
+}
+
 inline bool harvest(
     CDetailManager* manager, bool pip, std::uint32_t windImage, level_meadow::Stream& stream) noexcept
 {
@@ -238,7 +251,7 @@ inline bool harvest(
         // Stream scalars copy the live binder words: align as 0/1, the real
         // benders_setup word, wind, current benders, alphatest threshold and
         // the florafix lerp by wetness (rain_params.y per its binder).
-        const float alphaRef = ps_r_alphatest_threshold;
+        const float alphaRef = level_gloss::alphaRef(ps_r_alphatest_threshold);
         const float wetness = g_pGamePersistent->Environment().wetness_factor;
         const float gloss =
             ps_ssfx_florafixes_1.x + (ps_ssfx_florafixes_1.y - ps_ssfx_florafixes_1.x) * wetness;
@@ -326,9 +339,15 @@ inline bool harvest(
             if (vis.empty())
                 continue;
 
+            const size_t batches = stream.batches.size();
+            const std::uint64_t instances = totalInstances;
+            const char* refused = nullptr;
+            const auto one = [&]() -> bool {
+
             const SPass* pass = detail::pass0(object.shader);
             if (pass == nullptr)
             {
+                refused = "null_pass";
                 rejectRow("null_pass", pip, objectId);
                 return false;
             }
@@ -338,6 +357,7 @@ inline bool harvest(
             const SDS* ds = pass->ds._get();
             if ((hs != nullptr && hs->present) || (ds != nullptr && ds->present))
             {
+                refused = "hull_domain";
                 rejectRow("hull_domain", pip, objectId);
                 return false;
             }
@@ -346,6 +366,7 @@ inline bool harvest(
             if (vsn == nullptr || psn == nullptr || std::strcmp(vsn, "deffer_grass") != 0 ||
                 std::strcmp(psn, "deffer_grass") != 0)
             {
+                refused = "shader_names";
                 rejectRow("shader_names", pip, objectId);
                 return false;
             }
@@ -356,6 +377,7 @@ inline bool harvest(
             const STextureList* textures = pass->T._get();
             if (textures == nullptr || textures->size() != 2u)
             {
+                refused = "no_textures";
                 rejectRow("no_textures", pip, objectId);
                 return false;
             }
@@ -364,49 +386,64 @@ inline bool harvest(
                     level_gloss_loader::detail::StageError::None ||
                 baseTex == nullptr)
             {
+                refused = "base_stage";
                 rejectRow("base_stage", pip, objectId);
                 return false;
             }
             const char* baseRaw = baseTex->cName.c_str();
             if (baseRaw == nullptr || baseRaw[0] == '\0')
             {
+                refused = "base_name";
                 rejectRow("base_name", pip, objectId);
                 return false;
             }
             std::shared_ptr<const level_meadow::Image> base = level_model_images::resolve(baseRaw);
             if (!base)
             {
+                refused = "base_unmapped";
                 rejectRow("base_unmapped", pip, objectId);
                 return false;
             }
-            std::uint32_t vertexHits = 0;
-            for (const auto& entry : *textures)
-            {
-                if (entry.first < static_cast<std::uint32_t>(CTexture::rstVertex) ||
-                    entry.first >= static_cast<std::uint32_t>(CTexture::rstGeometry))
-                    continue;
-                ++vertexHits;
-                if (vertexHits > 1 || entry.first != static_cast<std::uint32_t>(CTexture::rstVertex) ||
-                    entry.second._get() == nullptr)
+            // Resolved only when an instance survives culling and fade: an object
+            // that draws nothing asks for no waves image.
+            bool wavesChecked = false;
+            auto checkWaves = [&]() -> bool {
+                if (wavesChecked)
+                    return true;
+                std::uint32_t vertexHits = 0;
+                for (const auto& entry : *textures)
                 {
-                    rejectRow("wind_stage", pip, objectId);
+                    if (entry.first < static_cast<std::uint32_t>(CTexture::rstVertex) ||
+                        entry.first >= static_cast<std::uint32_t>(CTexture::rstGeometry))
+                        continue;
+                    ++vertexHits;
+                    if (vertexHits > 1 || entry.first != static_cast<std::uint32_t>(CTexture::rstVertex) ||
+                        entry.second._get() == nullptr)
+                    {
+                        refused = "wind_stage";
+                rejectRow("wind_stage", pip, objectId);
+                        return false;
+                    }
+                }
+                if (vertexHits != 1)
+                {
+                    refused = "wind_stage";
+                rejectRow("wind_stage", pip, objectId);
                     return false;
                 }
-            }
-            if (vertexHits != 1)
-            {
-                rejectRow("wind_stage", pip, objectId);
-                return false;
-            }
-            std::uint32_t windId = level_gloss::unused;
-            std::uint32_t failStage = 0;
-            if (!level_gloss_loader::detail::appendStageImage(pass,
-                    static_cast<std::uint32_t>(CTexture::rstVertex), false, failStage, windId) ||
-                windId != windImage)
-            {
+                std::uint32_t windId = level_gloss::unused;
+                std::uint32_t failStage = 0;
+                if (!level_gloss_loader::detail::appendStageImage(pass,
+                        static_cast<std::uint32_t>(CTexture::rstVertex), false, failStage, windId) ||
+                    windId != windImage)
+                {
+                    refused = "wind_mismatch";
                 rejectRow("wind_mismatch", pip, objectId);
-                return false;
-            }
+                    return false;
+                }
+                wavesChecked = true;
+                return true;
+            };
 
             // Immutable mesh replica: the exact CDetail::LoadGeom vertex
             // calculation plus the u16 indices, validated fully once and
@@ -416,6 +453,7 @@ inline bool harvest(
                 object.number_indices < 3u || object.number_indices > level_meadow::kMaxMeshIndices ||
                 (object.number_indices % 3u) != 0u || object.vertices == nullptr || object.indices == nullptr)
             {
+                refused = "mesh_bounds";
                 rejectRow("mesh_bounds", pip, objectId);
                 return false;
             }
@@ -442,7 +480,8 @@ inline bool harvest(
                 built->hash = level_meadow::hashMesh(*built);
                 if (!level_meadow::validateMesh(*built, true))
                 {
-                    rejectRow("mesh_invalid", pip, objectId);
+                    refused = "mesh_invalid";
+                rejectRow("mesh_invalid", pip, objectId);
                     return false;
                 }
                 slot.generation = stream.generation;
@@ -455,8 +494,10 @@ inline bool harvest(
             // Instance walk identical to render_items (shadows=false): entry
             // order, per-item alpha/scale BREAK, 20 exact floats per row,
             // chunked at the flora buffer cap with enforced batch totals.
+            level_peaks::note(level_peaks::List::grass_batches, stream.batches.size() + 1, level_meadow::kMaxBatches);
             if (stream.batches.size() >= level_meadow::kMaxBatches)
             {
+                refused = "batch_limit";
                 rejectRow("batch_limit", pip, objectId);
                 return false;
             }
@@ -467,6 +508,8 @@ inline bool harvest(
             auto flush = [&]() -> bool {
                 if (current.instances.empty())
                     return true;
+                level_peaks::note(level_peaks::List::grass_batches, stream.batches.size() + 1,
+                    level_meadow::kMaxBatches);
                 if (stream.batches.size() >= level_meadow::kMaxBatches)
                     return false;
                 stream.batches.push_back(std::move(current));
@@ -486,16 +529,20 @@ inline bool harvest(
                 {
                     if (instance == nullptr)
                     {
-                        rejectRow("null_instance", pip, objectId);
+                        refused = "null_instance";
+                rejectRow("null_instance", pip, objectId);
                         return false;
                     }
                     if (instance->alpha <= 0.f || instance->scale_calculated <= 0.f)
                         break;
+                    if (!checkWaves())
+                        return false;
                     if (current.instances.size() >= level_meadow::kMaxBatchInstances)
                     {
                         if (!flush())
                         {
-                            rejectRow("batch_limit", pip, objectId);
+                            refused = "batch_limit";
+                rejectRow("batch_limit", pip, objectId);
                             return false;
                         }
                     }
@@ -504,7 +551,8 @@ inline bool harvest(
                     current.instances.push_back(row);
                     if (++totalInstances > level_meadow::kMaxTotalInstances)
                     {
-                        rejectRow("instance_limit", pip, objectId);
+                        refused = "instance_limit";
+                rejectRow("instance_limit", pip, objectId);
                         return false;
                     }
                 }
@@ -513,15 +561,28 @@ inline bool harvest(
             {
                 if (!flush())
                 {
-                    rejectRow("batch_limit", pip, objectId);
+                    refused = "batch_limit";
+                rejectRow("batch_limit", pip, objectId);
                     return false;
                 }
+            }
+                return true;
+            };
+            if (!one())
+            {
+                // M4 1c: this grass object is left out, with whatever it had already appended.
+                if (!level_recover::dropDraw("grass", refused))
+                    return false;
+                stream.batches.resize(batches);
+                totalInstances = instances;
             }
         }
         return true;
     }
     catch (...)
     {
+        level_recover::latch().fatal();
+        threw() = true;
         rejectRow("exception", pip, 0);
         return false;
     }

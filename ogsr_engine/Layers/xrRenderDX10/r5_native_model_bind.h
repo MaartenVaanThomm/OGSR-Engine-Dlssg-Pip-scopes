@@ -73,6 +73,7 @@
 #include "r5_native_textures.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -243,12 +244,12 @@ inline HRESULT compileModelVariant(const char* tailSource, const char* tailName,
     constexpr UINT flags =
         D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
     Microsoft::WRL::ComPtr<ID3DBlob> errors;
-    HRESULT hr = D3DCompile(full.c_str(), full.size(), tailName, nullptr,
+    HRESULT hr = r5_shader::compile(full.c_str(), full.size(), tailName, nullptr,
         nullptr, kModelVsEntry, "vs_5_0", flags, 0, &vsOut, &errors);
     if (FAILED(hr) || !vsOut || vsOut->GetBufferSize() == 0)
         return FAILED(hr) ? hr : E_FAIL;
     errors.Reset();
-    hr = D3DCompile(full.c_str(), full.size(), tailName, nullptr, nullptr,
+    hr = r5_shader::compile(full.c_str(), full.size(), tailName, nullptr, nullptr,
         kModelPsEntry, "ps_5_0", flags, 0, &psOut, &errors);
     if (FAILED(hr) || !psOut || psOut->GetBufferSize() == 0)
     {
@@ -446,7 +447,7 @@ inline HRESULT compileModelPatchStages(const char* tailSource, const char* tailN
     constexpr UINT flags =
         D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
     Microsoft::WRL::ComPtr<ID3DBlob> errors;
-    HRESULT hr = D3DCompile(full.c_str(), full.size(), tailName, nullptr,
+    HRESULT hr = r5_shader::compile(full.c_str(), full.size(), tailName, nullptr,
         nullptr, kModelHsEntry, "hs_5_0", flags, 0, &hsOut, &errors);
     if (FAILED(hr) || !hsOut || hsOut->GetBufferSize() == 0)
         return FAILED(hr) ? hr : E_FAIL;
@@ -458,7 +459,7 @@ inline HRESULT compileModelPatchStages(const char* tailSource, const char* tailN
         return hr;
     }
     errors.Reset();
-    hr = D3DCompile(full.c_str(), full.size(), tailName, nullptr, nullptr,
+    hr = r5_shader::compile(full.c_str(), full.size(), tailName, nullptr, nullptr,
         kModelDsEntry, "ds_5_0", flags, 0, &dsOut, &errors);
     if (FAILED(hr) || !dsOut || dsOut->GetBufferSize() == 0)
     {

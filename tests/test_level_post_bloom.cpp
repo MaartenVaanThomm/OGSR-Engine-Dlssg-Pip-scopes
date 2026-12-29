@@ -764,3 +764,22 @@ TEST(LevelPostBloom, CombineSkipsOnlyPairedMaskAndRejectsMissingSettings)
     CHECK(referenceCombine({1, 1}, settings, up2).empty());
 }
 }
+
+// B1: ssfx_use_aces off. Neutral CDL leaves R4's Reinhard with white 11.2 and a 2.2 encode.
+TEST(LevelPostBloom, AcesOffCurveIsR4sPlainBranch)
+{
+    level_post_bloom::ColorGrade grade{};
+    grade.exposure = 1.f;
+    grade.saturation = 1.f;
+    grade.color = {0.5f, 0.5f, 0.5f};
+    for (float x : {0.02f, 0.18f, 1.f, 4.f, 11.2f, 40.f})
+    {
+        const float expected = (std::min)(1.f, std::pow(x / (x + 1.f) * 12.2f / 11.2f, 1.f / 2.2f));
+        for (float channel : level_post_bloom::plainDisplay({x, x, x}, grade))
+            CHECK(std::fabs(channel - expected) < 2e-3f);
+    }
+    CHECK(level_post_bloom::plainDisplay({-1.f, 0.f, 0.f}, grade)[0] < 1e-3f);
+    CHECK(level_post_bloom::displayCurveExposure(grade) == -1.f);
+    grade.useAces = true;
+    CHECK(level_post_bloom::displayCurveExposure(grade) == 1.f);
+}

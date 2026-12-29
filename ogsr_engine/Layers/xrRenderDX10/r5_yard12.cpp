@@ -41,6 +41,7 @@
 #include <cstring>
 
 #include "r5_yard.h"
+#include "../../Include/r5_shader.h"
 
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "d3dcompiler.lib")
@@ -136,7 +137,7 @@ HRESULT compileOnce()
         return E_FAIL;
 
     ComPtr<ID3DBlob> errors;
-    HRESULT hr = D3DCompile(src, len, nullptr, nullptr, nullptr, "VSMain", "vs_5_0",
+    HRESULT hr = r5_shader::compile(src, len, nullptr, nullptr, nullptr, "VSMain", "vs_5_0",
         D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &g_vs, &errors);
     if (FAILED(hr))
     {
@@ -144,7 +145,7 @@ HRESULT compileOnce()
         return hr;
     }
     errors.Reset();
-    hr = D3DCompile(src, len, nullptr, nullptr, nullptr, "PSMain", "ps_5_0",
+    hr = r5_shader::compile(src, len, nullptr, nullptr, nullptr, "PSMain", "ps_5_0",
         D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &g_ps, &errors);
     if (FAILED(hr))
     {
@@ -224,7 +225,7 @@ HRESULT ensureRootAndPso(ID3D12Device* device)
     pso.DSVFormat = kDSFormat;
     pso.SampleDesc.Count = 1;
     pso.SampleDesc.Quality = 0;
-    hr = device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&g_pso));
+    hr = r5_shader::graphicsPipeline(device, &pso, IID_PPV_ARGS(&g_pso));
     if (FAILED(hr))
     {
         g_pso.Reset();

@@ -4,7 +4,11 @@
 // accept this mode as a source of reference frames or sampled evidence.
 #include <shellapi.h>
 #include <cstring>
+#include <string>
 #include <string_view>
+#include <vector>
+#include "../../Include/level_interactive_args.h"
+#include "../../Include/r5_diag_gate.h"
 
 namespace level_interactive
 {
@@ -13,7 +17,7 @@ inline bool enabled() noexcept;
 // -r5_native_only, for headers that do not see HW.nativeOnly.
 inline bool nativeOnly() noexcept
 {
-    static const bool value = std::strstr(GetCommandLineA(), "-r5_native_only") != nullptr;
+    static const bool value = r5_diag_gate::has("-r5_native_only");
     return value;
 }
 
@@ -24,33 +28,31 @@ inline bool terrainHigh() noexcept
     return nativeOnly() || enabled();
 }
 
+// The refusal reason of this process's command line, or empty.
+inline std::wstring refusal()
+{
+    int count = 0;
+    auto args = r5_diag_gate::argv(&count);
+    if (!args)
+        return L"unreadable=command_line";
+    std::vector<std::wstring_view> list(args + (count > 0 ? 1 : 0), args + count);
+    std::wstring why = level_interactive_args::refusal(list);
+    LocalFree(args);
+    return why;
+}
+
 inline bool enabled() noexcept
 {
-    static const bool result = [] {
+    static const bool result = r5_diag_gate::has("-n7_interactive") && [] {
         int count = 0;
-        auto args = CommandLineToArgvW(GetCommandLineW(), &count);
+        auto args = r5_diag_gate::argv(&count);
         if (!args)
             return false;
-        int requests = 0;
-        bool native = false, fx = false, ui = false, conflict = false;
+        bool asked = false;
         for (int i = 1; i < count; ++i)
-        {
-            const std::wstring_view arg(args[i]);
-            if (arg == L"-n7_interactive")
-                ++requests;
-            else if (arg == L"-r5_native")
-                native = true;
-            else if (arg == L"-level_fx")
-                fx = true;
-            else if (arg == L"-level_ui")
-                ui = true;
-            else if (arg.starts_with(L"-immersion_") || arg == L"-level_ui_exit_menu" ||
-                arg == L"-level_ui_dir" || arg == L"-level_ui_frames" ||
-                arg == L"-level_live_dir" || arg == L"-level_live_frames")
-                conflict = true;
-        }
+            asked = asked || std::wstring_view(args[i]) == L"-n7_interactive";
         LocalFree(args);
-        return requests == 1 && native && fx && ui && !conflict;
+        return asked && refusal().empty();
     }();
     return result;
 }

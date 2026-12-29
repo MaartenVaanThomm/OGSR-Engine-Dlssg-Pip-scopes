@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "r4_draw_capture.h"
 #include "r4_rigid_issue.h"
 #include "r4_freeze_bridge.h"
@@ -60,7 +61,7 @@ void liveConfigure() {
     if (liveParsed) return;
     liveParsed = true;
     int argc = 0;
-    const auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    const auto argv = r5_diag_gate::argv(&argc);
     if (!argv) return;
     bool control = false, catalog = false, producer = false;
     bool surface = false, materials = false, foliage = false;
@@ -263,7 +264,7 @@ void init() {
     if (checked) return;
     checked = true;
     int argc = 0;
-    auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    auto argv = r5_diag_gate::argv(&argc);
     if (!argv) { fail("arguments"); return; }
     bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false, light = false, pip = false, lens = false, link = false, motion = false, ordered = false, bounds = false, inventory = false;
     for (int i = 1; i < argc; ++i) {
@@ -835,7 +836,7 @@ bool rigidGate()
         return gateOn;
     gateParsed = true;
     int argc = 0;
-    if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+    if (auto* argv = r5_diag_gate::argv(&argc))
     {
         for (int i = 1; i < argc; ++i)
             if (std::wcscmp(argv[i], L"-level_rigid") == 0)
@@ -860,7 +861,7 @@ bool skinGate()
         return skinGateOn;
     skinGateParsed = true;
     int argc = 0;
-    if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+    if (auto* argv = r5_diag_gate::argv(&argc))
     {
         for (int i = 1; i < argc; ++i)
             if (std::wcscmp(argv[i], L"-level_skin") == 0)
@@ -1334,7 +1335,7 @@ bool handsGate()
         return gateOn;
     gateParsed = true;
     int argc = 0;
-    if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+    if (auto* argv = r5_diag_gate::argv(&argc))
     {
         for (int i = 1; i < argc; ++i)
             if (std::wcscmp(argv[i], L"-level_hands") == 0)
@@ -1680,7 +1681,7 @@ bool wantsInventory() {
     if (!requestedCached) {
         requestedCached = true;
         int argc = 0;
-        if (auto argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
+        if (auto argv = r5_diag_gate::argv(&argc)) {
             for (int i = 1; i < argc; ++i) if (std::wcscmp(argv[i], L"-r4_level_inventory") == 0) requested = true;
             LocalFree(argv);
         }

@@ -365,7 +365,7 @@ bool dxEnvironmentRender::BuildWeatherStream(CEnvironment& env, level_weather::S
             error = "sky_texture_name_empty";
             return false;
         }
-        auto image = level_weather_images::resolve(name, true);
+        auto image = level_weather_images::resolveSlot(i, name, true);
         if (!image)
         {
             error = "sky_image_resolve_failed";
@@ -410,7 +410,7 @@ bool dxEnvironmentRender::BuildWeatherStream(CEnvironment& env, level_weather::S
             error = "env_texture_name_empty";
             return false;
         }
-        auto image = level_weather_images::resolve(name, true);
+        auto image = level_weather_images::resolveSlot(2 + i, name, true);
         if (!image)
         {
             error = "env_image_resolve_failed";
@@ -456,6 +456,7 @@ bool dxEnvironmentRender::BuildWeatherStream(CEnvironment& env, level_weather::S
         error = "cloud_slot_count";
         return false;
     }
+    const char* cloudNames[2]{};
     for (u32 i = 0; i < 2; ++i)
     {
         const ref_texture& slot = mixRen.clouds_r_textures[i].second;
@@ -470,14 +471,16 @@ bool dxEnvironmentRender::BuildWeatherStream(CEnvironment& env, level_weather::S
             error = "cloud_texture_name_empty";
             return false;
         }
-        auto image = level_weather_images::resolve(name, false);
-        if (!image)
-        {
-            error = "cloud_image_resolve_failed";
-            return false;
-        }
-        dome.images[i] = std::move(image);
+        cloudNames[i] = name;
     }
+    bool cloudsOff = false;
+    if (!level_weather_images::resolveClouds(cloudNames, dome.images, cloudsOff))
+    {
+        error = "cloud_image_resolve_failed";
+        return false;
+    }
+    if (cloudsOff)
+        return true; // no room for the first pair: draw the sky without clouds
 
     // Friend access: CEnvironment names dxEnvironmentRender a friend, so the
     // live cloud geometry is read directly, never re-derived or re-uploaded.

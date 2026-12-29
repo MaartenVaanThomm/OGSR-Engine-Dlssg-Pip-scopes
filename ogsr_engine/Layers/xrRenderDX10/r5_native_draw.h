@@ -51,6 +51,7 @@
 #include "r5_native_pipeline.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -424,12 +425,12 @@ private:
         flags |= D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION;
 #endif
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(kDrawVsSrc, sizeof kDrawVsSrc, "r5_draw_vs", nullptr, nullptr,
+        HRESULT hr = r5_shader::compile(kDrawVsSrc, sizeof kDrawVsSrc, "r5_draw_vs", nullptr, nullptr,
             "main", "vs_5_0", flags, 0, &vs_, &errors);
         if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(kDrawPsSrc, sizeof kDrawPsSrc, "r5_draw_ps", nullptr, nullptr, "main",
+        hr = r5_shader::compile(kDrawPsSrc, sizeof kDrawPsSrc, "r5_draw_ps", nullptr, nullptr, "main",
             "ps_5_0", flags, 0, &ps_, &errors);
         if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;

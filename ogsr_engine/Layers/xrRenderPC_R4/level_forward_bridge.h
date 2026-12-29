@@ -1,4 +1,6 @@
 #pragma once
+
+#include "../../Include/level_peaks.h"
 // Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
 // below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 priority-one normal static forward pass producer (-level_fx, exact
@@ -86,33 +88,7 @@ inline void failRow(const char* token)
     level_live_bridge::fail("forward_harvest_failed");
 }
 
-inline bool passKind(const char* vs, const char* ps, level_forward::Kind& out)
-{
-    if (vs == nullptr || ps == nullptr)
-        return false;
-    // OGSR priority-one static shaders (GPT-6.3 Astra, Codex).
-    if (std::strcmp(vs, "base_lplanes") == 0 && std::strcmp(ps, "base_lplanes") == 0)
-    {
-        out = level_forward::Kind::LightPlane;
-        return true;
-    }
-    if (std::strcmp(vs, "dumb") == 0 && std::strcmp(ps, "dumb") == 0)
-    {
-        out = level_forward::Kind::SelfLight;
-        return true;
-    }
-    if (std::strcmp(vs, "vert") == 0 && std::strcmp(ps, "vert") == 0)
-    {
-        out = level_forward::Kind::Vertex;
-        return true;
-    }
-    if (std::strcmp(vs, "water_regular") == 0 && std::strcmp(ps, "water_regular") == 0)
-    {
-        out = level_forward::Kind::Water;
-        return true;
-    }
-    return false;
-}
+using level_forward::passKind;
 
 inline bool liveHullOrDomain(const SPass& pass)
 {
@@ -261,6 +237,7 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
 {
     if (level_live_bridge::state().failed)
         return;
+    level_peaks::note(level_peaks::List::forward, stream.draws.size() + 1, level_forward::kMaxDraws);
     if (stream.draws.size() >= level_forward::kMaxDraws)
     {
         failRow("forward_draw_limit");
@@ -586,6 +563,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     }
     catch (...)
     {
+        level_recover::latch().fatal();
         failRow("forward_harvest_exception");
     }
 }

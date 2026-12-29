@@ -4,6 +4,9 @@
 #pragma once
 
 #include "../xrcdb/xr_collide_defs.h"
+#include "../Include/immersion_sim_clock.h"
+
+#include <mutex>
 
 inline const float max_desired_items = std::thread::hardware_concurrency() < 3u ? 1000.f : 2000.f;
 inline const float min_desired_items = max_desired_items / 10.f;
@@ -88,6 +91,13 @@ private:
     // Sounds
     ref_sound snd_Ambient;
 
+    // M4 B10, reference mode only: rain's own random stream, used on whichever thread calculates.
+    std::mutex m_refLock;
+    immersion_sim::ReferenceStream<CRandom> m_refRandom; // empty in normal play
+    immersion_sim::RainCall m_refOutcome{};              // set by the renderer's Calculate
+    void ResetReference();
+    void LogReference(bool callerKept, u32 caller);
+
     // Utilities
     void p_create();
     void p_destroy();
@@ -106,6 +116,16 @@ private:
     void Prepare(Fvector2& offset, Fvector3& axis, float Wind_Vel, float Wind_Dir);
 
 public:
+    // Reference-mode telemetry. Who makes the next Calculate call; set on the main thread before it.
+    bool m_refPip{};
+    // What one consumer emitted for one view, after it aged the splashes.
+    struct ReferenceView
+    {
+        immersion_sim::Digest streakSet, streakGeom, splashGeom;
+        u32 streaks{}, splashes{};
+    };
+    void LogReferenceView(const ReferenceView& view, bool pip);
+
     CEffect_Rain();
     ~CEffect_Rain();
 

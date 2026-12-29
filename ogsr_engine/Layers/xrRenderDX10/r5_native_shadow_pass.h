@@ -193,7 +193,7 @@ public:
         std::uint32_t windWords[12]{};
         if (anyTrees)
         {
-            if (!resolveT0(stream.wind.image, nullptr, &windTable))
+            if (!resolveT0(windTableImage(stream.wind), nullptr, &windTable))
                 return R5_UNEXPECTED;
             // Raw root b1 layout: (direction, velocity, 0, 0),
             // (anim.xyz, 0), (setup.xyzw); independent float words, not
@@ -342,7 +342,7 @@ public:
         std::uint32_t windWords[12]{};
         if (!cascade.trees.empty())
         {
-            if (!resolveT0(wind.image, nullptr, &windTable))
+            if (!resolveT0(windTableImage(wind), nullptr, &windTable))
                 return R5_UNEXPECTED;
             // Raw root b1 layout: (direction, velocity, 0, 0),
             // (anim.xyz, 0), (setup.xyzw); independent float words, not
@@ -792,6 +792,13 @@ private:
             return E_OUTOFMEMORY;
         }
         return S_OK;
+    }
+
+    // The tree root keeps a valid table on a level with no waves image; the
+    // validators admit no branch crown there, and trunks never sample it.
+    static std::uint32_t windTableImage(const level_shadow::Wind& wind) noexcept
+    {
+        return wind.none ? 0u : wind.image;
     }
 
     // Resolves one image to a valid pixel-t0 table; validates the SRV the

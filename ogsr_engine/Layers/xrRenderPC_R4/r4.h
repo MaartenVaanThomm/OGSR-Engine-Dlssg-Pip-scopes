@@ -294,6 +294,10 @@ public:
 
     virtual HRESULT shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcDataLen, LPCSTR pFunctionName, LPCSTR pTarget, DWORD Flags, void*& result);
 
+    // Leads 486 and 488: brings the shader cache up to date for every R4 shader file of the install.
+    // Native-only, and only when a setting changed shader text since the last call. Main thread.
+    void prepareShaders(const char* reason);
+
     void CreateQuadIB();
 
     // Information

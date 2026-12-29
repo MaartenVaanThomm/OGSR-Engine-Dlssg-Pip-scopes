@@ -9,6 +9,8 @@
 #include <mmsystem.h>
 
 #include "../Include/xrRender/DrawUtils.h"
+#include "../Include/r5_audit.h"
+#include "xr_ioconsole.h"
 
 enum DebugTextColor : DWORD
 {
@@ -440,7 +442,9 @@ void CStats::OnDeviceDestroy()
 
 void CStats::OnRender()
 {
-    if (g_stats_flags.is(st_sound))
+    // The R5 badge stays out of the way of text overlays and the console.
+    r5_audit::textOverlay = psDeviceFlags.test(rsStatistic | rsCameraPos | rsHWInfo) || (Console && Console->bVisible);
+    if (g_stats_flags.is(st_sound) && !r5_audit::nativeOnlyRequested())
     {
         CSound_stats_ext snd_stat_ext;
         ::Sound->statistic(0, &snd_stat_ext);

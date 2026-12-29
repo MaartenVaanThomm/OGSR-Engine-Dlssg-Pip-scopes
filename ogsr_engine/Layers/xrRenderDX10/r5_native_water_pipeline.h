@@ -33,6 +33,7 @@
 #include "../../Include/level_water_shader.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -133,7 +134,7 @@ private:
         static const D3D_SHADER_MACRO rainDefines[] = {
             { "R5_WATER_RAIN", "1" }, { nullptr, nullptr } };
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        const HRESULT hr = D3DCompile(level_water_shader::source,
+        const HRESULT hr = r5_shader::compile(level_water_shader::source,
             sizeof(level_water_shader::source) - 1,
             "level_water_shader.h", rain ? rainDefines : nullptr, nullptr,
             entry, profile,
@@ -496,7 +497,7 @@ private:
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
         desc.SampleDesc.Quality = 0;
-        const HRESULT hr = device->CreateGraphicsPipelineState(
+        const HRESULT hr = r5_shader::graphicsPipeline(device,
             &desc, IID_PPV_ARGS(&out));
         return FAILED(hr) || !out
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;

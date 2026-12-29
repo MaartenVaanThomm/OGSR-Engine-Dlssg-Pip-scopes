@@ -176,6 +176,18 @@ DXGI_FORMAT lastLiveOutputFormat();
 // Called once after successful device creation; normal live mode leaves it off.
 void setLevelLiveNoImport(bool disabled);
 
+// Lead 480: during level load, after its sampler settings are known, creates the
+// grade and reticle pipelines on an object of its own that is kept until
+// destroy(). The renderer still creates its own. S_FALSE: nothing to do (not
+// native-only, already prepared for this mip bias, or the shader lookup is off).
+// A failure leaves the renderer as it is without this call.
+HRESULT prepareLevelPipelines(DXGI_FORMAT outputFormat, unsigned& created);
+// Lead 484: the pipeline of one R4 sight shader, kept with the ones above. S_FALSE when the reticle
+// pass doesn't use this shader or already has this bytecode.
+HRESULT prepareReticleShader(const char* name, const void* code, std::size_t bytes);
+// Changes when prepareLevelPipelines made a new object, which has no sight pipelines; 0 without one.
+unsigned preparedGeneration();
+
 // Cumulative presentation-path evidence. Counts are reset on successful
 // device creation and survive drain/resizes for shutdown diagnostics.
 struct LevelPathCounters

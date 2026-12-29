@@ -373,6 +373,31 @@ bool Valid(const level_local::Stream& local, const Stream& s, const level_catalo
     return level_local::validate(local, s, cat, 1, inspect);
 }
 
+// M4 A10: two distinct cookies and their aliases; a third leaves the stream as it was.
+TEST(LevelLocal, CookieSlotsAliasesAndThird)
+{
+    using Slot = level_local::CookieSlot;
+    const auto first = MakeCookie(), alias = MakeCookie(), second = MakeCookie2(), alias2 = MakeCookie2();
+    auto third = std::make_shared<level_model_surface::Image>(*MakeCookie());
+    third->bytes.assign(64, 0x11);
+    third->hash = first->hash + second->hash + 1;
+    level_local::Stream s{};
+    std::shared_ptr<const level_model_surface::Image> memo;
+    CHECK(level_local::placeCookie(s, first, 0, &memo) == Slot::first);
+    CHECK(level_local::placeCookie(s, alias, 1, &memo) == Slot::first);
+    CHECK(memo == alias);
+    CHECK(level_local::placeCookie(s, second, 2, &memo) == Slot::second);
+    CHECK(level_local::placeCookie(s, alias2, 3, &memo) == Slot::second);
+    CHECK(level_local::placeCookie(s, third, 4, &memo) == Slot::third);
+    CHECK(s.cookie == first && s.cookie2 == second);
+    CHECK(s.cookie2Mask.test(2) && s.cookie2Mask.test(3) && !s.cookie2Mask.test(4) && !s.cookie2Mask.test(0));
+    CHECK(level_local::placeCookie(s, second, 5, &memo) == Slot::second); // later lights keep their slot
+    // Equal hash, other content: a collision, never a third cookie.
+    auto forged = std::make_shared<level_model_surface::Image>(*third);
+    forged->hash = first->hash;
+    CHECK(level_local::placeCookie(s, forged, 6, &memo) == Slot::collision);
+}
+
 TEST(LevelLocal, InactiveValid)
 {
     level_catalog::Catalog cat;
@@ -1254,10 +1279,75 @@ TEST(LevelLocal, CookieBitsAbove63AndVolumeCap)
     CHECK(Valid(stale, shorter, cat));
     stale.cookie2Mask.set(70);
     CHECK(!Valid(stale, shorter, cat));
+    // Past one batch (lead 413): 81 volumes are two batches, the ceiling still refuses.
+    Stream two;
+    level_local::Stream batched = build(81, two);
+    batched.cookie2Mask.set(80);
+    CHECK(Valid(batched, two, cat));
     Stream over;
-    level_local::Stream tooMany = build(81, over);
+    level_local::Stream tooMany = build(static_cast<int>(level_local::kMaxTotalVolumes) + 1, over);
     tooMany.cookie2Mask.set(1);
     CHECK(!Valid(tooMany, over, cat));
+}
+
+// Lamp batching (lead 413). Tests by Claude Sonnet 5.6 (Claude Code).
+namespace
+{
+// Volumes as the harvest marks them: spots, then point lights of `faces` faces each.
+std::vector<level_local::Volume> Lamps(size_t spots, size_t cubes, size_t faces = 6)
+{
+    std::vector<level_local::Volume> volumes;
+    for (size_t i = 0; i < spots; ++i)
+        volumes.emplace_back();
+    for (size_t c = 0; c < cubes; ++c) {
+        const size_t first = volumes.size();
+        for (size_t f = 0; f < faces; ++f) {
+            volumes.emplace_back();
+            level_local::joinFace(volumes, first);
+        }
+    }
+    return volumes;
+}
+}
+
+TEST(LevelLocal, BatchesSplitAtTheBudget)
+{
+    level_local::Batches b;
+    for (const size_t n : {size_t(0), size_t(80), size_t(81), size_t(160), size_t(161)}) {
+        CHECK(level_local::planBatches(Lamps(n, 0), b));
+        CHECK_EQ(b.count, n <= 80 ? 1u : static_cast<uint32_t>((n + 79) / 80));
+        CHECK_EQ(b.end[b.count - 1], static_cast<uint32_t>(n));
+        for (uint32_t k = 0; k < b.count; ++k)
+            CHECK(b.end[k] - b.first(k) <= level_local::kMaxVolumes);
+    }
+}
+
+// Review 1c6 finding 1: the faces of one lamp differ in LOD colour, and identical
+// neighbouring lamps are two lamps. Only the source grouping counts.
+TEST(LevelLocal, BatchesKeepEveryLightWhole)
+{
+    level_local::Batches b;
+    CHECK(level_local::planBatches(Lamps(79, 1, 2), b));
+    CHECK_EQ(b.count, 2u);
+    CHECK_EQ(b.end[0], 79u);
+    for (size_t faces = 1; faces <= 6; ++faces) {
+        const size_t spots = 80 - faces + 1;
+        CHECK(level_local::planBatches(Lamps(spots, 1, faces), b));
+        CHECK_EQ(b.end[0], static_cast<uint32_t>(spots));
+    }
+    // 27 identical three-face lamps: the boundary falls between lamps, at 78.
+    CHECK(level_local::planBatches(Lamps(0, 27, 3), b));
+    CHECK_EQ(b.end[0], 78u);
+    CHECK(!level_local::planBatches(Lamps(75, 1, 7), b));
+}
+
+TEST(LevelLocal, BatchesStopAtTheCeiling)
+{
+    level_local::Batches b;
+    const size_t max = level_local::kMaxTotalVolumes;
+    CHECK(level_local::planBatches(Lamps(max, 0), b));
+    CHECK_EQ(b.count, level_local::kBatchSlots);
+    CHECK(!level_local::planBatches(Lamps(max + 1, 0), b));
 }
 
 // Lead item 202. Author: Claude Sonnet 5.6.
@@ -1282,4 +1372,12 @@ TEST(LevelLocal, CachedEdgeStaysInsideTheNewRange) {
     CHECK_EQ(above, 1536u);
     CHECK_EQ(inside, 1000u);
     CHECK_EQ(below, 256u);
+}
+
+TEST(LevelLocal, ThirdCookieSubstitutionNeedsNativeOnlyInteractivePlay)
+{
+    static_assert(level_local::substituteThirdCookie(true, true));
+    static_assert(!level_local::substituteThirdCookie(true, false));
+    static_assert(!level_local::substituteThirdCookie(false, true));
+    static_assert(!level_local::substituteThirdCookie(false, false));
 }

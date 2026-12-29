@@ -15,6 +15,7 @@
 #include "../Include/immersion_sim_clock.h"
 #include <format>
 #include <tracy/TracyLua.hpp>
+#include "../Include/r5_timing.h"
 
 // FILE_HEADER нужен для того, чтобы классы luabind'а регистрировались внутри модуля в котором находятся, а не в _G
 // см. luabind/src/create_class.cpp
@@ -621,6 +622,7 @@ bool CScriptEngine::do_file(
     const char* caScriptName,
     const char* caNameSpaceName) // KRodin: эта функция открывает скрипт с диска и оправляет его содержимое в функцию load_buffer, после этого походу запускает скрипт.
 {
+    r5_timing::Span span("script_load", caScriptName);
     auto l_tpFileReader = FS.r_open(caScriptName);
     if (!l_tpFileReader)
     {

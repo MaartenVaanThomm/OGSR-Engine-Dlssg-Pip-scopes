@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // N6 M1 opaque control (-level_opaque_control, diagnostic only).
 // Included from R4 translation units after stdafx.h.
 //
@@ -64,7 +65,7 @@ inline void initOnce()
     s.parsed = true;
 
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv)
         return; // Flag unreadable: not requested, stay silently inactive.
 

@@ -2,6 +2,7 @@
 #define NOMINMAX
 #endif
 #include "r4_freeze_bridge.h"
+#include "../../Include/r5_diag_gate.h"
 #include "../../../tools/renderer_research/frozen/capture.h"
 #include <cstring>
 #include <exception>
@@ -44,10 +45,10 @@ void releaseOutputs() {
 }
 void error(const char* reason) { done = true; releaseOutputs(); Msg("R4FREEZE error %s", reason); }
 std::wstring environment(const wchar_t* name) {
-    DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
+    DWORD size = r5_diag_gate::envW(name, nullptr, 0);
     if (!size) return {};
     std::wstring result(size, L'\0');
-    DWORD length = GetEnvironmentVariableW(name, &result[0], size);
+    DWORD length = r5_diag_gate::envW(name, &result[0], size);
     if (!length || length >= size) return {};
     result.resize(length); return result;
 }
@@ -171,7 +172,7 @@ void configure(bool valid, bool light, bool pip, bool lens, bool link, bool moti
         auto value = environment(L"OGSR_FREEZE_ORDINAL");
         if (!light && !value.empty() && !number(value, selected)) { error("invalid ordinal"); return; }
         SetLastError(ERROR_SUCCESS);
-        DWORD countSize = GetEnvironmentVariableW(L"OGSR_FREEZE_COUNT", nullptr, 0);
+        DWORD countSize = r5_diag_gate::envW(L"OGSR_FREEZE_COUNT", nullptr, 0);
         DWORD countError = GetLastError();
         if (countSize || countError != ERROR_ENVVAR_NOT_FOUND) {
             if (!number(environment(L"OGSR_FREEZE_COUNT"), captureCount) || captureCount < 1 || captureCount > 8) { error("invalid count"); return; }

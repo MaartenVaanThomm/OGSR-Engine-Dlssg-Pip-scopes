@@ -1,4 +1,7 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
+
+#include "../../Include/level_peaks.h"
 // N6 M4 UI capture bridge (worker H). Included from xrRenderDX10/dx10HW.cpp
 // only, after stdafx.h and r5_device.h context; never from xrGame (which
 // sees only the portable level_ui_tap.h) and never from a backend header.
@@ -61,6 +64,7 @@
 
 #include "../../Include/level_live.h"
 #include "../../Include/level_ui.h"
+#include "../../Include/level_recover.h"
 #include "../../Include/r5_ui_neg.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "../xrRenderDX10/r5_device.h"
@@ -125,7 +129,7 @@ inline void fail(const char* token) {
 // carries R5UINEG is never acceptance evidence.
 inline bool parseNegative(r5_ui_neg::Options& out) {
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv)
         return false;
     const bool ok = r5_ui_neg::parse(argc, argv, out);
@@ -143,10 +147,12 @@ inline void initOnce() {
     std::lock_guard<std::mutex> lock(initMutex());
     if (s.parsed.load(std::memory_order_relaxed))
         return;
+    const level_recover::ParseGuard guard{s.failed};
 
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv) {
+        level_recover::latch().fatal();
         fail("command_line_parse_failed");
         return;
     }
@@ -457,6 +463,7 @@ inline bool submitCheck() {
 inline void submitDraw(level_ui::Draw&& draw) {
     if (!submitCheck())
         return;
+    level_peaks::note(level_peaks::List::ui, state().draws.size() + 1, level_ui::detail::kMaxDraws);
     state().draws.push_back(std::move(draw));
 }
 
@@ -574,6 +581,7 @@ inline void archiveSample(const level_ui::Frame& f, const level_ui::Result& r, c
         return;
     }
     if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+        level_recover::latch().fatal();
         fail("output_create_failed");
         return;
     }
@@ -649,7 +657,8 @@ inline void finishPresent() {
         return;
     }
     if (!f.sample) {
-        Msg("LEVELUI %u %s %u %u %u %016llx %u %016llx %u", f.deviceFrame, f.menu ? "menu" : "game",
+        if (r5_diag_gate::frameLog())
+            Msg("LEVELUI %u %s %u %u %u %016llx %u %016llx %u", f.deviceFrame, f.menu ? "menu" : "game",
             f.width, f.height, static_cast<uint32_t>(f.draws.size()),
             static_cast<unsigned long long>(digest), r.issued,
             static_cast<unsigned long long>(r.digest), 0u);

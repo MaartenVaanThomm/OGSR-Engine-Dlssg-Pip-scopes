@@ -58,7 +58,8 @@ float CPerlinNoise1D::noise(float arg)
 
     if (!mReady)
     {
-        srand(mSeed);
+        if (mSeedCrt)
+            srand(mSeed);
         mReady = true;
         init();
     }

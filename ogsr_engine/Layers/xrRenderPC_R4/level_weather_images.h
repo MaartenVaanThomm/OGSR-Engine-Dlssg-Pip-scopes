@@ -27,10 +27,12 @@
 // is the last gate, so the returned image always rehashes clean.
 //
 // State is a shared static inline cache keyed by normalized name and cube
-// (32 entries, 256 MiB of tight bytes combined, no single image above
-// 128 MiB). A decode miss that would exceed either bound returns nullptr:
-// no eviction, no default image, no silent fallback. clear() drops
-// everything; worker D calls it on load/unload/failure.
+// (64 entries, 256 MiB of tight bytes combined, no single image above
+// 128 MiB). Room is made by evicting the least recently used image no view holds
+// (level_image_cache.h, from the Vulkan branch's 7fb16cbf3); if the images in use
+// leave none, resolve() returns nullptr and resolveSlot() keeps the slot's last
+// image; clouds with no last image stay off (resolveClouds). A refused file is not
+// read again until there is room for it. No default image. clear() drops everything on load/unload/failure.
 // Author: Muse Spark (Meta, T3 Code)
 
 #include <cstddef>
@@ -43,6 +45,7 @@
 
 #include <DirectXTex.h>
 
+#include "../../Include/level_image_cache.h"
 #include "../../Include/level_weather.h"
 
 namespace level_weather_images {
@@ -69,8 +72,10 @@ struct KeyHash {
 };
 
 struct State {
-    std::unordered_map<Key, std::shared_ptr<const level_weather::Image>, KeyHash> cache;
-    std::uint64_t bytes = 0;
+    level_image_cache::Cache<Key, level_weather::Image, KeyHash> cache{maxEntries, maxTotalBytes};
+    std::shared_ptr<const level_weather::Image> last[4];
+    std::shared_ptr<const level_weather::Image> lastClouds[2];
+    unsigned logged = 0;
 };
 
 inline State& state() {
@@ -196,7 +201,7 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, bool cube, con
 // Resolve a logical sky/cloud texture to a shared immutable image. The VFS
 // roots and order match level_texture_loader.h; anything missing, invalid
 // or over the cache bounds returns nullptr, never a substitute.
-inline std::shared_ptr<const level_weather::Image> resolve(const char* name, bool cube) {
+inline std::shared_ptr<const level_weather::Image> resolve(const char* name, bool cube, bool* full = nullptr, bool* fresh = nullptr) {
     if (!name || !*name)
         return nullptr;
     const std::string key = normalizeName(name);
@@ -204,42 +209,66 @@ inline std::shared_ptr<const level_weather::Image> resolve(const char* name, boo
         return nullptr;
 
     State& s = state();
-    const Key lookup{key, cube};
-    const auto cached = s.cache.find(lookup);
-    if (cached != s.cache.end())
-        return cached->second;
+    const auto load = [&](level_weather::Image& image, std::uint64_t& bytes) -> bool {
+        string_path path{};
+        if (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
+            !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
+            !FS.exist(path, "$game_textures$", key.c_str(), ".dds")) {
+            Msg("LEVELWEATHER missing %.200s", key.c_str());
+            return false;
+        }
+        IReader* file = FS.r_open(path);
+        if (!file)
+            return false;
 
-    string_path path{};
-    if (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
-        !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
-        !FS.exist(path, "$game_textures$", key.c_str(), ".dds")) {
-        Msg("LEVELWEATHER missing %.200s", key.c_str());
-        return nullptr;
+        const bool ok = decodeDds(reinterpret_cast<const std::uint8_t*>(file->pointer()),
+            static_cast<std::size_t>(file->length()), cube, key, image);
+        if (!ok) {
+            DirectX::TexMetadata meta{};
+            DirectX::GetMetadataFromDDSMemory(reinterpret_cast<const std::uint8_t*>(file->pointer()),
+                static_cast<std::size_t>(file->length()), DirectX::DDS_FLAGS_PERMISSIVE, meta);
+            Msg("LEVELWEATHER invalid %.200s %zux%zu mips=%zu format=%u faces=%zu", key.c_str(),
+                meta.width, meta.height, meta.mipLevels, static_cast<unsigned>(meta.format), meta.arraySize);
+        }
+        FS.r_close(file);
+        if (!ok)
+            return false;
+        bytes = image.bytes.size();
+        return true;
+    };
+    return s.cache.resolve(Key{key, cube}, load, full, fresh);
+}
+
+// One rejection row per refused load, at most 32 per level.
+inline void logFull(const char* name, const char* kept) {
+    if (state().logged < 32) {
+        ++state().logged;
+        Msg("R5OMIT %u weather_image_cache_full kept=%s name=%.200s", Device.dwFrame, kept, name);
     }
-    IReader* file = FS.r_open(path);
-    if (!file)
-        return nullptr;
+}
 
-    level_weather::Image image{};
-    const bool ok = decodeDds(reinterpret_cast<const std::uint8_t*>(file->pointer()),
-        static_cast<std::size_t>(file->length()), cube, key, image);
-    if (!ok) {
-        DirectX::TexMetadata meta{};
-        DirectX::GetMetadataFromDDSMemory(reinterpret_cast<const std::uint8_t*>(file->pointer()),
-            static_cast<std::size_t>(file->length()), DirectX::DDS_FLAGS_PERMISSIVE, meta);
-        Msg("LEVELWEATHER invalid %.200s %zux%zu mips=%zu format=%u faces=%zu", key.c_str(),
-            meta.width, meta.height, meta.mipLevels, static_cast<unsigned>(meta.format), meta.arraySize);
-    }
-    FS.r_close(file);
-    if (!ok)
-        return nullptr;
+// resolve() for one of the sky and environment view slots. With every cached image in use the slot
+// keeps its last image and the scene goes on; a missing or invalid file still returns nullptr.
+inline std::shared_ptr<const level_weather::Image> resolveSlot(std::size_t slot, const char* name, bool cube) {
+    bool full = false, fresh = false;
+    auto image = resolve(name, cube, &full, &fresh);
+    auto kept = level_image_cache::keepLast(state().last[slot], std::move(image), full);
+    if (fresh)
+        logFull(name, kept ? "last" : "none");
+    return kept;
+}
 
-    if (s.cache.size() >= maxEntries || s.bytes + image.bytes.size() > maxTotalBytes)
-        return nullptr;
-    auto shared = std::make_shared<const level_weather::Image>(std::move(image));
-    s.bytes += shared->bytes.size();
-    s.cache.emplace(lookup, shared);
-    return shared;
+// The two cloud slots (4, 5). off = no room and nothing to keep: the view draws without clouds.
+inline bool resolveClouds(const char* const (&names)[2], std::shared_ptr<const level_weather::Image> (&out)[2], bool& off) {
+    return level_image_cache::optionalPair(state().lastClouds, out,
+        [&](int i, bool& full) {
+            bool fresh = false;
+            auto image = resolve(names[i], false, &full, &fresh);
+            if (fresh)
+                logFull(names[i], state().lastClouds[i] ? "last" : "clouds_off");
+            return image;
+        },
+        off);
 }
 
 // Called by worker D on level load/unload/failure.

@@ -46,6 +46,7 @@
 #include <vector>
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_timing.h"
 
 namespace r5::native
 {
@@ -160,6 +161,7 @@ public:
                 return R5_UNEXPECTED;
             if (findImage(source.get()) != nullptr)
                 return S_OK; // resident: no re-validation, no re-upload
+            r5_timing::Span span("model_image_upload");
             if (!level_model_surface::validateImage(*source, true))
                 return E_INVALIDARG;
             if (images_.size() >= level_model_surface::maxImages ||
@@ -448,6 +450,7 @@ public:
                 return R5_UNEXPECTED;
             if (findGeometry(source.get()) != nullptr)
                 return S_OK; // resident: no re-validation, no re-upload
+            r5_timing::Span span("model_geometry_upload");
             if (!level_model_surface::validateGeometry(*source, true))
                 return E_INVALIDARG;
             if (geometries_.size() >= level_model_surface::maxGeometries)

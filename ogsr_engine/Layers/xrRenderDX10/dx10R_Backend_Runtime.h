@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/level_vs_signature.h"
 
 #include "StateManager/dx10StateManager.h"
 #include "StateManager/dx10ShaderResourceStateCache.h"
@@ -669,13 +670,32 @@ IC void CBackend::ApplyVertexLayout()
     }
     else
     {
-        HW.pDevice->CreateInputLayout(&decl->dx10_dcl_code.front(), 
+        [[maybe_unused]] const HRESULT hr = HW.pDevice->CreateInputLayout(&decl->dx10_dcl_code.front(), 
             decl->dx10_dcl_code.size() - 1, 
             m_pInputSignature->GetBufferPointer(), 
             m_pInputSignature->GetBufferSize(),
             &pLayout);
 
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        // Diagnostic: confirms which draws R4 issues with no input layout.
+        // Once per declaration and signature (the null is cached).
+        if (!pLayout)
+        {
+            string512 reads{}, elements{};
+            const auto add = [](string512& list, const char* name, u32 index) {
+                string64 one;
+                xr_sprintf(one, " %s%u", name, index);
+                xr_strcat(list, one);
+            };
+            level_vs_signature::forEachInput(m_pInputSignature->GetBufferPointer(), m_pInputSignature->GetBufferSize(),
+                [&](const char* name, u32 index) { add(reads, name, index); });
+            for (const auto& e : decl->dx10_dcl_code)
+            {
+                if (e.SemanticName != nullptr)
+                    add(elements, e.SemanticName, e.SemanticIndex);
+            }
+            Msg("R4LAYOUT null ctx=%u hr=0x%08x shader_reads:%s decl:%s", context_id, hr, reads, elements);
+        }
         if (pLayout && frozen::enabled() &&
             !frozen::save_layout(pLayout, decl->dx10_dcl_code.data(), static_cast<UINT>(decl->dx10_dcl_code.size() - 1)))
             Msg("! r4_freeze: failed to save input layout metadata");

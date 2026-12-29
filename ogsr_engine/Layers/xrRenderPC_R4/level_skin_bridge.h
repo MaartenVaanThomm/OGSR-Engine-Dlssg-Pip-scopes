@@ -1,4 +1,8 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
+
+#include "../../Include/level_recover.h"
+#include "../../Include/level_peaks.h"
 // N6 M2 skinned-object producer (-level_skin, exact argv switch).
 // Included from the engine PCH context (r__dsgraph_render.cpp directly,
 // level_live_bridge.h for the R4 translation units); never from a backend
@@ -460,11 +464,13 @@ inline void initOnce()
     if (s.parsed)
         return;
     s.parsed = true;
+    const level_recover::ParseGuard guard{s.failed};
 
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv)
     {
+        level_recover::latch().fatal();
         fail("command_line_parse_failed");
         return;
     }
@@ -545,6 +551,15 @@ inline bool collecting()
 
 // Level replacement: one monotonic generation, no wrap, no continuity across
 // the replacement, and no geometry reuse from the previous level.
+// M4 1c: forget a recoverable failure (the live bridge decides when).
+inline void recover()
+{
+    State& s = state();
+    s.failed = false;
+    clearView(s);
+    s.history.clear();
+}
+
 inline void onLevelLoad()
 {
     if (!enabled())
@@ -824,7 +839,7 @@ inline const GeometryEntry* geometryFor(const Candidate& c)
     const GeometryEntry* entry = geometryForHands(c, error);
     if (!entry && error)
     {
-        if (omitRefused(c.model, error))
+        if (omitRefused(c.model, error) || level_recover::drop("skin", error))
             --state().offered;
         else
             fail(error);
@@ -835,6 +850,13 @@ inline const GeometryEntry* geometryFor(const Candidate& c)
 // One non-RM_SINGLE skeleton of the M1 selection. Every structural
 // precondition is checked here so a malformed draw reports a specific token
 // instead of only failing level_skin::validate later.
+// A refusal before the candidate was counted.
+inline void refuse(const char* token)
+{
+    if (!level_recover::drop("skin", token))
+        fail(token);
+}
+
 inline void consider(Candidate c)
 {
     State& s = state();
@@ -849,82 +871,96 @@ inline void consider(Candidate c)
     // by the same traversal that counts it as rigid "multi"; prepare() proves
     // none of them was dropped.
     ++s.offered;
+    // A refused candidate takes back its own count; the others stay.
+    const auto refuseOne = [&s](const char* token) {
+        if (level_recover::drop("skin", token))
+            --s.offered;
+        else
+            fail(token);
+    };
     if (!c.model || !*c.model)
     {
-        fail("skin_model_missing");
+        refuseOne("skin_model_missing");
         return;
     }
     if (c.object >= 65535u)
     {
-        fail("skin_object_id");
+        refuseOne("skin_object_id");
         return;
     }
     if (c.lifetime == 0)
     {
-        fail("skin_object_lifetime");
+        refuseOne("skin_object_lifetime");
         return;
     }
     if (c.child >= 65535u)
     {
-        fail("skin_child_id");
+        refuseOne("skin_child_id");
         return;
     }
     if (c.influences < 1u || c.influences > 4u)
     {
-        fail("skin_influences");
+        refuseOne("skin_influences");
         return;
     }
     if (c.boneCount == 0u || c.boneCount > kMaxBones)
     {
-        fail("skin_bone_count");
+        refuseOne("skin_bone_count");
         return;
     }
     if (c.boneCount > c.parentBones)
     {
-        fail("skin_bone_count_exceeds_parent");
+        refuseOne("skin_bone_count_exceeds_parent");
         return;
     }
     if (!c.parent)
     {
-        fail("skin_parent_missing");
+        refuseOne("skin_parent_missing");
         return;
     }
     if (!c.replica.vertices || c.replica.rows == 0u || c.replica.rows > kMaxRows)
     {
-        fail("skin_vertex_replica_missing");
+        refuseOne("skin_vertex_replica_missing");
         return;
     }
     if (!c.replica.index || c.replica.indexCount < 3u)
     {
-        fail("skin_index_replica_missing");
+        refuseOne("skin_index_replica_missing");
         return;
     }
     if (c.vertices == 0u || c.vertices > c.replica.rows)
     {
-        fail("skin_vertex_range");
+        refuseOne("skin_vertex_range");
         return;
     }
     if (c.count == 0u || (c.count % 3u) != 0u)
     {
-        fail("skin_index_count");
+        refuseOne("skin_index_count");
         return;
     }
     if (static_cast<uint64_t>(c.first) + c.count > static_cast<uint64_t>(c.replica.indexCount))
     {
-        fail("skin_index_range");
+        refuseOne("skin_index_range");
         return;
     }
     for (int i = 0; i < 16; ++i)
     {
         if (!std::isfinite(c.world[i]))
         {
-            fail("skin_world_not_finite");
+            refuseOne("skin_world_not_finite");
             return;
         }
     }
+    // Strict runs keep failing at stream validation.
+    if (!level_skin::detail::affineMatrix(c.world) && level_recover::drop("skin", "skin_world_not_affine"))
+    {
+        --s.offered;
+        return;
+    }
+    level_peaks::note(level_peaks::List::skin, s.stream.draws.size() + 1, kMaxDraws);
     if (s.stream.draws.size() >= kMaxDraws)
     {
-        fail("skin_draw_limit");
+        refuseOne("skin_draw_limit");
         return;
     }
 
@@ -933,14 +969,14 @@ inline void consider(Candidate c)
         return;
     if (entry->maxJoint > c.boneCount)
     {
-        fail("skin_joint_out_of_range");
+        refuseOne("skin_joint_out_of_range");
         return;
     }
 
     std::vector<level_skin::Bone> palette;
     if (!fillPalette(c.parent, c.boneCount, palette))
     {
-        fail("skin_palette_not_finite");
+        refuseOne("skin_palette_not_finite");
         return;
     }
 
@@ -950,7 +986,7 @@ inline void consider(Candidate c)
     draw.model = level_rigid::modelHash(c.model);
     if (draw.model == 0)
     {
-        fail("skin_model_hash");
+        refuseOne("skin_model_hash");
         return;
     }
     draw.child = c.child;
@@ -1083,7 +1119,8 @@ inline void logAccepted(uint32_t dev, bool pip, const level_skin::Stream& skin)
         if (d.history)
             ++history;
     }
-    Msg("%s", formatLine(dev, pip, s.selected, history, level_skin::digest(skin), level_skin::keyDigest(skin)).c_str());
+    if (r5_diag_gate::frameLog())
+        Msg("%s", formatLine(dev, pip, s.selected, history, level_skin::digest(skin), level_skin::keyDigest(skin)).c_str());
     s.stream = level_skin::Stream{};
     s.offered = 0;
     s.selected = 0;

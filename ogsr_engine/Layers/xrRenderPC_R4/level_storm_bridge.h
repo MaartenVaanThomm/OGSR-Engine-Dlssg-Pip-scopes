@@ -4,6 +4,7 @@
 // -level_rain_streak_omit / -level_rain_splash_omit / -level_thunderbolt_omit: the
 // omit negatives (simulation still runs, only the draws are dropped).
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 #include "../../Include/level_storm.h"
 #include "../../xr_3da/IGame_Persistent.h"
@@ -19,6 +20,8 @@
 #include <cwchar>
 #include <map>
 #include <string>
+
+#include "../../xrGame/ImmersionReplay.h"
 
 struct level_storm_access
 {
@@ -55,13 +58,30 @@ struct level_storm_access
             env.async_started = false;
         }
         else
+        {
+            rain->m_refPip = pip;
             rain->Calculate();
+        }
+
+        // Reference mode: one row for this view on every exit.
+        struct Trace
+        {
+            CEffect_Rain& owner;
+            const bool pip;
+            CEffect_Rain::ReferenceView view{};
+            const bool on{ImmersionReplay::ReferenceActive()};
+            ~Trace()
+            {
+                if (on)
+                    owner.LogReferenceView(view, pip);
+            }
+        } trace{*rain, pip};
 
         const float factor = env.CurrentEnv->rain_density;
         if (factor < EPS_L || rain->items.empty())
             return {};
         RainCounts counts;
-        counts.streaks = streaks(frame, *rain, setup, streakOmit);
+        counts.streaks = streaks(frame, *rain, setup, streakOmit, trace.on ? &trace.view : nullptr);
         const float rain2[4] = {ps_ssfx_rain_2.x, ps_ssfx_rain_2.y, ps_ssfx_rain_2.z, ps_ssfx_rain_2.w};
         const float rain3[4] = {ps_ssfx_rain_3.x, ps_ssfx_rain_3.y, ps_ssfx_rain_3.z, ps_ssfx_rain_3.w};
         const bool splashSet = rain->particle_active && !fis_zero(ps_ssfx_rain_3.x);
@@ -101,6 +121,15 @@ struct level_storm_access
                 (fis_zero(ps_r2_no_details_radius) || Device.vCameraPosition.distance_to(P->bounds.P) > ps_r2_no_rain_radius))
             {
                 ++drawn;
+                if (trace.on)
+                {
+                    Fmatrix scaled, placed;
+                    const float size = P->time / particles_time;
+                    scaled.scale(size, size, size);
+                    placed.mul_43(P->mXForm, scaled);
+                    ++trace.view.splashes;
+                    trace.view.splashGeom.add(placed);
+                }
                 if (!omit)
                 {
                     if (!batched)
@@ -129,7 +158,7 @@ struct level_storm_access
     }
 
     static std::uint32_t streaks(level_storm::Frame& frame, const CEffect_Rain& rain,
-        const level_storm::RainSetup& setup, bool omit)
+        const level_storm::RainSetup& setup, bool omit, CEffect_Rain::ReferenceView* trace)
     {
         auto& env = g_pGamePersistent->Environment();
         const float factorVisual = env.CurrentEnv->rain_density / 2.f + .5f;
@@ -145,7 +174,7 @@ struct level_storm_access
         draw.hemi[0] = hemi.x;
         draw.hemi[1] = hemi.y;
         draw.hemi[2] = hemi.z;
-        draw.hemi[3] = static_cast<float>(static_cast<int>(ps_ssfx_rain_1.w));
+        draw.hemi[3] = level_storm::rainQuality(ps_ssfx_rain_1.w);
         draw.baseVertex = static_cast<std::uint32_t>(frame.vertices.size());
         draw.firstIndex = static_cast<std::uint32_t>(frame.indices.size());
 
@@ -163,6 +192,19 @@ struct level_storm_access
             if (!RImplementation.ViewBase.testSphere_dirty(center, radius))
                 continue;
             ++quads;
+            if (trace)
+            {
+                Fvector side, view;
+                view.sub(center, Device.vCameraPosition);
+                view.normalize();
+                side.crossproduct(view, line);
+                ++trace->streaks;
+                trace->streakSet.add(static_cast<u32>(&one - rain.items.data()));
+                trace->streakGeom.add(trail);
+                trace->streakGeom.add(head);
+                trace->streakGeom.add(side);
+                trace->streakGeom.add(static_cast<u32>(one.uv_set));
+            }
             if (omit || draw.indexCount / 6u * 4u + 4u > 65535u)
                 continue;
             Fvector side, view;
@@ -266,13 +308,13 @@ inline std::shared_ptr<const level_storm::Puddles> pendingPuddles;
 // Empty when R4 would draw neither. One LEVELSTORM row per view while raining or striking.
 inline std::shared_ptr<const level_storm::Frame> capture(u32 dev, u32 play, bool pip)
 {
-    static const bool streakOmit = std::wcsstr(GetCommandLineW(), L"-level_rain_streak_omit") != nullptr;
-    static const bool splashOmit = std::wcsstr(GetCommandLineW(), L"-level_rain_splash_omit") != nullptr;
-    static const bool boltOmit = std::wcsstr(GetCommandLineW(), L"-level_thunderbolt_omit") != nullptr;
+    static const bool streakOmit = r5_diag_gate::has("-level_rain_streak_omit");
+    static const bool splashOmit = r5_diag_gate::has("-level_rain_splash_omit");
+    static const bool boltOmit = r5_diag_gate::has("-level_thunderbolt_omit");
     auto frame = std::make_shared<level_storm::Frame>();
     const auto rain = level_storm_access::rain(*frame, pip, streakOmit, splashOmit);
     const bool bolt = level_storm_access::thunderbolt(*frame, boltOmit);
-    if (rain.streaks || rain.splashes || bolt)
+    if ((rain.streaks || rain.splashes || bolt) && r5_diag_gate::frameLog())
         Msg("LEVELSTORM %u %u %s streaks=%u splashes=%u bolt=%u draws=%u streak_omit=%u splash_omit=%u bolt_omit=%u",
             dev, play, pip ? "pip" : "main", rain.streaks, rain.splashes, bolt ? 1u : 0u,
             static_cast<u32>(frame->draws.size()), streakOmit ? 1u : 0u, splashOmit ? 1u : 0u, boltOmit ? 1u : 0u);

@@ -15,6 +15,7 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -26,6 +27,7 @@
 #include "r5_native_fail.h"
 #include "r5_native_meadow.h"
 #include "r5_native_textures.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -70,7 +72,12 @@ public:
         D3D12_SHADER_RESOURCE_VIEW_DESC wavesDesc{};
         D3D12_CPU_DESCRIPTOR_HANDLE wavesCpu{};
         D3D12_GPU_DESCRIPTOR_HANDLE wavesGpu{};
-        hr = textureLookup(view.shadows.wind.image, &waves, &wavesDesc, &wavesCpu, &wavesGpu);
+        // With no waves image, grass or a branch crown is a draw that asks.
+        const bool noWind = view.shadows.wind.none;
+        if (noWind && (hasGrass || std::any_of(trees.begin(), trees.end(),
+                [](const Tree& tree) { return tree.branch; })))
+            return R5_UNEXPECTED;
+        hr = textureLookup(noWind ? 0u : view.shadows.wind.image, &waves, &wavesDesc, &wavesCpu, &wavesGpu);
         if (FAILED(hr) || waves == nullptr || wavesGpu.ptr == 0)
             return FAILED(hr) ? hr : R5_UNEXPECTED;
 
@@ -205,7 +212,7 @@ private:
         const D3D_SHADER_MACRO* defines, Microsoft::WRL::ComPtr<ID3DBlob>& out)
     {
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        const HRESULT hr = D3DCompile(text.data(), text.size(), "level_wind_motion_shader.h", defines, nullptr,
+        const HRESULT hr = r5_shader::compile(text.data(), text.size(), "level_wind_motion_shader.h", defines, nullptr,
             entry, profile, D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &out, &errors);
         if (FAILED(hr) && errors)
             OutputDebugStringA(static_cast<const char*>(errors->GetBufferPointer()));
@@ -264,7 +271,7 @@ private:
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16_FLOAT;
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
-        return device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&out));
+        return r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&out));
     }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;

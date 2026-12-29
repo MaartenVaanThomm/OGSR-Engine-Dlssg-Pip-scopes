@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // N7 M2 sun static shadow caster producer (D). Included from R4 translation
 // units after stdafx.h / r4.h only: harvests the genuine R4 sun cascade
 // graphs into a portable level_shadow::Stream, once per armed playback view.
@@ -78,6 +79,8 @@
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 // receiver by DeepSeek V4.1 Flash (opencode, T3 Code)
 
+#include "level_recover_bridge.h"
+#include "../../Include/level_gloss.h"
 #include "../xrRender/r5_options.h"
 #include <algorithm>
 #include <cmath>
@@ -180,6 +183,22 @@ inline uint32_t shadowObjectId(IRenderable* p) noexcept
     return static_cast<uint32_t>(o->ID());
 }
 
+// True when R4 cannot build an input layout for this leaf
+// (level_shadow_layout::isProvenNotIssued): no geometry reaches R4's map.
+inline bool r4DrawsNothing(const level_catalog::Catalog& cat, const level_live_bridge::State& live,
+    const SPass& pass, const R_dsgraph::_NormalItem& leaf)
+{
+    const SVS* vs = pass.vs._get();
+    const SInputSignature* signature = vs != nullptr ? vs->signature._get() : nullptr;
+    const auto found = live.visuals.find(leaf.pVisual);
+    if (signature == nullptr || signature->signature == nullptr || found == live.visuals.end())
+        return false;
+    const level_live_bridge::Binding& b = found->second;
+    return level_shadow_layout::isProvenNotIssued(cat, b.visual, b.type, b.shaderId, b.generation, b.normal,
+        b.alternate, live.generation, static_cast<uint32_t>(leaf.pVisual->Type), leaf.pVisual->getLevelShaderId(),
+        signature->signature->GetBufferPointer(), signature->signature->GetBufferSize(), false, false);
+}
+
 } // namespace detail
 
 // N7 M2 shadow graph harvest shared by the sun and local lights (D).
@@ -202,8 +221,12 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
     // One bounded diagnostic row for the first failing leaf
     // (family/visual/reason), then poison. At most one row per run: fail()
     // keeps the first token and every failure path returns immediately.
-    auto reject = [&](const char* vsn, const char* psn, uint32_t visual, const char* reason) {
-        if (local)
+    const char* refused = nullptr;
+    bool refusedView = false; // a failed check, not one caster's content
+    auto reject = [&](const char* vsn, const char* psn, uint32_t visual, const char* reason,
+                      level_recover::Cause cause = level_recover::Cause::content) {
+        if (!level_recover::rowDue(reason)) {}
+        else if (local)
             Msg("LEVELLOCALREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
                 vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", visual,
                 reason != nullptr ? reason : "unknown");
@@ -211,7 +234,19 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
                 vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", visual,
                 reason != nullptr ? reason : "unknown");
+        refused = reason;
+        refusedView = cause != level_recover::Cause::content;
+    };
+    // M4 1c: leave the one refused caster out; otherwise the run fails as before.
+    const auto dropCaster = [&]() -> bool {
+        if (!soft && !refusedView && level_recover::dropDraw(local ? "local_caster" : "shadow_caster", refused))
+            return true;
         failRun("shadow_leaf_rejected");
+        return false;
+    };
+    const auto refuse = [&](const char* vsn, const char* psn, uint32_t visual, const char* reason) -> bool {
+        reject(vsn, psn, visual, reason);
+        return dropCaster();
     };
 
     const level_catalog::Catalog& cat = level_catalog::instance();
@@ -280,6 +315,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
 
         for (const R_dsgraph::_NormalItem& leaf : leaves)
         {
+            const auto one = [&]() -> bool {
             if (leaf.pVisual == nullptr)
             {
                 reject(vsn, psn, UINT32_MAX, "null_visual");
@@ -289,6 +325,12 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             {
                 reject(vsn, psn, UINT32_MAX, realHs ? "hs_present" : "ds_present");
                 return false;
+            }
+            // Casters R4 cannot draw are counted, like pending singletons.
+            if (detail::r4DrawsNothing(cat, live, *grp.pass, leaf))
+            {
+                ++pendingCount;
+                return true;
             }
             // Pending singletons first, by VS family: unbatched
             // tree-shader leaves never dispatch as ordinary types.
@@ -306,10 +348,14 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             if (detail::isTreeVs(vsn))
             {
                 const auto pend = live.visuals.find(leaf.pVisual);
-                if (pend == live.visuals.end() || pend->second.generation != live.generation ||
-                    live.generation == 0)
+                if (pend == live.visuals.end())
                 {
                     reject(vsn, psn, UINT32_MAX, "pending_unmapped_visual");
+                    return false;
+                }
+                if (pend->second.generation != live.generation || live.generation == 0)
+                {
+                    reject(vsn, psn, pend->second.visual, "identity_mismatch", level_recover::Cause::view);
                     return false;
                 }
                 const level_live_bridge::Binding& pb = pend->second;
@@ -322,7 +368,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
                     return false;
                 }
                 ++pendingCount;
-                continue;
+                return true;
             }
             if (!opaquePair && !terrainPair && !cutoutPair)
             {
@@ -338,7 +384,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             const level_live_bridge::Binding& binding = found->second;
             if (binding.generation != live.generation || live.generation == 0)
             {
-                reject(vsn, psn, binding.visual, "identity_mismatch");
+                reject(vsn, psn, binding.visual, "identity_mismatch", level_recover::Cause::view);
                 return false;
             }
             const level_catalog::VisualEntry* entry = cat.findVisual(binding.visual);
@@ -370,7 +416,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
                     return false;
                 }
                 image = idOut;
-                alphaRef = ps_r_alphatest_threshold;
+                alphaRef = level_gloss::alphaRef(ps_r_alphatest_threshold);
             }
             level_shadow::Static drawn{};
             if (!level_shadow::select(
@@ -382,6 +428,10 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             drawn.lowered = terrainPair && level_interactive::nativeOnly();
             kc.statics.push_back(drawn);
             ++ordinal;
+                        return true;
+            };
+            if (!one() && !dropCaster())
+                return false;
         }
 
         // Tree batches of this group in map order, each taking the
@@ -392,6 +442,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             if (skipTreeBranches && tb.second.pVisual != nullptr &&
                 tb.second.pVisual->GetShaderFlags(SE_R2_SHADOW).bTreeBranch)
                 continue;
+            const auto oneTree = [&]() -> bool {
             level_shadow::TreeMode kind = level_shadow::TreeMode::Trunk;
             if (!detail::treeKind(vsn, psn, kind))
             {
@@ -418,7 +469,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             const level_live_bridge::Binding& treeBinding = foundTree->second;
             if (treeBinding.generation != live.generation || live.generation == 0)
             {
-                reject(vsn, psn, treeBinding.visual, "tree_identity_mismatch");
+                reject(vsn, psn, treeBinding.visual, "tree_identity_mismatch", level_recover::Cause::view);
                 return false;
             }
             // The actual live visual must agree with the cached
@@ -517,7 +568,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
                     return false;
                 }
                 image = idOut;
-                alphaRef = ps_r_alphatest_threshold;
+                alphaRef = level_gloss::alphaRef(ps_r_alphatest_threshold);
                 // The selected branch pass must carry the wind waves
                 // at the actual vertex stage (CTexture::rstVertex,
                 // never a guessed pixel slot), and it must be the
@@ -599,6 +650,10 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             kc.treeBatches += 1u;
             kc.treeInstances += static_cast<uint32_t>(tb.second.data.size());
             ++ordinal;
+                return true;
+            };
+            if (!oneTree() && !dropCaster())
+                return false;
         }
     }
 
@@ -612,7 +667,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
     // accepted draws, never counted separately.
     const R_dsgraph::mapMatrix_T& dynGroups = graph.mapMatrixPasses[0][0];
     // Diagnostic: group order follows shader object addresses (pass_ptr_less).
-    static const bool passOrderToken = std::strstr(Core.Params, "-r5_pass_order_trace") != nullptr;
+    static const bool passOrderToken = r5_diag_gate::has("-r5_pass_order_trace");
     std::string passOrder;
     for (const auto& kv : dynGroups)
     {
@@ -634,9 +689,12 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
         {
             const float lod = calcLOD(item.ssa);
             const uint32_t object = detail::shadowObjectId(item.pObject);
+            const char* modelReason = nullptr;
             if (!level_shadow_model_bridge::consider(kv.first, item, lod, object,
-                    transform, dev, play, pip, kc, ordinal))
+                    transform, dev, play, pip, kc, ordinal, &modelReason))
             {
+                if (!soft && level_recover::dropDraw(local ? "local_caster" : "shadow_caster", modelReason))
+                    continue;
                 failRun("shadow_model_rejected");
                 return false;
             }
@@ -735,7 +793,7 @@ public:
             catch (...)
             {
                 releaseSun();
-                level_live_bridge::fail("shadow_preplay_exception");
+                level_live_bridge::fatal("shadow_preplay_exception");
                 return false;
             }
             releaseSun();
@@ -825,7 +883,7 @@ public:
         catch (...)
         {
             releaseSun();
-            level_live_bridge::fail("shadow_exception");
+            level_live_bridge::fatal("shadow_exception");
             return false;
         }
         kept_ = true;
@@ -975,6 +1033,7 @@ private:
         stream.active = true;
         stream.generation = liveGen;
         stream.sizes = sizes_;
+        stream.emptyCascades = HW.nativeOnly;
         uint32_t pending[3] = {};
 
         // The stream wind is always real on an armed profile, copied
@@ -986,7 +1045,7 @@ private:
         // wind map fails closed before any cascade is read.
         {
             const level_gloss_loader::State& gloss = level_gloss_loader::state();
-            if (!gloss.windArmed || gloss.windImage == level_gloss::unused)
+            if (!gloss.windNone && (!gloss.windArmed || gloss.windImage == level_gloss::unused))
             {
                 releaseSun();
                 level_live_bridge::fail("shadow_wind_not_loaded");
@@ -1000,6 +1059,7 @@ private:
             }
             const CEnvDescriptorMixer& env = *g_pGamePersistent->Environment().CurrentEnv;
             stream.wind.image = gloss.windImage;
+            stream.wind.none = gloss.windNone;
             stream.wind.direction = env.wind_direction;
             stream.wind.velocity = env.wind_velocity;
             stream.wind.anim[0] = g_pGamePersistent->Environment().wind_anim.x;
@@ -1046,7 +1106,7 @@ private:
     catch (...)
     {
         releaseSun();
-        level_live_bridge::fail("shadow_exception");
+        level_live_bridge::fatal("shadow_exception");
         return false;
     }
     }

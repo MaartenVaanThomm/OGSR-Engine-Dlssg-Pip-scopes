@@ -22,6 +22,7 @@
 // words by GLM 5.3 Flash (Z.ai, T3 Code); the rigid HUD equipment gate
 // by GLM 5.3 Flash (Z.ai, T3 Code).
 
+#include "../../Include/level_gloss.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/SkeletonX.h"
 #include "../xrRender/xrRender_console.h"
@@ -232,7 +233,7 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     // a texture and never a hardcoded profile value.
     if (mode == level_model_surface::Mode::Aref || mode == level_model_surface::Mode::ArefFoliage ||
         mode == level_model_surface::Mode::HudAref)
-        binding.alphaRef = ps_r_alphatest_threshold;
+        binding.alphaRef = level_gloss::alphaRef(ps_r_alphatest_threshold);
     if (mode == level_model_surface::Mode::ArefFoliage) {
         if (!g_pGamePersistent)
             return logFail(psName, "model_environment_missing");

@@ -48,6 +48,8 @@ bool ReferenceActive();
 // Generator for camera effects (zoom sway, shot kick, psy shake): the main-thread ::Random unless
 // ReferenceActive(), then a dedicated fixed-seed stream that the rest of the game cannot disturb.
 CRandom& CameraRandom();
+// Changes at every reference clock start and recording start; reference rain resets itself when it does.
+u32 ReferenceRainGeneration();
 // Objects one ALife level-registry pass may update per call in reference mode (replaces its wall-time budget).
 u32 ReferenceAlifeObjectBudget();
 void OnPresentedFrame();

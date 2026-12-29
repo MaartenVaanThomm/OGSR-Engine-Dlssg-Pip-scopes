@@ -120,6 +120,12 @@ struct Reports {
     struct Bucket { std::uint32_t key = 0, count = 0; };
     Bucket buckets[256]{};
 
+    void reset() noexcept
+    {
+        for (auto& bucket : buckets)
+            bucket = {};
+    }
+
     std::uint32_t sample(std::string_view family, std::string_view reason,
         std::string_view vs, std::string_view ps, std::string_view source = {}) noexcept
     {

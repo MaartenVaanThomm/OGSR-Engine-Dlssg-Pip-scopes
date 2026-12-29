@@ -49,6 +49,7 @@
 #include <vector>
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -891,7 +892,7 @@ private:
             D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        const HRESULT hr = D3DCompile(distortion_shader::source,
+        const HRESULT hr = r5_shader::compile(distortion_shader::source,
             sizeof(distortion_shader::source) - 1,
             "r5_native_distortion.h", nullptr, nullptr, entry, profile,
             flags, 0, &out, &errors);
@@ -1155,7 +1156,7 @@ private:
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
         desc.DSVFormat = DXGI_FORMAT_UNKNOWN;
         desc.SampleDesc.Count = 1;
-        const HRESULT hr = device->CreateGraphicsPipelineState(
+        const HRESULT hr = r5_shader::graphicsPipeline(device,
             &desc, IID_PPV_ARGS(&combinePso_));
         return FAILED(hr) || !combinePso_
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;

@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 // N7 M1 deferred GPU integration (Worker G) by Muse Spark 1.3 (T3 Code harness).
 // N7 M1 deferred animated models (Worker L) by Muse Spark (Meta, T3 Code).
@@ -43,6 +44,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <functional>
 #include <vector>
 
 #include "../../Include/level_atmosphere.h"
@@ -53,6 +55,7 @@
 #include "../../Include/level_model_surface.h"
 #include "../../Include/level_rigid.h"
 #include "../../Include/level_transparent.h"
+#include "../../Include/level_peaks.h"
 #include "../../Include/level_exposure.h"
 #include "../../Include/level_exposure_shader.h"
 #include "../../Include/level_frame.h"
@@ -112,6 +115,7 @@
 #include "r5_native_weather.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -124,7 +128,7 @@ public:
     static constexpr UINT64 kMaxReadbackBytes = 256ull * 1024ull * 1024ull;
     static constexpr UINT64 kMaxTreeReceiptBytes = 4ull * 1024ull * 1024ull;
     static constexpr std::size_t kMaxViewsPerFrame = 2;
-    static constexpr std::size_t kMaxDrawsPerView = 4096;
+    static constexpr std::size_t kMaxDrawsPerView = level_peaks::kMaxStaticViewDraws;
 
     LevelLive() = default;
     LevelLive(const LevelLive&) = delete;
@@ -418,6 +422,7 @@ public:
         {
             const std::uint32_t imageCount = static_cast<std::uint32_t>(
                 level_texture::instance().names.size());
+            const level_peaks::ViewScope peakView(view.pip);
             if (!level_shadow::validatePublished(view.shadows,
                     level_catalog::instance(), imageCount))
             {
@@ -504,6 +509,7 @@ public:
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, unsigned slot, UINT64 completedFence, DXGI_FORMAT outputFormat)
     {
+        r5_timing::Span span("live_record", nullptr, r5_timing::Kind::Phase);
         if (FAILED(brokenHr_))
             return brokenHr_;
         device_ = device; // N8 M1 1I: copyToOutput receives no device
@@ -730,6 +736,30 @@ public:
     bool exposureApplied() const { return exposureApplied_; }
     // Rendering is unchanged; only the thumbnail gate waits for a newer fold.
     void noteDeviceReset() { resetPending_ = true; }
+
+    // Lead 480: creates every grade and reticle pipeline on an object the renderer never draws with,
+    // so the driver has them compiled before the first aim or the first settings change asks for one.
+    HRESULT preparePipelines(ID3D12Device* device, DXGI_FORMAT outputFormat, unsigned& created)
+    {
+        created = 0;
+        if (!gradePresentEnabled() || legacyN7Mode())
+            return S_FALSE;
+        outputFormat_ = outputFormat;
+        preparing_ = true;
+        for (unsigned i = 0; i < 32; ++i)
+        {
+            const HRESULT hr = ensureGrade(device, (i & 1) != 0, (i & 2) != 0, (i & 4) != 0, (i & 8) != 0, (i & 16) != 0);
+            if (FAILED(hr))
+                return hr;
+            ++created;
+        }
+        return reticle_.preparePipelines(device, colorFormat(), created);
+    }
+
+    HRESULT prepareReticleShader(ID3D12Device* device, const char* name, const void* code, std::size_t bytes)
+    {
+        return reticle_.prepareR4Shader(device, name, code, bytes);
+    }
 
     // N8 M1 1B: fence value the caller must wait for before record() may
     // reuse a pending view's history write slot, or 0 when that slot has
@@ -1576,9 +1606,14 @@ private:
 
     static HRESULT validateView(const level_view::View& view)
     {
+        const level_peaks::ViewScope peakView(view.pip);
+        level_peaks::note(level_peaks::List::static_view, view.draws.size(), kMaxDrawsPerView);
+        level_peaks::note(level_peaks::List::transparent_sum, view.transparent.priority.size() +
+                view.transparent.sorted.size() + view.transparent.hud.size() + view.transparent.distort.size(),
+            2u * level_transparent::kMaxDraws);
         if (view.width == 0 || view.height == 0 ||
             view.width > kMaxViewDimension || view.height > kMaxViewDimension ||
-            view.draws.size() > kMaxDrawsPerView)
+            !level_peaks::staticViewFits(view.draws.size()))
         {
             return E_INVALIDARG;
         }
@@ -2089,7 +2124,8 @@ private:
             const bool liveParity = mainParityFor(*view);
             const auto& grade = liveParity ? view->mainParity->grade : view->postBloom.grade;
             static const auto mainAcesOverride = mainParityOverride(L"OGSR_N8_MAIN_ACES");
-            main.gradeMainAces = grade.useAces &&
+            // gradeMainAces = R4's display path. ssfx_use_aces off takes its other curve, native only.
+            main.gradeMainAces = (grade.useAces || r5_audit::nativeOnlyRequested()) &&
                 level_view::mainParityRequested(mainAcesOverride, liveParity) &&
                 !postTraceTestEnabled() && r5_reticle::lensTraceMode() == 0;
             if (main.gradeMainAces && !level_post_bloom::valid(grade))
@@ -2207,13 +2243,13 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_diag::source, sizeof(level_diag::source) - 1,
+        HRESULT hr = r5_shader::compile(level_diag::source, sizeof(level_diag::source) - 1,
             "level_diagnostic_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &vs_, &errors);
         if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_diag::source, sizeof(level_diag::source) - 1,
+        hr = r5_shader::compile(level_diag::source, sizeof(level_diag::source) - 1,
             "level_diagnostic_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &ps_, &errors);
         if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)
@@ -2444,14 +2480,14 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(temporalSource.data(),
+        HRESULT hr = r5_shader::compile(temporalSource.data(),
             temporalSource.size(),
             "level_temporal_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &temporalVs_, &errors);
         if (FAILED(hr) || !temporalVs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(temporalSource.data(),
+        hr = r5_shader::compile(temporalSource.data(),
             temporalSource.size(),
             "level_temporal_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &temporalPs_, &errors);
@@ -2521,14 +2557,14 @@ private:
         desc.RTVFormats[1] = DXGI_FORMAT_R8_UINT;
         desc.RTVFormats[2] = DXGI_FORMAT_R16_FLOAT;
         desc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&desc,
+        hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(&temporalPsoResolve_));
         if (FAILED(hr))
             return hr;
 
         Microsoft::WRL::ComPtr<ID3DBlob> copyPs;
         errors.Reset();
-        hr = D3DCompile(temporalSource.data(),
+        hr = r5_shader::compile(temporalSource.data(),
             temporalSource.size(),
             "level_temporal_shader.h", nullptr, nullptr, "PSCopy", "ps_5_0",
             flags, 0, &copyPs, &errors);
@@ -2540,7 +2576,7 @@ private:
         desc.RTVFormats[0] = colorFormat();
         desc.RTVFormats[1] = DXGI_FORMAT_UNKNOWN;
         desc.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
-        hr = device->CreateGraphicsPipelineState(&desc,
+        hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(&temporalPsoCopy_));
         if (FAILED(hr))
             return hr;
@@ -2574,7 +2610,7 @@ private:
                 h.contentsValid = false;
                 h.jitterPixels = {};
             }
-            coverageRow("LEVELCAS %u %u main intensity=%.3f applied=0", mainView->frame, mainView->play, mainView->cas);
+            frameRow("LEVELCAS %u %u main intensity=%.3f applied=0", mainView->frame, mainView->play, mainView->cas);
             return S_OK;
         }
         float expectedX = 0.f, expectedY = 0.f;
@@ -2597,6 +2633,8 @@ private:
             histPrev.generation != rec.generation)
             return R5_UNEXPECTED; // temporal_stale_history, at record time
         const bool useHistory = rec.historyValid && histPrev.contentsValid;
+        frameRow("LEVELHIST %u %u main use=%u seq=%u contents=%u", mainView->frame, mainView->play,
+            useHistory ? 1u : 0u, rec.historyValid ? 1u : 0u, histPrev.contentsValid ? 1u : 0u);
         const bool hasDepthSrv = main.depth != nullptr && main.depthTypeless;
         HRESULT hr = ensureTemporal(device);
         if (FAILED(hr))
@@ -2678,11 +2716,12 @@ private:
                 mainView->mainParity->grade : mainView->postBloom.grade;
             constants.exposureScale = main.gradeExposureScale;
             constants.mainAces = main.gradeMainAces ? 1u : 0u;
-            constants.gradeExposure = grade.exposure;
+            constants.gradeExposure = main.gradeMainAces ?
+                level_post_bloom::displayCurveExposure(grade) : grade.exposure;
             constants.gradeSaturation = grade.saturation;
             std::copy(grade.color.begin(), grade.color.end(), constants.gradeColor);
         }
-        coverageRow("LEVELCAS %u %u main intensity=%.3f applied=%u stage=%s", mainView->frame, mainView->play, mainView->cas,
+        frameRow("LEVELCAS %u %u main intensity=%.3f applied=%u stage=%s", mainView->frame, mainView->play, mainView->cas,
             mainView->cas > 0.f ? 1u : 0u, slot.targets[0].gradeCas > 0.f ? "display" : "linear");
 
         static const bool historyFault = exactToken(L"-level_pip_hfault");
@@ -2798,14 +2837,14 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_exposure_shader::source,
+        HRESULT hr = r5_shader::compile(level_exposure_shader::source,
             sizeof(level_exposure_shader::source) - 1,
             "level_exposure_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &exposureVs_, &errors);
         if (FAILED(hr) || !exposureVs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_exposure_shader::source,
+        hr = r5_shader::compile(level_exposure_shader::source,
             sizeof(level_exposure_shader::source) - 1,
             "level_exposure_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &exposurePs_, &errors);
@@ -2876,7 +2915,7 @@ private:
         desc.NumRenderTargets = 1;
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
         desc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&desc,
+        hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(&exposurePso_));
         return FAILED(hr) ? hr : (exposurePso_ ? S_OK : E_FAIL);
     }
@@ -3151,14 +3190,14 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_pip_shader::source,
+        HRESULT hr = r5_shader::compile(level_pip_shader::source,
             sizeof(level_pip_shader::source) - 1,
             "level_pip_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &pipVs_, &errors);
         if (FAILED(hr) || !pipVs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_pip_shader::source,
+        hr = r5_shader::compile(level_pip_shader::source,
             sizeof(level_pip_shader::source) - 1,
             "level_pip_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &pipPs_, &errors);
@@ -3238,7 +3277,7 @@ private:
         desc.NumRenderTargets = 1;
         desc.RTVFormats[0] = colorFormat();
         desc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pipPso_));
+        hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&pipPso_));
         return FAILED(hr) ? hr : (pipPso_ ? S_OK : E_FAIL);
     }
 
@@ -3427,14 +3466,14 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_lens_shader::source,
+        HRESULT hr = r5_shader::compile(level_lens_shader::source,
             sizeof(level_lens_shader::source) - 1,
             "level_lens_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &lensVs_, &errors);
         if (FAILED(hr) || !lensVs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_lens_shader::source,
+        hr = r5_shader::compile(level_lens_shader::source,
             sizeof(level_lens_shader::source) - 1,
             "level_lens_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &lensPs_, &errors);
@@ -3506,7 +3545,7 @@ private:
         desc.NumRenderTargets = 1;
         desc.RTVFormats[0] = colorFormat();
         desc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&lensPso_));
+        hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&lensPso_));
         return FAILED(hr) ? hr : (lensPso_ ? S_OK : E_FAIL);
     }
 
@@ -4239,7 +4278,7 @@ private:
         static const bool enabled = [] {
             wchar_t value[2]{};
             return postBlurTraceEnabled() &&
-                GetEnvironmentVariableW(L"OGSR_N8_DOF_FIXTURE", value, 2) == 1 && value[0] == L'1';
+                r5_diag_gate::envW(L"OGSR_N8_DOF_FIXTURE", value, 2) == 1 && value[0] == L'1';
         }();
         return enabled;
     }
@@ -4326,14 +4365,14 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_post_shader::source,
+        HRESULT hr = r5_shader::compile(level_post_shader::source,
             sizeof(level_post_shader::source) - 1,
             "level_post_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &postVs_, &errors);
         if (FAILED(hr) || !postVs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_post_shader::source,
+        hr = r5_shader::compile(level_post_shader::source,
             sizeof(level_post_shader::source) - 1,
             "level_post_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &postPs_, &errors);
@@ -4409,12 +4448,12 @@ private:
         desc.NumRenderTargets = 1;
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
         desc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&desc,
+        hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(&postPsoFp16_));
         if (FAILED(hr))
             return hr;
         desc.RTVFormats[0] = colorFormat();
-        hr = device->CreateGraphicsPipelineState(&desc,
+        hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(&postPsoCopy_));
         return FAILED(hr) ? hr : (postPsoCopy_ ? S_OK : E_FAIL);
     }
@@ -4600,8 +4639,7 @@ private:
         {
             if (traceTest)
             {
-                const bool clampTest = std::strstr(GetCommandLineA(),
-                    "-ptc") != nullptr;
+                const bool clampTest = r5_diag_gate::has("-ptc");
                 setState(1, kRt);
                 draw(clampTest ? 8 : 6, bloomRadius, 0, rtvA); // bright(synthetic)
                 setState(1, kSrv); setState(2, kRt);
@@ -4697,21 +4735,21 @@ private:
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
         const D3D_SHADER_MACRO lensDefines[]{{"S6_LENS_FLARE", "1"}, {nullptr, nullptr}};
-        HRESULT hr = D3DCompile(level_grade_shader::source,
+        HRESULT hr = r5_shader::compile(level_grade_shader::source,
             sizeof(level_grade_shader::source) - 1,
             "level_grade_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &gradeVs_, &errors);
         if (FAILED(hr) || !gradeVs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_grade_shader::source,
+        hr = r5_shader::compile(level_grade_shader::source,
             sizeof(level_grade_shader::source) - 1,
             "level_grade_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &gradePs_, &errors);
         if (FAILED(hr) || !gradePs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_grade_shader::source,
+        hr = r5_shader::compile(level_grade_shader::source,
             sizeof(level_grade_shader::source) - 1,
             "level_grade_shader.h", lensDefines, nullptr, "PSMain", "ps_5_0",
             flags, 0, &gradeFlarePs_, &errors);
@@ -4719,7 +4757,7 @@ private:
             return FAILED(hr) ? hr : E_FAIL;
         const D3D_SHADER_MACRO shaftsDefines[]{{"R5_SHAFTS_TERM", "1"}, {nullptr, nullptr}};
         errors.Reset();
-        hr = D3DCompile(level_grade_shader::source,
+        hr = r5_shader::compile(level_grade_shader::source,
             sizeof(level_grade_shader::source) - 1,
             "level_grade_shader.h", shaftsDefines, nullptr, "PSMain", "ps_5_0",
             flags, 0, &gradeShaftsPs_, &errors);
@@ -4727,7 +4765,7 @@ private:
             return FAILED(hr) ? hr : E_FAIL;
         const D3D_SHADER_MACRO bothDefines[]{{"S6_LENS_FLARE", "1"}, {"R5_SHAFTS_TERM", "1"}, {nullptr, nullptr}};
         errors.Reset();
-        hr = D3DCompile(level_grade_shader::source,
+        hr = r5_shader::compile(level_grade_shader::source,
             sizeof(level_grade_shader::source) - 1,
             "level_grade_shader.h", bothDefines, nullptr, "PSMain", "ps_5_0",
             flags, 0, &gradeFlareShaftsPs_, &errors);
@@ -4779,7 +4817,8 @@ private:
             rootBlob->GetBufferSize(), IID_PPV_ARGS(&gradeRoot_));
         if (FAILED(hr))
             return hr;
-        r5_sampler::note(r5_sampler::gradeBuilt);
+        if (!preparing_) // the log counts the renderer's own builds
+            r5_sampler::note(r5_sampler::gradeBuilt);
 
         D3D12_DESCRIPTOR_HEAP_DESC heap{};
         heap.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -4841,7 +4880,7 @@ private:
                 casDefines.push_back({"R5_SHAFTS_TERM", "1"});
             casDefines.push_back({nullptr, nullptr});
             Microsoft::WRL::ComPtr<ID3DBlob> errors;
-            hr = D3DCompile(level_grade_shader::source, sizeof(level_grade_shader::source) - 1,
+            hr = r5_shader::compile(level_grade_shader::source, sizeof(level_grade_shader::source) - 1,
                 "level_grade_shader.h", casDefines.data(), nullptr, "PSMain", "ps_5_0",
                 D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_WARNINGS_ARE_ERRORS,
                 0, &casPs, &errors);
@@ -4858,7 +4897,7 @@ private:
                 housingDefines.push_back({"R5_SHAFTS_TERM", "1"});
             housingDefines.push_back({nullptr, nullptr});
             Microsoft::WRL::ComPtr<ID3DBlob> errors;
-            hr = D3DCompile(level_grade_shader::source, sizeof(level_grade_shader::source) - 1,
+            hr = r5_shader::compile(level_grade_shader::source, sizeof(level_grade_shader::source) - 1,
                 "level_grade_shader.h", housingDefines.data(), nullptr, "PSMain", "ps_5_0",
                 D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_WARNINGS_ARE_ERRORS,
                 0, &gradeHousingPs_[lensFlare][shafts], &errors);
@@ -4887,7 +4926,7 @@ private:
         desc.NumRenderTargets = 1;
         desc.RTVFormats[0] = toPrePp ? DXGI_FORMAT_R16G16B16A16_FLOAT : outputFormat_;
         desc.SampleDesc.Count = 1;
-        return device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pso));
+        return r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&pso));
     }
 
     // Rest-of-M1: opt-in token for the synthetic post trace test
@@ -4895,10 +4934,7 @@ private:
     static bool postTraceTestEnabled()
     {
         static const bool enabled = [] {
-            const char* cmd = GetCommandLineA();
-            return cmd != nullptr &&
-                (std::strstr(cmd, "-level_post_trace_test") != nullptr ||
-                    std::strstr(cmd, "-ptt") != nullptr);
+            return r5_diag_gate::has("-level_post_trace_test") || r5_diag_gate::has("-ptt");
         }();
         return enabled;
     }
@@ -4913,7 +4949,7 @@ private:
     static bool exactToken(const wchar_t* want)
     {
         int argc = 0;
-        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        LPWSTR* const argv = r5_diag_gate::argv(&argc);
         if (!argv)
             return false;
         bool found = false;
@@ -4940,19 +4976,20 @@ private:
         return enabled;
     }
 
-    // Native only: R4's scope view is tonemapped with the main view's ACES, so
+    // Native only: R4's scope view is tonemapped with the main view's curve, so
     // the lens takes the same CDL that recordPostBloomBuild selects for grade.
     static const level_reticle::ScopeGrade* scopeGrade(const level_view::View& view)
     {
         static const auto mainAcesOverride = mainParityOverride(L"OGSR_N8_MAIN_ACES");
         const bool liveParity = mainParityFor(view);
         const auto& grade = liveParity ? view.mainParity->grade : view.postBloom.grade;
-        if (!r5_audit::nativeOnlyRequested() || !grade.useAces || !level_post_bloom::valid(grade) ||
+        if (!r5_audit::nativeOnlyRequested() || !level_post_bloom::valid(grade) ||
             !level_view::mainParityRequested(mainAcesOverride, liveParity) || postTraceTestEnabled() ||
             r5_reticle::lensTraceMode() != 0)
             return nullptr;
         static level_reticle::ScopeGrade out;
-        out = {{grade.color[0], grade.color[1], grade.color[2]}, grade.exposure, grade.saturation};
+        out = {{grade.color[0], grade.color[1], grade.color[2]}, level_post_bloom::displayCurveExposure(grade),
+            grade.saturation};
         return &out;
     }
 
@@ -4966,7 +5003,7 @@ private:
     static wchar_t mainParityOverride(const wchar_t* name)
     {
         wchar_t value[2]{};
-        return GetEnvironmentVariableW(name, value, 2) == 1 ? value[0] : L'\0';
+        return r5_diag_gate::envW(name, value, 2) == 1 ? value[0] : L'\0';
     }
 
     // Eligible live MAIN defaults to mapping before the bloom-only spiral pair.
@@ -5083,14 +5120,14 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_velocity_shader::source,
+        HRESULT hr = r5_shader::compile(level_velocity_shader::source,
             sizeof(level_velocity_shader::source) - 1,
             "level_velocity_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &velocityVs_, &errors);
         if (FAILED(hr) || !velocityVs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_velocity_shader::source,
+        hr = r5_shader::compile(level_velocity_shader::source,
             sizeof(level_velocity_shader::source) - 1,
             "level_velocity_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &velocityPs_, &errors);
@@ -5154,7 +5191,7 @@ private:
         desc.NumRenderTargets = 1;
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16_FLOAT;
         desc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&desc,
+        hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(&velocityPso_));
         return FAILED(hr) ? hr : (velocityPso_ ? S_OK : E_FAIL);
     }
@@ -5334,7 +5371,7 @@ private:
                 hr = gbufferSkin_.recordVelocity(device, list, arena,
                     mainView->handsProjection, mainView->prevHandsProjection,
                     mainView->hands, true, &mainView->modelSurface.hands,
-                    mainView->lighting.view, &models_);
+                    mainView->lighting.view, &models_, mainView->hudJitterNdc);
                 if (FAILED(hr))
                     return hr;
             }
@@ -5344,7 +5381,7 @@ private:
                 hr = gbufferSkin_.recordVelocity(device, list, arena,
                     mainView->handsProjection, mainView->prevHandsProjection,
                     mainView->equipment, true, &mainView->equipmentBindings,
-                    mainView->lighting.view, &models_);
+                    mainView->lighting.view, &models_, mainView->hudJitterNdc);
                 if (FAILED(hr))
                     return hr;
             }
@@ -5377,8 +5414,7 @@ private:
         // Deliberate-failure control: -gwo moves
         // UI before Encode; validateOrder must reject it at record
         // time (grade_ui_before_encode) and the frame never presents.
-        const bool wrongOrder = std::strstr(GetCommandLineA(),
-            "-gwo") != nullptr;
+        const bool wrongOrder = r5_diag_gate::has("-gwo");
         const std::vector<level_grade::Stage> order = wrongOrder
             ? std::vector<level_grade::Stage>{
                 level_grade::Stage::Grade, level_grade::Stage::DisplayMap,
@@ -5527,7 +5563,8 @@ private:
         if (bloom || main.gradeMainAces)
         {
             std::copy(grade.color.begin(), grade.color.end(), constants.gradeColor);
-            constants.gradeExposure = grade.exposure;
+            constants.gradeExposure = main.gradeMainAces ?
+                level_post_bloom::displayCurveExposure(grade) : grade.exposure;
             constants.gradeSaturation = grade.saturation;
         }
 
@@ -5587,7 +5624,7 @@ private:
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         list->DrawInstanced(3, 1, 0, 0);
         if (lensFlare)
-            coverageRow("LEVELLENSFLARE %u %u main issued=1", mainView->frame, mainView->play);
+            frameRow("LEVELLENSFLARE %u %u main issued=1", mainView->frame, mainView->play);
         if (!postTraceFor(*mainView))
             postLog_ += bloom ? " run:ssfx_bloom" : " skip:ssfx_bloom";
         // The linear colour hub remains available for attachment diagnostics.
@@ -5697,6 +5734,14 @@ private:
         return S_OK;
     }
 
+    // One row for every frame, only with -r5_frame_log (lead 494).
+    template <class... Args>
+    static void frameRow(const char* format, Args... args)
+    {
+        if (r5_diag_gate::frameLog())
+            coverageRow(format, args...);
+    }
+
     template <class... Args>
     static void coverageRow(const char* format, Args... args)
     {
@@ -5759,7 +5804,7 @@ private:
         list->ResourceBarrier(1, &barrier);
         if (FAILED(hr))
             return hr;
-        coverageRow("LEVELWORLDUIDRAW %u %u main triangles=%u %s", view.frame, view.play,
+        frameRow("LEVELWORLDUIDRAW %u %u main triangles=%u %s", view.frame, view.play,
             static_cast<unsigned>(worldUi_->vertices.size() / 3), stage);
         list->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
         worldUi_.reset();
@@ -5831,7 +5876,7 @@ private:
         if (FAILED(hr))
             return hr;
         failedCall_ = "recordPostPp";
-        coverageRow("LEVELFLAREDRAW %u %u main issued=%u", view.frame, view.play, hr == S_OK ? 1u : 0u);
+        frameRow("LEVELFLAREDRAW %u %u main issued=%u", view.frame, view.play, hr == S_OK ? 1u : 0u);
         list->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
         return S_OK;
     }
@@ -5845,7 +5890,7 @@ private:
             // No pre-postprocess target exists. Say so; with the grade on, fail.
             if (view && view->flare)
             {
-                coverageRow("LEVELFLAREDRAW %u %u main issued=0 reason=no_post_chain", view->frame, view->play);
+                frameRow("LEVELFLAREDRAW %u %u main issued=0 reason=no_post_chain", view->frame, view->play);
                 if (gradePresentEnabled() && !postTraceTestEnabled())
                     return R5_UNEXPECTED;
             }
@@ -5906,6 +5951,7 @@ private:
 
     HRESULT ensureTargets(ID3D12Device* device, unsigned slotIndex)
     {
+        r5_timing::Span span("live_targets");
         Slot& slot = slots_[slotIndex];
         if (!slot.rtvHeap)
         {
@@ -6024,11 +6070,18 @@ private:
                     const HRESULT localHr = localTargets(view.local).ensure(device, view.local.sizes.array);
                     if (FAILED(localHr))
                         return localHr;
-                    const HRESULT localCaptureHr =
-                        target.localCapture.prepare(device, view.local,
-                            sampled);
-                    if (FAILED(localCaptureHr))
-                        return localCaptureHr;
+                    if (view.local.volumes.size() <= level_local::kMaxVolumes)
+                    {
+                        const HRESULT localCaptureHr =
+                            target.localCapture.prepare(device, view.local,
+                                sampled);
+                        if (FAILED(localCaptureHr))
+                            return localCaptureHr;
+                    }
+                    else
+                    {
+                        target.localCapture.invalidate();
+                    }
                 }
                 else
                 {
@@ -6835,7 +6888,7 @@ private:
                         light.texture(LightTargets::Plane::Accum), texture, texture, view.viewProjection, quad);
                     if (FAILED(hr))
                         return hr;
-                    coverageRow("LEVELSUNDISC %u %u %s issued=1", view.frame, view.play, view.pip ? "pip" : "main");
+                    frameRow("LEVELSUNDISC %u %u %s issued=1", view.frame, view.play, view.pip ? "pip" : "main");
                     return S_OK;
                 };
             }
@@ -7247,6 +7300,7 @@ private:
             const bool shadowSampled = !view.directory.empty();
             const std::uint32_t shadowImages = static_cast<std::uint32_t>(
                 level_texture::instance().names.size());
+            const level_peaks::ViewScope peakView(view.pip);
             if (!level_shadow::validatePublished(view.shadows,
                     level_catalog::instance(), shadowImages))
             {
@@ -7303,7 +7357,9 @@ private:
             const level_storm::Wet& wet = *view.storm->wet;
             const std::uint32_t wetImages = static_cast<std::uint32_t>(
                 level_texture::instance().names.size());
-            if (!level_shadow::validateDraws(wet.map, level_catalog::instance(), wetImages, false))
+            const level_peaks::ViewScope peakView(view.pip);
+            if (!level_shadow::validateDraws(wet.map, level_catalog::instance(), wetImages, false) ||
+                level_shadow::branchWithoutWind(wet.map, wet.wind))
                 return E_INVALIDARG;
             for (const level_shadow_model::Draw& model : wet.map.models)
             {
@@ -7344,9 +7400,12 @@ private:
         // depth array rides the deferred record below only when this
         // view is active and nonempty, null otherwise.
         ID3D12Resource* localDepth = nullptr;
+        level_local::Batches batches;
+        std::function<HRESULT(std::uint32_t)> renderBatch;
+        LocalTargets* batchMaps = nullptr;
         if (view.local.active && !view.local.volumes.empty())
         {
-            if (view.local.volumes.size() > level_local::kMaxVolumes)
+            if (view.local.volumes.size() > level_local::kMaxTotalVolumes)
                 return E_INVALIDARG;
             const std::shared_ptr<const level_model_surface::Image>
                 spotCookies[2] = {view.local.cookie, view.local.cookie2};
@@ -7371,39 +7430,52 @@ private:
                 return E_OUTOFMEMORY;
             }
             LocalTargets& maps = localTargets(view.local);
+            batchMaps = &maps;
             const bool localSampled = !view.directory.empty();
-            for (std::size_t volume = 0;
-                volume < view.local.volumes.size(); ++volume)
+            // One lamp batch into the shadow slices; further batches run inside deferred_.record.
+            if (!level_local::planBatches(view.local.volumes, batches))
+                return E_INVALIDARG;
+            renderBatch = [&, localImages, batchMaps, localSampled](std::uint32_t batch) -> HRESULT
             {
-                const level_local::Volume& entry =
-                    view.local.volumes[volume];
-                if (entry.ordinal != static_cast<std::uint32_t>(volume))
-                    return E_INVALIDARG;
-                if (!level_shadow::validateDraws(entry.graph,
-                        level_catalog::instance(), localImages, false))
+                for (std::size_t volume = batches.first(batch);
+                    volume < batches.end[batch]; ++volume)
                 {
-                    return E_INVALIDARG;
-                }
-                for (const level_shadow_model::Draw& model :
-                    entry.graph.models)
-                {
-                    if (model.alpha)
+                    const level_local::Volume& entry =
+                        view.local.volumes[volume];
+                    if (entry.ordinal != static_cast<std::uint32_t>(volume))
+                        return E_INVALIDARG;
+                    const level_peaks::ViewScope peakView(view.pip);
+                    if (!level_shadow::validateDraws(entry.graph,
+                            level_catalog::instance(), localImages, false) ||
+                        level_shadow::branchWithoutWind(entry.graph, view.shadows.wind))
                     {
-                        const HRESULT stageHr = models_.image(list,
-                            slot.modelUpload, model.alpha);
-                        if (FAILED(stageHr))
-                            return stageHr;
+                        return E_INVALIDARG;
                     }
+                    for (const level_shadow_model::Draw& model :
+                        entry.graph.models)
+                    {
+                        if (model.alpha)
+                        {
+                            const HRESULT stageHr = models_.image(list,
+                                slot.modelUpload, model.alpha);
+                            if (FAILED(stageHr))
+                                return stageHr;
+                        }
+                    }
+                    LocalIssuedVolume& receipts = target.localIssued[volume];
+                    const HRESULT localHr = shadow_.recordLocal(device, list,
+                        view.local.generation, view.shadows.wind, entry.graph,
+                        entry.edge, batchMaps->dsv(static_cast<UINT>(volume - batches.first(batch))),
+                        localSampled, receipts.statics, arena, receipts.trees,
+                        models_, receipts.models);
+                    if (FAILED(localHr))
+                        return localHr;
                 }
-                LocalIssuedVolume& receipts = target.localIssued[volume];
-                const HRESULT localHr = shadow_.recordLocal(device, list,
-                    view.local.generation, view.shadows.wind, entry.graph,
-                    entry.edge, maps.dsv(static_cast<UINT>(volume)),
-                    localSampled, receipts.statics, arena, receipts.trees,
-                    models_, receipts.models);
-                if (FAILED(localHr))
-                    return localHr;
-            }
+                return S_OK;
+            };
+            const HRESULT firstBatchHr = renderBatch(0);
+            if (FAILED(firstBatchHr))
+                return firstBatchHr;
             const HRESULT localRestoreHr =
                 gbufferSurface_.prepare(device, list, true);
             if (FAILED(localRestoreHr))
@@ -7412,7 +7484,8 @@ private:
             list->RSSetScissorRects(1, &scissor);
             list->IASetPrimitiveTopology(
                 D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            if (localSampled)
+            // Depth dumps hold one batch; the issued receipts cover all.
+            if (localSampled && view.local.volumes.size() <= level_local::kMaxVolumes)
             {
                 const HRESULT captureHr = maps.capture(list, view.local,
                     target.localCapture);
@@ -7613,6 +7686,10 @@ private:
         const bool skyBlend = r5_audit::nativeOnlyRequested() && view.weather.active && !skyBlendOmitted;
         deferred_.setScissorOverride(
             (view.pip && view.pipSampling.active) ? &scissor : nullptr);
+        const LocalBatchDraw batchDraw{&renderBatch, [](void* context, std::uint32_t batch) -> HRESULT
+        {
+            return (*static_cast<std::function<HRESULT(std::uint32_t)>*>(context))(batch);
+        }};
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
@@ -7624,7 +7701,7 @@ private:
             forwardView, waterPipeline, waterSky0, waterSky1,
             emissivePass, emissiveTarget, emissiveIssued, emissiveMeshes,
             transparentPass, transparentTarget, transparentCache,
-            localDepth, pointRaw, heightFog, skyBlend);
+            localDepth, pointRaw, heightFog, skyBlend, &batchDraw);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -8677,7 +8754,8 @@ private:
                     paths.push_back(filePath(
                         view.directory, name, L".local"));
                     localReceipts.push_back(std::move(receipt));
-                    if (!view.local.volumes.empty())
+                    if (!view.local.volumes.empty() &&
+                        view.local.volumes.size() <= level_local::kMaxVolumes)
                     {
                         localRawBases.back() = paths.size();
                         for (std::size_t volume = 0;
@@ -9561,7 +9639,9 @@ private:
             target.postSceneCaptured ? ".post.raw" : "none", view.width, view.height,
             target.postDofSkip ? target.postDofSkip : "run", static_cast<double>(target.gradeExposureScale),
             skip ? "none" : ".ssfx_bloom.combine.raw",
-            target.gradeMainAces ? (consumeSkip ? "aces_odt" : "aces_odt_blend_soft") : "reinhard",
+            !target.gradeMainAces ? "reinhard"
+                : grade.useAces ? (consumeSkip ? "aces_odt" : "aces_odt_blend_soft")
+                                : (consumeSkip ? "r4_plain" : "r4_plain_blend_soft"),
             target.gradeMainAces ? "pow_1_over_2_2" : "srgb", unsigned(target.gradeMainAces),
             lensSkip ? "skip" : "applied", lensSkip ? lensSkip : "none");
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
@@ -10718,6 +10798,7 @@ private:
     std::vector<level_view::View> pending_;
     std::vector<level_view::View> active_;
     std::unique_ptr<PipelineCache> cache_;
+    bool preparing_ = false; // set only by preparePipelines
     bool samplerCheck_ = true;
     float builtMipBias_ = 0.f;
     uint32_t builtAnisotropy_ = 0;

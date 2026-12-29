@@ -9,6 +9,7 @@
 // Native yard frames never check out the compatibility texture.
 
 #include "r5_device.h"
+#include "../../Include/r5_diag_gate.h"
 #include "../../Include/r5_audit.h"
 #include "../../Include/level_ui.h"
 #include "r5_native_ui.h"
@@ -33,6 +34,7 @@
 #include <cstring>
 #include <cwchar>
 #include <limits>
+#include <memory>
 #include <new>
 #include <vector>
 
@@ -94,6 +96,9 @@ struct State
     native::LevelUpload level;
     native::LevelDiagnostic levelDraw;
     native::LevelLive levelLive;
+    std::unique_ptr<native::LevelLive> prepared; // pipelines only, never recorded (lead 480)
+    float preparedMipBias = 0.f;
+    unsigned preparedGeneration = 0;
     DXGI_FORMAT lastLiveOutputFormat = DXGI_FORMAT_UNKNOWN;
     // N6 M4 UI pass (A): flat HUD/menu overlay rendered onto the swap-chain
     // output after the world copy or blank clear, on native no-import only.
@@ -156,13 +161,12 @@ struct Fault
     bool fired = false, firedSecond = false, publicExit = false;
     Fault()
     {
-        const char* cmd = GetCommandLineA();
-        if (const char* p = std::strstr(cmd, "-r5_fault="))
-            for (size_t i = 0; i + 1 < sizeof name && p[10 + i] && p[10 + i] != ' '; ++i)
-                name[i] = p[10 + i];
-        if (const char* p = std::strstr(cmd, "-r5_fault_at="))
-            at = _strtoui64(p + 13, nullptr, 10);
-        publicExit = std::strstr(cmd, "-r5_fault_public") != nullptr;
+        const std::string fault = r5_diag_gate::after("-r5_fault=");
+        fault.copy(name, sizeof name - 1);
+        const std::string when = r5_diag_gate::after("-r5_fault_at=");
+        if (!when.empty())
+            at = _strtoui64(when.c_str(), nullptr, 10);
+        publicExit = r5_diag_gate::has("-r5_fault_public");
     }
 };
 Fault& fault()
@@ -265,7 +269,7 @@ HRESULT createCore(IDXGIAdapter* adapter, bool wantDebug, Core& core)
     // the driver's background processing before any pipeline or work.
     {
         char mode[16]{};
-        const DWORD length = GetEnvironmentVariableA("R5_DIAG_BG", mode, sizeof(mode));
+        const DWORD length = r5_diag_gate::envA("R5_DIAG_BG", mode, sizeof(mode));
         if (length > 0 && length < sizeof(mode))
         {
             ComPtr<ID3D12Device6> device6;
@@ -436,7 +440,7 @@ const DebugInject& debugInject()
     static const DebugInject parsed = [] {
         DebugInject out;
         int argc = 0;
-        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        LPWSTR* const argv = r5_diag_gate::argv(&argc);
         if (!argv)
             return out;
         for (int i = 1; i < argc; ++i)
@@ -1105,6 +1109,46 @@ void setLevelLiveNoImport(bool disabled)
         g.levelPath.disabled = disabled;
 }
 
+HRESULT prepareLevelPipelines(DXGI_FORMAT outputFormat, unsigned& created)
+try
+{
+    created = 0;
+    // Without the lookup this would compile 20 shaders here; that run keeps 3e's behaviour.
+    if (!g.device12 || !g.nativeOnly || r5_shader::builtIn().count() == 0)
+        return S_FALSE;
+    const float bias = r5_sampler::mainMipBias(); // part of both root signatures
+    if (g.prepared && g.preparedMipBias == bias)
+        return S_FALSE;
+    g.prepared = std::make_unique<native::LevelLive>();
+    g.preparedMipBias = bias;
+    const HRESULT hr = g.prepared->preparePipelines(g.device12.Get(), outputFormat, created);
+    if (FAILED(hr))
+        g.prepared.reset();
+    else
+        ++g.preparedGeneration;
+    return hr;
+}
+catch (const std::exception&)
+{
+    g.prepared.reset();
+    return E_OUTOFMEMORY;
+}
+
+unsigned preparedGeneration()
+{
+    return g.prepared ? g.preparedGeneration : 0;
+}
+
+HRESULT prepareReticleShader(const char* name, const void* code, std::size_t bytes)
+try
+{
+    return g.prepared ? g.prepared->prepareReticleShader(g.device12.Get(), name, code, bytes) : S_FALSE;
+}
+catch (const std::exception&)
+{
+    return E_OUTOFMEMORY;
+}
+
 LevelPathCounters levelPathCounters()
 {
     return g.levelPath;
@@ -1154,7 +1198,7 @@ static UiOrder uiOrderDiagnostic()
 {
     static const UiOrder order = [] {
         wchar_t value[7]{};
-        const DWORD length = GetEnvironmentVariableW(L"OGSR_N8_UI_ORDER", value, _countof(value));
+        const DWORD length = r5_diag_gate::envW(L"OGSR_N8_UI_ORDER", value, _countof(value));
         if (length == 6 && std::wcscmp(value, L"normal") == 0)
             return UiOrder::Normal;
         if (length == 5 && std::wcscmp(value, L"early") == 0)
@@ -1730,6 +1774,8 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         g.list->ResourceBarrier(1, &release);
     }
     const auto drawPreviewLabel = [&] {
+        if (r5_audit::textOverlay)
+            return;
         if (!g.previewLabel.prepare(g.device12.Get(), output.Get()))
             return;
         const auto dest = Transition(output.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST);
@@ -1954,6 +2000,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     // present behind the RENDER_TARGET->PRESENT transition on this queue.
     {
         r5_audit::PresentScope presenting;
+        r5_timing::Span span("swapchain", nullptr, r5_timing::Kind::Phase);
         presentStep = "swapchain->Present", hr = swapchain->Present(syncInterval, presentFlags);
     }
     R5_FAULT("present", hr, DXGI_ERROR_INVALID_CALL);
@@ -2266,6 +2313,7 @@ void destroy(TeardownStatus* out, void (*report)(UINT, UINT, const char*))
             g.levelTextures.reset();
         }
     }
+    g.prepared.reset(); // never used by the GPU
     g.draw.reset();
     g.probe.reset();
     g.previewLabel = {};

@@ -6,6 +6,7 @@
 #include "../../Include/level_post_shafts_shader.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -273,20 +274,20 @@ private:
         constexpr auto& shader = level_post_shafts_shader::source;
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         ComPtr<ID3DBlob> vs, mask, blur, final, rootBlob;
-        HRESULT hr = D3DCompile(shader, sizeof(shader) - 1, "level_post_shafts_shader.h",
+        HRESULT hr = r5_shader::compile(shader, sizeof(shader) - 1, "level_post_shafts_shader.h",
             nullptr, nullptr, "VSMain", "vs_5_0", flags, 0, &vs, nullptr);
         if (FAILED(hr))
             return hr;
-        hr = D3DCompile(shader, sizeof(shader) - 1, "level_post_shafts_shader.h",
+        hr = r5_shader::compile(shader, sizeof(shader) - 1, "level_post_shafts_shader.h",
             nullptr, nullptr, "PSMain", "ps_5_0", flags, 0, &mask, nullptr);
         if (FAILED(hr))
             return hr;
-        hr = D3DCompile(shader, sizeof(shader) - 1, "level_post_shafts_shader.h",
+        hr = r5_shader::compile(shader, sizeof(shader) - 1, "level_post_shafts_shader.h",
             nullptr, nullptr, "PSBlur", "ps_5_0", flags, 0, &blur, nullptr);
         if (FAILED(hr))
             return hr;
 
-        hr = D3DCompile(shader, sizeof(shader) - 1, "level_post_shafts_shader.h",
+        hr = r5_shader::compile(shader, sizeof(shader) - 1, "level_post_shafts_shader.h",
             nullptr, nullptr, "PSFinal", "ps_5_0", flags, 0, &final, nullptr);
         if (FAILED(hr))
             return hr;
@@ -347,16 +348,16 @@ private:
         pso.NumRenderTargets = 1;
         pso.RTVFormats[0] = kFormat;
         pso.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&pipeline.mask));
+        hr = r5_shader::graphicsPipeline(device, &pso, IID_PPV_ARGS(&pipeline.mask));
         if (FAILED(hr))
             return hr;
         pso.PS = {blur->GetBufferPointer(), blur->GetBufferSize()};
-        hr = device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&pipeline.blur));
+        hr = r5_shader::graphicsPipeline(device, &pso, IID_PPV_ARGS(&pipeline.blur));
         if (FAILED(hr))
             return hr;
 
         pso.PS = {final->GetBufferPointer(), final->GetBufferSize()};
-        hr = device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&pipeline.final));
+        hr = r5_shader::graphicsPipeline(device, &pso, IID_PPV_ARGS(&pipeline.final));
         if (FAILED(hr))
             return hr;
 

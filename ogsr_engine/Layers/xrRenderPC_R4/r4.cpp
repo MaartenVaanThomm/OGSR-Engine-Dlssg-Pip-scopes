@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4.h"
 #include "../../../tools/renderer_research/frozen/metadata.h"
@@ -27,10 +28,15 @@
 #include "../xrRenderDX10/level_live_mode.h"
 #include "level_opaque_control.h"
 #include "level_lighting_bridge.h"
+#include "level_live_bridge.h"
 
 #include "../xrRenderDX10/3DFluid/dx103DFluidManager.h"
 #include "../xrRender/ShaderResourceTraits.h"
 #include "../../xr_3da/x_ray.h"
+#include "../../Include/r5_shader.h"
+#include "../../Include/r4_shader_prepare.h"
+#include "../xrRenderDX10/r5_device.h"
+#include "../xrRenderDX10/native_read_ahead.h"
 
 CRender RImplementation;
 
@@ -144,6 +150,11 @@ void CRender::createOptions()
 // Just two static storage
 void CRender::create()
 {
+    // M4 A14: a refused -n7_interactive says which switch stops it.
+    if (const std::wstring why = level_interactive::refusal(); !why.empty())
+        Msg("! R5INTERACTIVE refused %ls", why.c_str());
+
+    level_gloss::nativeRanges = HW.nativeOnly;
     if (HW.nativeOnly)
     {
         // The native backend owns GPU targets. Keep the CPU pools, model
@@ -190,6 +201,8 @@ void CRender::create()
 
 void CRender::destroy()
 {
+    if (HW.nativeOnly)
+        native_read_ahead::quit();
     if (r_sun.o.active || r_sun.main_task_started || r_sun.draw_task_started)
         r_sun.sync();
     r4casters::shutdown();
@@ -273,10 +286,21 @@ void CRender::reset_native()
 {
     // Join producers before the native queue drain. Unlike reset_begin(),
     // this keeps the CPU catalog, model factory and dimension-only target.
+    native_read_ahead::stop("vid_restart");
     r_main.sync();
     r_sun.sync();
     r_rain.sync();
     light_pool.wait_for_tasks();
+    // A changed r__detail_radius rebuilds the grass cache here too, as
+    // reset_begin and reset_end do. Unload waits for the detail worker.
+    if (b_loaded && Details && dm_current_size != dm_size)
+    {
+        level_grass_bridge::clear();
+        Details->Unload();
+        xr_delete(Details);
+        Details = xr_new<CDetailManager>();
+        Details->Load();
+    }
     m_bFirstFrameAfterReset = true;
 }
 
@@ -327,6 +351,11 @@ void CRender::OnFrame()
     {
         Details->StartCalculationAsync();
     }
+
+    if (b_loaded)
+        prepareShaders("option");
+    if (HW.nativeOnly)
+        native_read_ahead::frame();
 
     Models->DeleteQueue();
 
@@ -659,7 +688,7 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
             // Private data ties the peer to its exact original, even on reload.
             wchar_t probeMode[8]{};
             if (frozen::enabled() && buffer_size == 87008 &&
-                GetEnvironmentVariableW(L"OGSR_LENS_DUP", probeMode, 8) == 3 && !wcscmp(probeMode, L"age"))
+                r5_diag_gate::envW(L"OGSR_LENS_DUP", probeMode, 8) == 3 && !wcscmp(probeMode, L"age"))
             {
                 ID3D11PixelShader* peer = nullptr;
                 if (SUCCEEDED(HW.pDevice->CreatePixelShader(buffer, buffer_size, nullptr, &peer)))
@@ -813,18 +842,9 @@ public:
     }
 };
 
-HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcDataLen, LPCSTR pFunctionName, LPCSTR pTarget, DWORD Flags, void*& result)
+// Text of the macro values; it has to outlive the macros.
+struct ShaderMacroText
 {
-    xr_vector<D3D_SHADER_MACRO> defines{m_ShaderOptions};
-    defines.reserve(50);
-
-    // options:
-    const auto appendShaderOption = [&](u32 option, const char* macro, const char* value) {
-        if (option)
-            defines.emplace_back(macro, value);
-    };
-
-    // Don't move these variables to lower scope!
     char c_smapsize[10]{};
     char c_sun_shafts[10]{};
     char c_ssao[10]{};
@@ -832,10 +852,19 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
     char c_rain_quality[10]{};
     char c_ssfx_pom_refine[10]{};
     char c_ssfx_terrain_pom_refine[10]{};
+};
+
+// The macros of every R4 shader, from the console settings of this moment. Main thread.
+static void addShaderDefines(xr_vector<D3D_SHADER_MACRO>& defines, ShaderMacroText& text, u32 smapSize, int skinning)
+{
+    const auto appendShaderOption = [&](u32 option, const char* macro, const char* value) {
+        if (option)
+            defines.emplace_back(macro, value);
+    };
 
     {
-        sprintf_s(c_smapsize, "%d", m_SMAPSize);
-        defines.emplace_back("SMAP_size", c_smapsize);
+        sprintf_s(text.c_smapsize, "%d", smapSize);
+        defines.emplace_back("SMAP_size", text.c_smapsize);
     }
 
     // FP16 Filter
@@ -863,28 +892,28 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
 
     if (ps_r_ao_quality)
     {
-        sprintf_s(c_ssao, "%d", ps_r_ao_quality);
-        defines.emplace_back("SSAO_QUALITY", c_ssao);
+        sprintf_s(text.c_ssao, "%d", ps_r_ao_quality);
+        defines.emplace_back("SSAO_QUALITY", text.c_ssao);
     }
 
     // skinning
     // SKIN_NONE
-    appendShaderOption(shader_option_skinning() < 0, "SKIN_NONE", "1");
+    appendShaderOption(skinning < 0, "SKIN_NONE", "1");
 
     // SKIN_0
-    appendShaderOption(0 == shader_option_skinning(), "SKIN_0", "1");
+    appendShaderOption(0 == skinning, "SKIN_0", "1");
 
     // SKIN_1
-    appendShaderOption(1 == shader_option_skinning(), "SKIN_1", "1");
+    appendShaderOption(1 == skinning, "SKIN_1", "1");
 
     // SKIN_2
-    appendShaderOption(2 == shader_option_skinning(), "SKIN_2", "1");
+    appendShaderOption(2 == skinning, "SKIN_2", "1");
 
     // SKIN_3
-    appendShaderOption(3 == shader_option_skinning(), "SKIN_3", "1");
+    appendShaderOption(3 == skinning, "SKIN_3", "1");
 
     // SKIN_4
-    appendShaderOption(4 == shader_option_skinning(), "SKIN_4", "1");
+    appendShaderOption(4 == skinning, "SKIN_4", "1");
 
     // Soft water
     appendShaderOption(TRUE, "USE_SOFT_WATER", "1");
@@ -894,14 +923,14 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
 
     if (ps_r_sun_shafts)
     {
-        sprintf_s(c_sun_shafts, "%d", ps_r_sun_shafts);
-        defines.emplace_back("SUN_SHAFTS_QUALITY", c_sun_shafts);
+        sprintf_s(text.c_sun_shafts, "%d", ps_r_sun_shafts);
+        defines.emplace_back("SUN_SHAFTS_QUALITY", text.c_sun_shafts);
     }
 
     if (ps_r_sun_quality)
     {
-        sprintf_s(c_sun_quality, "%d", ps_r_sun_quality);
-        defines.emplace_back("SUN_QUALITY", c_sun_quality);
+        sprintf_s(text.c_sun_quality, "%d", ps_r_sun_quality);
+        defines.emplace_back("SUN_QUALITY", text.c_sun_quality);
     }
 
     // Steep parallax
@@ -940,24 +969,35 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
 
     if (ps_ssfx_rain_1.w > 0.f)
     {
-        sprintf_s(c_rain_quality, "%.0f", ps_ssfx_rain_1.w);
-        defines.emplace_back("SSFX_RAIN_QUALITY", c_rain_quality);
+        sprintf_s(text.c_rain_quality, "%.0f", ps_ssfx_rain_1.w);
+        defines.emplace_back("SSFX_RAIN_QUALITY", text.c_rain_quality);
     }
 
     if (ps_ssfx_pom_refine)
     {
-        sprintf_s(c_ssfx_pom_refine, "%d", ps_ssfx_pom_refine);
-        defines.emplace_back("SSFX_POM_REFINE", c_ssfx_pom_refine);
+        sprintf_s(text.c_ssfx_pom_refine, "%d", ps_ssfx_pom_refine);
+        defines.emplace_back("SSFX_POM_REFINE", text.c_ssfx_pom_refine);
     }
 
     if (ps_ssfx_terrain_pom_refine)
     {
-        sprintf_s(c_ssfx_terrain_pom_refine, "%d", ps_ssfx_terrain_pom_refine);
-        defines.emplace_back("SSFX_TERRA_POM_REFINE", c_ssfx_terrain_pom_refine);
+        sprintf_s(text.c_ssfx_terrain_pom_refine, "%d", ps_ssfx_terrain_pom_refine);
+        defines.emplace_back("SSFX_TERRA_POM_REFINE", text.c_ssfx_terrain_pom_refine);
     }
     
     if (CApplication::CheckCsCopMode())
         defines.emplace_back("USE_CS_COP_LMAP", "1");
+}
+
+HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcDataLen, LPCSTR pFunctionName, LPCSTR pTarget, DWORD Flags, void*& result)
+{
+    xr_vector<D3D_SHADER_MACRO> defines{m_ShaderOptions};
+    defines.reserve(50);
+    ShaderMacroText text;
+    // The cache has one file per name. Only a vertex shader has a name for each SKIN_n, so in native
+    // mode the other stages always use SKIN_NONE: the same bytes, proved by tools/r5_shaders (lead 492).
+    const bool ownName = !HW.nativeOnly || pTarget[0] == 'v';
+    addShaderDefines(defines, text, m_SMAPSize, ownName ? shader_option_skinning() : -1);
 
     // finish
     defines.emplace_back(nullptr, nullptr);
@@ -977,11 +1017,13 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
 
     if (ps_r2_ls_flags_ext.test(R2FLAGEXT_SHADER_CACHE))
     {
+        r5_timing::Span span("r4_preprocess", name);
         _result = D3DPreprocess(pSrcData, SrcDataLen, "", defines.data(), &Includer, &pShaderBuf, &pErrorBuf);
         if (SUCCEEDED(_result))
             crc = crc32(pShaderBuf->GetBufferPointer(), static_cast<u32>(pShaderBuf->GetBufferSize()));
         else
             Msg("!![%s] D3DPreprocess for [%s] failed with error: [%s]", __FUNCTION__, file_name, Debug.DXerror2string(_result));
+        span.stop();
         _RELEASE(pShaderBuf);
         _RELEASE(pErrorBuf);
 
@@ -1012,7 +1054,7 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
 
     if (FAILED(_result))
     {
-        _result = D3DCompile(pSrcData, SrcDataLen, "", defines.data(), &Includer, pFunctionName, pTarget, Flags, 0, &pShaderBuf, &pErrorBuf);
+        _result = r5_shader::compile(pSrcData, SrcDataLen, "", defines.data(), &Includer, pFunctionName, pTarget, Flags, 0, &pShaderBuf, &pErrorBuf);
         if (SUCCEEDED(_result))
         {
             if (ps_r2_ls_flags_ext.test(R2FLAGEXT_SHADER_CACHE) && crc)
@@ -1046,6 +1088,8 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
 
     return _result;
 }
+
+#include "r4_shader_prepare_step.h"
 
 void CRender::ClearTarget()
 {
@@ -1120,7 +1164,7 @@ static bool timelineEnabled()
 {
     static const bool enabled = [] {
         int count = 0;
-        auto args = CommandLineToArgvW(GetCommandLineW(), &count);
+        auto args = r5_diag_gate::argv(&count);
         if (!args) return false;
         bool found = false;
         for (int i = 1; i < count; ++i)
@@ -1135,7 +1179,8 @@ void CRender::Begin()
 {
     r4pass::beginFrame(); // opt-in -r4_pass_inventory; no-op unless the switch and a selected frame match
 
-    if (timelineEnabled() && r4_stationary::startFrame && Device.dwFrame >= r4_stationary::startFrame)
+    // M4 A3: the GPU timeline is D3D11 only; native-only has no device.
+    if (timelineEnabled() && !HW.noLegacy && r4_stationary::startFrame && Device.dwFrame >= r4_stationary::startFrame)
         r5timeline::begin(HW.pDevice, HW.get_context(CHW::IMM_CTX_ID), Device.dwFrame, Device.dwFrame - r4_stationary::startFrame);
 
     for (auto& id : contexts_pool)

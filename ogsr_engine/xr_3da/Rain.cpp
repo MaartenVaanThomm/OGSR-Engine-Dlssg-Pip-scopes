@@ -10,6 +10,8 @@
 #include "igame_level.h"
 #include "xr_object.h"
 
+#include "../xrGame/ImmersionReplay.h"
+
 CPerlinNoise1D* RainPerlin;
 
 //////////////////////////////////////////////////////////////////////
@@ -202,7 +204,78 @@ void CEffect_Rain::Calculate()
     if (!g_pGameLevel)
         return;
 
-    m_pRender->Calculate(*this);
+    if (!ImmersionReplay::ReferenceActive())
+    {
+        m_pRender->Calculate(*this);
+        return;
+    }
+
+    const std::scoped_lock lock{m_refLock};
+    if (m_refRandom.Prepare(ImmersionReplay::ReferenceRainGeneration()))
+        ResetReference();
+
+    const CRandom before = ::Random;
+    m_refOutcome = immersion_sim::RainCall::none;
+    {
+        const immersion_sim::StreamExchange scope{*m_refRandom.stream, ::Random};
+        m_pRender->Calculate(*this);
+    }
+    LogReference(before == ::Random, immersion_sim::StateDigest(::Random));
+}
+
+// Everything a previous run left behind besides the stream: the drops, the splashes and the gust noise.
+void CEffect_Rain::ResetReference()
+{
+    items.clear();
+    p_destroy();
+    p_create();
+
+    xr_delete(RainPerlin);
+    RainPerlin = xr_new<CPerlinNoise1D>(static_cast<int>(immersion_sim::ReferenceRainSeed & 0xFFFFu));
+    RainPerlin->SetOctaves(2);
+    RainPerlin->SetAmplitude(0.66666f);
+    RainPerlin->SkipCrtSeed();
+}
+
+// One row per call, wet or dry: who called, from which camera, what the guard did and the state it left.
+void CEffect_Rain::LogReference(bool callerKept, u32 caller)
+{
+    static constexpr const char* outcomes[] = {"none", "duplicate", "dry", "compute"};
+
+    immersion_sim::Digest state;
+    for (const Item& item : items)
+        state.add(item); // ten floats and three u32, no padding
+    u32 splashes = 0;
+    for (const Particle* P = particle_active; P; P = P->next, ++splashes)
+    {
+        state.add(P->mXForm);
+        state.add(P->time);
+    }
+
+    const Fvector& p = Device.vCameraPosition;
+    const Fvector& d = Device.vCameraDirection;
+    Msg("immersion_sim: rain gen=%u dev_frame=%u play=%d view=%s call=%s thread=%u fov=%.3f pos=%.4f,%.4f,%.4f dir=%.5f,%.5f,%.5f "
+        "drops=%u splashes=%u state=%08x rng=%08x caller=%08x caller_kept=%d",
+        m_refRandom.generation, Device.dwFrame, ImmersionReplay::PlayFrameIndex(), m_refPip ? "pip" : "main", outcomes[static_cast<u32>(m_refOutcome)],
+        GetCurrentThreadId(), Device.fFOV, p.x, p.y, p.z, d.x, d.y, d.z, static_cast<u32>(items.size()), splashes, state.value,
+        immersion_sim::StateDigest(*m_refRandom.stream), caller, callerKept ? 1 : 0);
+}
+
+// One row per view from both renderers, also when nothing was emitted: compare these between R4 and native.
+void CEffect_Rain::LogReferenceView(const ReferenceView& view, bool pip)
+{
+    const std::scoped_lock lock{m_refLock};
+    immersion_sim::Digest state;
+    u32 alive = 0;
+    for (const Particle* P = particle_active; P; P = P->next, ++alive)
+    {
+        state.add(P->mXForm);
+        state.add(P->time);
+    }
+    Msg("immersion_sim: rain_view dev_frame=%u play=%d view=%s streaks=%u streak_set=%08x streak_geom=%08x splashes=%u splash_geom=%08x "
+        "aged_alive=%u aged_state=%08x",
+        Device.dwFrame, ImmersionReplay::PlayFrameIndex(), pip ? "pip" : "main", view.streaks, view.streakSet.value, view.streakGeom.value,
+        view.splashes, view.splashGeom.value, alive, state.value);
 }
 
 // startup _new_ particle system

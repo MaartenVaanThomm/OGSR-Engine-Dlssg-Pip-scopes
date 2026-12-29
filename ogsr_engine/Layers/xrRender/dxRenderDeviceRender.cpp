@@ -6,6 +6,7 @@
 #include "m2b_digest.h"
 #include "../../Include/cpu_startup.h"
 #include "../xrRenderDX10/dx10BufferUtils.h"
+#include "../xrRenderDX10/native_read_ahead.h"
 
 extern int rsDIB_Size;
 
@@ -172,6 +173,9 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
         fWidth_2 = float(dwWidth / 2);
         fHeight_2 = float(dwHeight / 2);
         RImplementation.reset_native_dimensions(dwWidth, dwHeight);
+        if (RImplementation.b_loaded)
+            RImplementation.prepareShaders("restart");
+        native_read_ahead::resume();
         return;
     }
     if (HW.noLegacy) // the earlier CPU probe has no reset implementation

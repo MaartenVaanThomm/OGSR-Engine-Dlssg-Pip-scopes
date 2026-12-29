@@ -2,3 +2,6 @@
 *.script text=crlf linguist-language=Lua
 *.ltx    text=crlf linguist-language=INI
 *.puddles text=crlf linguist-language=INI
+
+# Built-in native shaders (tools/r5_shaders)
+ogsr_engine/xr_3da/r5_shaders.bin binary

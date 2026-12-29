@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "r4_twin.h"
 #include <wrl/client.h>
 #include <shellapi.h>
@@ -37,7 +38,7 @@ void error(const Scope& s, unsigned i, const char* reason) {
 }
 bool marker() {
     static const bool result = [] {
-        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        int argc = 0; auto argv = r5_diag_gate::argv(&argc);
         bool found = false;
         if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], L"-r4_marker")) found = true; LocalFree(argv); }
         return found;
@@ -46,7 +47,7 @@ bool marker() {
 }
 bool fault() {
     static const bool result = [] {
-        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        int argc = 0; auto argv = r5_diag_gate::argv(&argc);
         bool found = false;
         if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], L"-r4_twin_fault")) found = true; LocalFree(argv); }
         return found;
@@ -141,7 +142,7 @@ void read(Scope& s, unsigned i, ID3D11DeviceContext* ctx) {
 // Authored by muse-spark-1.3 (Muse Code).
 bool casterSkipEnabled() {
     static const bool result = [] {
-        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        int argc = 0; auto argv = r5_diag_gate::argv(&argc);
         bool found = false;
         if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], L"-r4_caster_skip")) found = true; LocalFree(argv); }
         return found;
@@ -150,7 +151,7 @@ bool casterSkipEnabled() {
 }
 bool casterMatrixEnabled() {
     static const bool result = [] {
-        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        int argc = 0; auto argv = r5_diag_gate::argv(&argc);
         bool found = false;
         if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], L"-r4_caster_matrix")) found = true; LocalFree(argv); }
         return found;
@@ -252,7 +253,7 @@ struct FinalScope {
 };
 FinalScope scope;
 bool flag(const wchar_t* name) {
-    int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    int argc = 0; auto argv = r5_diag_gate::argv(&argc);
     bool found = false;
     if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], name)) found = true; LocalFree(argv); }
     return found;

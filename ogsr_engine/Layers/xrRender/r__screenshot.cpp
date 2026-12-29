@@ -6,6 +6,8 @@
 #include "../xrRenderDX10/r5_device.h"
 #include "../../Include/r5_audit.h"
 #include "../../Include/pip_dlssg_math.h"
+#include "../xrRenderPC_R4/level_ui_images.h"
+#include "../../Include/r5_timing.h"
 
 using namespace DirectX;
 
@@ -133,6 +135,7 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name)
                 {
                     fs->w(SavedBlob.GetBufferPointer(), SavedBlob.GetBufferSize());
                     FS.w_close(fs);
+                    level_ui_images::invalidateSave(name);
                 }
             }
         }
@@ -169,4 +172,8 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name)
     SImage.Release();
 }
 
-void CRender::Screenshot(ScreenshotMode mode, LPCSTR name) { ScreenshotImpl(mode, name); }
+void CRender::Screenshot(ScreenshotMode mode, LPCSTR name)
+{
+    r5_timing::Span span("screenshot", name);
+    ScreenshotImpl(mode, name);
+}

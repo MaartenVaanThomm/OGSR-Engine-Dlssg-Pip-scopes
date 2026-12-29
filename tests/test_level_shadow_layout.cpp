@@ -3,6 +3,7 @@
 #include "../ogsr_engine/Include/level_shadow_layout.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 // CPU-only tests for the portable pending-singleton layout proof in
@@ -332,4 +333,93 @@ TEST(LevelShadowLayout, CatalogNotReady)
     CHECK(!cat.ready);
     const level_geometry::GeometryRef noAlt{};
     CHECK(!Proven(cat, GoodRef(), noAlt));
+}
+
+// Declaration against vertex shader signature (Claude Sonnet 5.6).
+namespace
+{
+struct Input
+{
+    const char* name;
+    uint32_t index;
+    uint32_t systemValue = 0;
+};
+
+// A DXBC container holding one ISGN chunk.
+std::vector<uint8_t> Signature(const std::vector<Input>& inputs)
+{
+    std::vector<uint8_t> out(36, 0);
+    std::memcpy(out.data(), "DXBC", 4);
+    const auto put = [&out](size_t at, uint32_t v) { std::memcpy(out.data() + at, &v, 4); };
+    put(28, 1);
+    put(32, 36);
+    std::vector<uint8_t> data(8 + 24 * inputs.size(), 0);
+    const auto word = [&data](size_t at, uint32_t v) { std::memcpy(data.data() + at, &v, 4); };
+    word(0, static_cast<uint32_t>(inputs.size()));
+    word(4, 8);
+    for (size_t i = 0; i < inputs.size(); ++i)
+    {
+        word(8 + 24 * i, static_cast<uint32_t>(data.size()));
+        word(12 + 24 * i, inputs[i].index);
+        word(16 + 24 * i, inputs[i].systemValue);
+        const std::string name = inputs[i].name;
+        data.insert(data.end(), name.begin(), name.end());
+        data.push_back(0);
+    }
+    out.insert(out.end(), {'I', 'S', 'G', 'N', 0, 0, 0, 0});
+    put(40, static_cast<uint32_t>(data.size()));
+    out.insert(out.end(), data.begin(), data.end());
+    put(24, static_cast<uint32_t>(out.size()));
+    return out;
+}
+
+const std::vector<Input> kStaticInputs = {{"NORMAL", 0}, {"TANGENT", 0}, {"BINORMAL", 0}, {"TEXCOORD", 0},
+                                          {"POSITION", 0}};
+const std::vector<Input> kTreeInputs = {{"POSITION", 0}, {"NORMAL", 0}, {"TEXCOORD", 0}, {"COLOR", 0},
+                                        {"COLOR", 1}, {"COLOR", 2}, {"COLOR", 3}};
+const std::vector<Input> kPositionOnly = {{"POSITION", 0}, {"SV_InstanceID", 0, 8}};
+
+bool NotIssued(const Catalog& cat, const std::vector<uint8_t>& sig, uint32_t type = 0,
+               uint32_t liveGen = kLiveGen, uint32_t actualShader = 1)
+{
+    return lsl::isProvenNotIssued(cat, 0, type, 1, kLiveGen, cat.visuals[0].normal.ref,
+                                  cat.visuals[0].alternate.ref, liveGen, type, actualShader, sig.data(),
+                                  sig.size(), false, false);
+}
+} // namespace
+
+TEST(LevelShadowLayout, DeclarationLacksInput)
+{
+    CHECK(!lsl::declarationLacksInput(Signature(kStaticInputs).data(), Signature(kStaticInputs).size(),
+                                      PendingLayout(8)));
+    const auto tree = Signature(kTreeInputs);
+    CHECK(lsl::declarationLacksInput(tree.data(), tree.size(), PendingLayout(8)));
+    const auto lower = Signature({{"position", 0}});
+    CHECK(!lsl::declarationLacksInput(lower.data(), lower.size(), PendingLayout(8)));
+    // Truncated or foreign bytes prove nothing.
+    CHECK(!lsl::declarationLacksInput(tree.data(), tree.size() - 9, PendingLayout(8)));
+    CHECK(!lsl::declarationLacksInput(nullptr, 0, PendingLayout(8)));
+}
+
+TEST(LevelShadowLayout, NotIssuedFromFastGeometry)
+{
+    for (const uint32_t type : {0u, 2u})
+    {
+        Catalog cat;
+        CHECK(BuildCatalog(cat, PendingLayout(8), type, true));
+        CHECK(NotIssued(cat, Signature(kStaticInputs), type));
+        CHECK(NotIssued(cat, Signature(kTreeInputs), type));
+        // A shader that reads only what the fast set declares does draw.
+        CHECK(!NotIssued(cat, Signature(kPositionOnly), type));
+    }
+}
+
+TEST(LevelShadowLayout, NotIssuedNeverDropsACompleteDeclaration)
+{
+    Catalog cat;
+    CHECK(BuildCatalog(cat, PendingLayout(8), 0, false));
+    CHECK(!NotIssued(cat, Signature(kStaticInputs)));
+    CHECK(NotIssued(cat, Signature(kTreeInputs)));
+    CHECK(!NotIssued(cat, Signature(kTreeInputs), 0, kLiveGen + 1u));
+    CHECK(!NotIssued(cat, Signature(kTreeInputs), 0, kLiveGen, 0));
 }

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/r5_diag_gate.h"
 
 #include "render.h"
 #include "Thunderbolt.h"
@@ -277,7 +278,7 @@ void CEffect_Thunderbolt::OnFrame(shared_str id, float period, float duration)
     // Both renderers. Default off.
     static const bool boltsOff = [] {
         char value[8]{};
-        const DWORD length = GetEnvironmentVariableA("R5_DIAG_BOLTS", value, sizeof(value));
+        const DWORD length = r5_diag_gate::envA("R5_DIAG_BOLTS", value, sizeof(value));
         const bool off = length == 3 && xr_strcmp(value, "off") == 0;
         if (off)
             Msg("R5DIAG switch name=R5_DIAG_BOLTS value=off");

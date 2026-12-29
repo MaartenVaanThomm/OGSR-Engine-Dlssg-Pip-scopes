@@ -2,6 +2,7 @@
 
 #include "FS_internal.h"
 #include "stream_reader.h"
+#include "../Include/read_ahead.h"
 
 #include <../cpputils/cpputils/include/bitmap_object_pool.hpp>
 
@@ -343,3 +344,94 @@ void CLocatorAPI::archive::cleanup_sqfs()
 }
 
 void CLocatorAPI::archive::close_sqfs() { xr_delete(fs); }
+
+/* Reads files for nobody, see DiskReader in LocatorAPI.h. Author: Claude Opus 5.6 (claude-opus-5-6) */
+
+struct CLocatorAPI::DiskReader::Impl
+{
+    // One squashfs archive with its own libsquashfs objects, or an empty one when it can't be opened.
+    struct Squash
+    {
+        std::unique_ptr<sqfs::sqfs_file_t> file;
+        std::unique_ptr<sqfs::sqfs_compressor_t> cmp;
+        std::unique_ptr<sqfs::sqfs_dir_reader_t> dr;
+        std::unique_ptr<sqfs::sqfs_data_reader_t> data;
+
+        explicit Squash(const char* path)
+        {
+            sqfs::sqfs_super_t super;
+            sqfs::sqfs_compressor_config_t cfg;
+            sqfs::sqfs_file_t* f;
+            sqfs::sqfs_compressor_t* c;
+            if (sqfs::sqfs_file_open(&f, path, sqfs::SQFS_FILE_OPEN_READ_ONLY | sqfs::SQFS_FILE_OPEN_NO_CHARSET_XFRM) != 0)
+                return;
+            file = xr::wrap_unique(f);
+            if (sqfs::sqfs_super_read(&super, file.get()) != 0 ||
+                sqfs::sqfs_compressor_config_init(&cfg, static_cast<sqfs::SQFS_COMPRESSOR>(super.compression_id), super.block_size, sqfs::SQFS_COMP_FLAG_UNCOMPRESS) != 0 ||
+                sqfs::sqfs_compressor_create(&cfg, &c) != 0)
+                return;
+            cmp = xr::wrap_unique(c);
+            dr = xr::wrap_unique(sqfs::sqfs_dir_reader_create(&super, cmp.get(), file.get(), 0));
+            auto reader = xr::wrap_unique(sqfs::sqfs_data_reader_create(file.get(), super.block_size, cmp.get(), 0));
+            if (dr && reader && sqfs::sqfs_data_reader_load_fragment_table(reader.get(), &super) == 0)
+                data = std::move(reader);
+        }
+    };
+
+    struct Handle
+    {
+        HANDLE h;
+        explicit Handle(const char* path)
+            : h(CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr))
+        {}
+        ~Handle()
+        {
+            if (h != INVALID_HANDLE_VALUE)
+                CloseHandle(h);
+        }
+        Handle(const Handle&) = delete;
+        Handle& operator=(const Handle&) = delete;
+    };
+
+    std::map<std::string, Handle> archives;
+    std::map<std::string, Squash> squashed;
+    std::unique_ptr<std::byte[]> buffer = std::make_unique_for_overwrite<std::byte[]>(read_ahead::Step);
+};
+
+CLocatorAPI::DiskReader::DiskReader() : impl(std::make_unique<Impl>()) {}
+CLocatorAPI::DiskReader::~DiskReader() = default;
+CLocatorAPI::DiskReader::DiskReader(DiskReader&&) noexcept = default;
+
+bool CLocatorAPI::DiskReader::read(const DiskPlace& place, const std::function<bool()>& stopped, u64& done)
+{
+    std::byte* const buffer = impl->buffer.get();
+    if (place.squash)
+    {
+        sqfs::sqfs_data_reader_t* data = nullptr;
+        std::unique_ptr<sqfs::sqfs_inode_generic_t> inode;
+        const auto open = [&] {
+            const Impl::Squash& archive = impl->squashed.try_emplace(place.path, place.path.c_str()).first->second;
+            sqfs::sqfs_inode_generic_t* in;
+            if (!archive.data || sqfs::sqfs_dir_reader_get_inode(archive.dr.get(), place.inode, &in) != 0)
+                return false;
+            inode = xr::wrap_unique(in);
+            data = archive.data.get();
+            return true;
+        };
+        return read_ahead::readSteps(place.bytes, stopped, done, open,
+            [&](u64 at, u64 size) { return sqfs::sqfs_data_reader_read(data, inode.get(), at, buffer, static_cast<u32>(size)); });
+    }
+
+    std::optional<Impl::Handle> loose;
+    HANDLE file = INVALID_HANDLE_VALUE;
+    const auto open = [&] {
+        file = place.archived ? impl->archives.try_emplace(place.path, place.path.c_str()).first->second.h : loose.emplace(place.path.c_str()).h;
+        LARGE_INTEGER at;
+        at.QuadPart = static_cast<LONGLONG>(place.offset);
+        return file != INVALID_HANDLE_VALUE && SetFilePointerEx(file, at, nullptr, FILE_BEGIN) != FALSE;
+    };
+    return read_ahead::readSteps(place.bytes, stopped, done, open, [&](u64, u64 size) -> s64 {
+        DWORD got = 0;
+        return ReadFile(file, buffer, static_cast<DWORD>(size), &got, nullptr) ? got : 0;
+    });
+}

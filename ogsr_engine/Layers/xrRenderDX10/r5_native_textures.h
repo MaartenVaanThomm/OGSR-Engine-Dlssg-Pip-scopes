@@ -12,6 +12,7 @@
 #endif
 
 #include "../../Include/r5_audit.h"
+#include "../../Include/r5_timing.h"
 #include "../../Include/level_texture.h"
 #include "../../Include/level_texture_anim.h"
 #include "r5_native_frames.h"
@@ -156,6 +157,7 @@ public:
         ID3D12Fence* fence, HANDLE fenceEvent, UINT64& fenceNext,
         const level_texture::Image& image, UINT64& verifiedHash)
     {
+        r5_timing::Span span("level_texture_upload");
         verifiedHash = 0;
         if (device == nullptr || queue == nullptr || fence == nullptr ||
             fenceEvent == nullptr)

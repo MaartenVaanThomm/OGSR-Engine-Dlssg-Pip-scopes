@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // r5_native_reticle.h — Batch 3 first real DX12 generic 3DSS reticle + glass
 // composition pass (true post-GS geometry draw into FP16 main target post-lens,
 // before recordPost / recordGrade).
@@ -42,6 +43,7 @@
 #include "../../Include/level_texture.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5_reticle {
 
@@ -86,11 +88,11 @@ static_assert(offsetof(ReticleConstants, r5_domain) == 224, "Lens domain uniform
 inline int lensTraceMode() {
     static const int mode = [] {
         wchar_t value[2]{};
-        if (GetEnvironmentVariableW(L"OGSR_N8_LENS_TRACE", value, 2) != 1 || value[0] < L'1' || value[0] > L'3')
+        if (r5_diag_gate::envW(L"OGSR_N8_LENS_TRACE", value, 2) != 1 || value[0] < L'1' || value[0] > L'3')
             return 0;
 
         int argc = 0;
-        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        LPWSTR* const argv = r5_diag_gate::argv(&argc);
         if (!argv)
             return 0;
         bool found = false;
@@ -109,7 +111,7 @@ inline int lensTraceMode() {
 inline bool lensLayersEnabled() {
     static const bool enabled = [] {
         wchar_t value[2]{};
-        return !(GetEnvironmentVariableW(L"OGSR_N8_LENS_LAYERS", value, 2) == 1 && value[0] == L'0');
+        return !(r5_diag_gate::envW(L"OGSR_N8_LENS_LAYERS", value, 2) == 1 && value[0] == L'0');
     }();
     return enabled;
 }
@@ -117,7 +119,7 @@ inline bool lensLayersEnabled() {
 inline bool psoPupilEnabled() {
     static const bool enabled = [] {
         wchar_t value[2]{};
-        return GetEnvironmentVariableW(L"OGSR_N8_PSO_PUPIL", value, 2) == 1 && value[0] == L'1';
+        return r5_diag_gate::envW(L"OGSR_N8_PSO_PUPIL", value, 2) == 1 && value[0] == L'1';
     }();
     return enabled;
 }
@@ -126,7 +128,7 @@ inline bool psoPupilEnabled() {
 inline bool r4ReticleEnabled() {
     static const bool enabled = [] {
         wchar_t value[2]{};
-        return !(GetEnvironmentVariableW(L"OGSR_N8_PSO_PUPIL", value, 2) == 1 && value[0] == L'0');
+        return !(r5_diag_gate::envW(L"OGSR_N8_PSO_PUPIL", value, 2) == 1 && value[0] == L'0');
     }();
     return enabled;
 }
@@ -135,7 +137,7 @@ inline bool r4ReticleEnabled() {
 inline bool r4AcesOrderEnabled() {
     static const bool enabled = [] {
         wchar_t value[2]{};
-        return !(GetEnvironmentVariableW(L"OGSR_N8_R4_ACES", value, 2) == 1 && value[0] == L'0');
+        return !(r5_diag_gate::envW(L"OGSR_N8_R4_ACES", value, 2) == 1 && value[0] == L'0');
     }();
     return enabled;
 }
@@ -299,6 +301,22 @@ public:
                     engineLog(text);
             };
         r4_.warmup(device);
+    }
+
+    HRESULT prepareR4Shader(ID3D12Device* device, const char* name, const void* code, std::size_t bytes) {
+        return r4ReticleEnabled() ? r4_.prepare(device, name, code, bytes) : S_FALSE;
+    }
+
+    // Lead 480: the pipelines an aim can ask for. The PSO pupil variant is a diagnostic switch.
+    HRESULT preparePipelines(ID3D12Device* device, DXGI_FORMAT targetFormat, unsigned& created) {
+        for (const PipelineVariant variant :
+             {PipelineVariant::Generic, PipelineVariant::LensLayers, PipelineVariant::LensDisplay}) {
+            const HRESULT hr = ensurePipeline(device, targetFormat, variant);
+            if (FAILED(hr))
+                return hr;
+            ++created;
+        }
+        return S_OK;
     }
 
     // Call at the start of the caller's slot recording, including paths that
@@ -953,7 +971,7 @@ private:
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         if (!vs_ || !ps_) {
             Microsoft::WRL::ComPtr<ID3DBlob> errors;
-            HRESULT hr = D3DCompile(level_reticle_shader::source,
+            HRESULT hr = r5_shader::compile(level_reticle_shader::source,
                 sizeof(level_reticle_shader::source) - 1,
                 "level_reticle_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
                 flags, 0, &vs_, &errors);
@@ -966,7 +984,7 @@ private:
                 return FAILED(hr) ? hr : E_FAIL;
             }
             errors.Reset();
-            hr = D3DCompile(level_reticle_shader::source,
+            hr = r5_shader::compile(level_reticle_shader::source,
                 sizeof(level_reticle_shader::source) - 1,
                 "level_reticle_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
                 flags, 0, &ps_, &errors);
@@ -1053,7 +1071,7 @@ private:
                 {emitLayers ? "OGSR_RETICLE_LENS_MRT" : "OGSR_RETICLE_PSO_PUPIL", "1"},
                 {display ? "R5_LENS_DISPLAY" : nullptr, display ? "1" : nullptr}, {nullptr, nullptr}};
             Microsoft::WRL::ComPtr<ID3DBlob> errors;
-            const HRESULT hr = D3DCompile(level_reticle_shader::source,
+            const HRESULT hr = r5_shader::compile(level_reticle_shader::source,
                 sizeof(level_reticle_shader::source) - 1,
                 "level_reticle_shader.h", macros, nullptr, entry, "ps_5_0",
                 flags | D3DCOMPILE_WARNINGS_ARE_ERRORS, 0, &variantPs, &errors);
@@ -1116,7 +1134,7 @@ private:
             }
         }
 
-        HRESULT hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pipeline));
+        HRESULT hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&pipeline));
         if (SUCCEEDED(hr) && pipeline && !emitLayers) {
             pipelineFormat = targetFormat;
         }

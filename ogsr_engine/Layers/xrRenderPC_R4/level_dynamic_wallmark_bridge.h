@@ -2,6 +2,7 @@
 // ages the marks and hands their triangles to the D3D12 pass.
 // Author: Claude Sonnet 5.6 (Claude Code).
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 #include "../../Include/level_dynamic_wallmark.h"
 #include "../xrRender/WallmarksEngine.h"
@@ -96,7 +97,7 @@ inline void harvest(CWallmarksEngine& engine, u32 play, bool pip)
     engine.Collect(!pip, marks);
     if (marks.empty())
         return;
-    if (strstr(Core.Params, "-m3_omit_dynwm"))
+    if (r5_diag_gate::has("-m3_omit_dynwm"))
     {
         detail::omitOnce("omit_switch", "-");
         return;
@@ -158,6 +159,7 @@ inline void harvest(CWallmarksEngine& engine, u32 play, bool pip)
         return;
     lastBatches[pip] = batches;
     lastTriangles[pip] = triangles;
-    Msg("LEVELDYNWMDRAW %u %u %s batches=%u triangles=%u", Device.dwFrame, play, pip ? "pip" : "main", batches, triangles);
+    if (r5_diag_gate::frameLog())
+        Msg("LEVELDYNWMDRAW %u %u %s batches=%u triangles=%u", Device.dwFrame, play, pip ? "pip" : "main", batches, triangles);
 }
 } // namespace level_dynamic_wallmark_bridge

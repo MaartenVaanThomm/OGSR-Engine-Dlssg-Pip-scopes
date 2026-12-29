@@ -33,6 +33,7 @@
 #include "r5_native_textures.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -702,7 +703,7 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        const HRESULT hr = D3DCompile(text, bytes,
+        const HRESULT hr = r5_shader::compile(text, bytes,
             "level_surface_shader.h", defines, nullptr, entry, target,
             flags, 0, &out, &errors);
         if (FAILED(hr) || !out || out->GetBufferSize() == 0)
@@ -746,7 +747,7 @@ private:
                 return hr;
             D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
             fillPipelineDesc(desc, root.Get(), vs.Get(), ps_.Get(), 24u, true, false, true);
-            hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&psos[i]));
+            hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&psos[i]));
             if (FAILED(hr) || !psos[i])
                 return FAILED(hr) ? hr : E_FAIL;
         }
@@ -857,7 +858,7 @@ private:
             fillPipelineDesc(desc, root.Get(), vsBlob,
                 sky ? psSky.Get() : ps.Get(), i == 0 ? 24u : 28u,
                 i == 2, sky, deferred);
-            hr = device->CreateGraphicsPipelineState(
+            hr = r5_shader::graphicsPipeline(device,
                 &desc, IID_PPV_ARGS(&psos[i]));
             if (FAILED(hr) || !psos[i])
                 return FAILED(hr) ? hr : E_FAIL;

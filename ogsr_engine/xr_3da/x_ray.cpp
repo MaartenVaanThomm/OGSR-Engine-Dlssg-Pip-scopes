@@ -7,6 +7,7 @@
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
 #include "../Include/renderer_selection.h"
+#include "../Include/r5_diag_gate.h"
 #include "../Include/r5_audit.h"
 #include "../Include/cpu_startup.h"
 #include "../Include/shader_stage.h"
@@ -115,12 +116,10 @@ void InitConsole()
     Console->Initialize();
 
     strcpy_s(Console->ConfigFile, fsgame::user_ltx);
-    if (strstr(Core.Params, "-ltx "))
-    {
-        string64 c_name;
-        sscanf(strstr(Core.Params, "-ltx ") + 5, "%[^ ] ", c_name);
-        strcpy_s(Console->ConfigFile, c_name);
-    }
+    // The parsed value: the whole file name whatever it looks like. An absent, empty or
+    // over-long one keeps the default.
+    if (const std::string name = r5_diag_gate::value("-ltx"); !name.empty() && name.size() < sizeof(string64))
+        strcpy_s(Console->ConfigFile, name.c_str());
 
     CORE_FEATURE_SET(colorize_ammo, "dragdrop");
     CORE_FEATURE_SET(colorize_untradable, "dragdrop");
@@ -233,7 +232,7 @@ static void runNoLegacyFactory()
     if (r5_audit::stopped())
         return;
     const auto log = [](const char* line) { Msg("%s", line); };
-    if (shader_stage::hasToken(Core.Params, "-m2b_cancel"))
+    if (r5_diag_gate::has("-m2b_cancel"))
     {
         // Early cancel: a level abandoned before CObjectSpace::Load leaves an
         // unstarted collision model. Without the guard this destructor spins.
@@ -267,7 +266,7 @@ static void runNoLegacyFactory()
 void Startup()
 {
     // CPU startup owns the luabind allocator, before any script VM exists.
-    if (!shader_stage::hasToken(Core.Params, "-m2b_neg_alloc"))
+    if (!r5_diag_gate::has("-m2b_neg_alloc"))
         cpu_startup::installLuabindAllocator();
     InitSound1();
     execUserScript();
@@ -276,12 +275,12 @@ void Startup()
     // ...command line for auto start
     const auto startupParams = immersion_replay::WithoutReplayOption(Core.Params);
     {
-        LPCSTR pStartup = strstr(startupParams.c_str(), "-start ");
+        LPCSTR pStartup = r5_diag_gate::startupCommand(startupParams.c_str(), r5_diag_gate::kStart);
         if (pStartup)
             Console->Execute(pStartup + 1);
     }
     {
-        LPCSTR pStartup = strstr(startupParams.c_str(), "-load ");
+        LPCSTR pStartup = r5_diag_gate::startupCommand(startupParams.c_str(), r5_diag_gate::kLoad);
         if (pStartup)
             Console->Execute(pStartup + 1);
     }
@@ -463,6 +462,27 @@ struct damn_keys_filter
     }
 };
 
+// M4 C1: one row per switch or variable the gate hides. Nothing is changed in the process.
+static void logR5Diagnostics()
+{
+    const r5_diag_gate::Parsed& parsed = r5_diag_gate::process();
+    for (const std::string& name : parsed.ignored)
+        Msg("%s", r5_diag_gate::row(name).c_str());
+    if (r5_diag_gate::has("-r5_native"))
+        Msg("R5FRAMELOG on=%d", r5_diag_gate::frameLog() ? 1 : 0);
+    wchar_t* const block = GetEnvironmentStringsW();
+    if (!block)
+        return;
+    bool window = false;
+    const std::vector<std::wstring> names = r5_diag_gate::diagnosticVariables(block, &window);
+    FreeEnvironmentStringsW(block);
+    if (window)
+        Msg("%s", r5_diag_gate::kWindowRow);
+    if (!parsed.unlocked)
+        for (const std::wstring& name : names)
+            Msg("%s", r5_diag_gate::row(r5_diag_gate::narrow(name)).c_str());
+}
+
 int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lpCmdLine, int nCmdShow)
 {
     HANDLE hCheckPresenceMutex = INVALID_HANDLE_VALUE;
@@ -498,21 +518,18 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
 
     ShowSplash(hInstance);
 
-    LPCSTR fsgame_ltx_name = "-fsltx ";
     string_path fsgame = "";
-    if (strstr(lpCmdLine, fsgame_ltx_name))
-    {
-        int sz = xr_strlen(fsgame_ltx_name);
-        sscanf(strstr(lpCmdLine, fsgame_ltx_name) + sz, "%[^ ] ", fsgame);
-    }
+    if (const std::string name = r5_diag_gate::value("-fsltx"); !name.empty() && name.size() < sizeof(fsgame))
+        strcpy_s(fsgame, name.c_str());
 
     Core._initialize("xray", NULL, TRUE, fsgame[0] ? fsgame : NULL);
+    logR5Diagnostics();
 
     // Reject before damn_keys_filter: quick_exit avoids static destruction of the
     // uninitialized renderer; safe as Msg flushed and no OS settings changed yet.
     {
         int sel_argc = 0;
-        auto sel_argv = CommandLineToArgvW(GetCommandLineW(), &sel_argc);
+        auto sel_argv = r5_diag_gate::argv(&sel_argc);
         R_ASSERT(sel_argv);
         namespace rs = renderer_selection;
         const rs::Selection sel = rs::parse(sel_argv + 1, sel_argc - 1);

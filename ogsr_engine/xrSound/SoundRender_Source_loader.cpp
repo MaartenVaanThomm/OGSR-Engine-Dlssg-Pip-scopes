@@ -2,6 +2,7 @@
 
 #include "soundrender_core.h"
 #include "soundrender_source.h"
+#include "../Include/r5_timing.h"
 
 //	SEEK_SET	0	File beginning
 //	SEEK_CUR	1	Current file pointer position
@@ -146,6 +147,7 @@ void CSoundRender_Source::LoadWave(LPCSTR pName)
 
 void CSoundRender_Source::load(LPCSTR name)
 {
+    r5_timing::Span span("sound_load", name);
     string_path fn, N;
     xr_strcpy(N, name);
     _strlwr(N);

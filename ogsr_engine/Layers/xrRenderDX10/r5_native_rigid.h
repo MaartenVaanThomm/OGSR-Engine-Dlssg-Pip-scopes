@@ -89,6 +89,7 @@
 #include "r5_native_pipeline.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -446,14 +447,14 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_object_velocity::source,
+        HRESULT hr = r5_shader::compile(level_object_velocity::source,
             sizeof(level_object_velocity::source) - 1,
             "level_object_velocity_shader.h", nullptr, nullptr, "VSRigid",
             "vs_5_0", flags, 0, &velocityVs_, &errors);
         if (FAILED(hr) || !velocityVs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_object_velocity::source,
+        hr = r5_shader::compile(level_object_velocity::source,
             sizeof(level_object_velocity::source) - 1,
             "level_object_velocity_shader.h", nullptr, nullptr, "PSMain",
             "ps_5_0", flags, 0, &velocityPs_, &errors);
@@ -507,7 +508,7 @@ private:
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16_FLOAT;
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&desc,
+        hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(&velocityPso_));
         return FAILED(hr) ? hr : (velocityPso_ ? S_OK : E_FAIL);
     }
@@ -678,13 +679,13 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_rigid::source,
+        HRESULT hr = r5_shader::compile(level_rigid::source,
             sizeof(level_rigid::source) - 1, "level_rigid_shader.h",
             nullptr, nullptr, "VSMain", "vs_5_0", flags, 0, &vs_, &errors);
         if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_rigid::source,
+        hr = r5_shader::compile(level_rigid::source,
             sizeof(level_rigid::source) - 1, "level_rigid_shader.h",
             nullptr, nullptr, "PSMain", "ps_5_0", flags, 0, &ps_, &errors);
         if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)
@@ -722,7 +723,7 @@ private:
             const auto input = rigidModelInputLayout();
             const auto compile = [](const char* entry, const char* profile, ID3DBlob** code) {
                 Microsoft::WRL::ComPtr<ID3DBlob> errors;
-                return D3DCompile(level_rigid::worldLensSource, sizeof(level_rigid::worldLensSource) - 1,
+                return r5_shader::compile(level_rigid::worldLensSource, sizeof(level_rigid::worldLensSource) - 1,
                     "level_rigid_world_lens", nullptr, nullptr, entry, profile,
                     D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, code, &errors);
             };
@@ -736,7 +737,7 @@ private:
             for (auto& rt : desc.BlendState.RenderTarget)
                 rt.RenderTargetWriteMask = 0;
             desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
-            hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&lensDepthPso_));
+            hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&lensDepthPso_));
             if (FAILED(hr) || !lensDepthPso_)
                 return FAILED(hr) ? hr : E_FAIL;
         }
@@ -779,7 +780,7 @@ private:
         const ModelInputLayout modelInput = rigidModelInputLayout();
         fillModelPipelineDesc(desc, modelRoot_.Get(), modelVs_.Get(),
             modelPs_.Get(), modelInput.elements, modelInput.count);
-        hr = device->CreateGraphicsPipelineState(
+        hr = r5_shader::graphicsPipeline(device,
             &desc, IID_PPV_ARGS(&modelPso_));
         if (FAILED(hr) || !modelPso_)
         {
@@ -789,7 +790,7 @@ private:
         }
         D3D12_GRAPHICS_PIPELINE_STATE_DESC patchDesc = desc;
         fillModelPatchDesc(patchDesc, modelHs_.Get(), modelDs_.Get());
-        hr = device->CreateGraphicsPipelineState(
+        hr = r5_shader::graphicsPipeline(device,
             &patchDesc, IID_PPV_ARGS(&modelPatchPso_));
         if (FAILED(hr) || !modelPatchPso_)
         {

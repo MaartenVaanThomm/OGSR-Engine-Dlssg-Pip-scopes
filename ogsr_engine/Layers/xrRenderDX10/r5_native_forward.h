@@ -43,6 +43,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/r5_diag_gate.h"
 #include "../../Include/level_forward.h"
 #include "../../Include/level_forward_shader.h"
 #include "../../Include/level_water_shader.h"
@@ -54,6 +55,7 @@
 #include "r5_native_water_pipeline.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -473,7 +475,7 @@ public:
     static bool buildWaterConstants(const level_view::View& view,
         level_water_shader::Constants& out) noexcept
     {
-        static const bool nativeOnly = std::wcsstr(GetCommandLineW(), L"-r5_native_only") != nullptr;
+        static const bool nativeOnly = r5_diag_gate::has("-r5_native_only");
         if (view.lighting.rain > 0.0f && !nativeOnly)
             return false;
         if (!view.lighting.active || !view.weather.active ||
@@ -879,7 +881,7 @@ public:
                     list->SetGraphicsRootSignature(
                         waterPipeline->root());
                     // -level_water_rain_omit: the rain negative, dry water in rain.
-                    static const bool omitRain = std::wcsstr(GetCommandLineW(), L"-level_water_rain_omit") != nullptr;
+                    static const bool omitRain = r5_diag_gate::has("-level_water_rain_omit");
                     list->SetPipelineState(waterPipeline->pso(view.lighting.rain > 0.0f && !omitRain));
                     list->SetGraphicsRootConstantBufferView(0,
                         waterUpload.gpu);
@@ -1268,7 +1270,7 @@ private:
             D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        const HRESULT hr = D3DCompile(level_forward_shader::source,
+        const HRESULT hr = r5_shader::compile(level_forward_shader::source,
             sizeof(level_forward_shader::source) - 1,
             "level_forward_shader.h", nullptr, nullptr, entry, profile,
             flags, 0, &out, &errors);
@@ -1662,7 +1664,7 @@ private:
             desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_ALWAYS;
             desc.InputLayout.NumElements = 1;
         }
-        const HRESULT hr = device->CreateGraphicsPipelineState(
+        const HRESULT hr = r5_shader::graphicsPipeline(device,
             &desc, IID_PPV_ARGS(&output));
         return FAILED(hr) || !output
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;

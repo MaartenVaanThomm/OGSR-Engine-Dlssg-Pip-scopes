@@ -22,6 +22,8 @@
 
 #include "../../Include/level_reticle_r4ps.h"
 #include "../../Include/level_r4_aces_shader.h"
+#include "../../Include/r5_diag_gate.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5_reticle {
 
@@ -31,6 +33,7 @@ public:
     static constexpr UINT kCbStride = 1024;
     static constexpr UINT kCbCount = 4;
     static constexpr UINT kSrvs = 16;
+    static constexpr const char* kNames[] = {"3dss_reticle.ps", "3dss_reticle_pso.ps", "3dss_reticle_susat.ps"};
 
     struct Texture {
         ID3D12Resource* resource = nullptr;
@@ -85,10 +88,26 @@ public:
         if (!device || revision == revision_)
             return;
         revision_ = revision;
-        for (const char* name : {"3dss_reticle.ps", "3dss_reticle_pso.ps", "3dss_reticle_susat.ps"}) {
+        for (const char* name : kNames) {
             if (level_reticle_r4ps::find(name))
                 shader(device, name);
         }
+    }
+
+    // Lead 484: the same pipeline from bytecode R4 has not asked for yet. The driver then has it
+    // when the renderer's own object builds it.
+    HRESULT prepare(ID3D12Device* device, const char* name, const void* code, std::size_t bytes) {
+        if (!device || std::none_of(std::begin(kNames), std::end(kNames),
+                                    [&](const char* known) { return std::strcmp(known, name) == 0; }))
+            return S_FALSE;
+        const auto blob = level_reticle_r4ps::makeBlob(code, bytes);
+        const auto found = shaders_.find(name);
+        if (found != shaders_.end() && found->second.hash == blob->hash && found->second.pso)
+            return S_FALSE;
+        Shader& s = shaders_[name];
+        s = Shader{};
+        s.hash = blob->hash;
+        return build(device, name, *blob, s);
     }
 
     // After a successful recording the composed FP16 work target is in PSR.
@@ -266,7 +285,7 @@ public:
             }
             f.list->SetGraphicsRootDescriptorTable(kCbCount, gpu(table));
             f.list->DrawInstanced(static_cast<UINT>(d.vertices.size()), 1, offsets[i], 0);
-            if (draws.size() > 1)
+            if (draws.size() > 1 && r5_diag_gate::frameLog())
                 emit("LEVELRETICLER4 submit frame=%u ord=%u shader=%s tex=%s verts=%u path=compiled",
                      stream.frame, static_cast<unsigned>(i), d.psName.c_str(), d.sBase.name.c_str(),
                      static_cast<unsigned>(d.vertices.size()));
@@ -550,7 +569,7 @@ private:
         blend.SrcBlendAlpha = D3D12_BLEND_ONE;
         blend.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
         blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        return device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&s.pso));
+        return r5_shader::graphicsPipeline(device, &pd, IID_PPV_ARGS(&s.pso));
     }
 
     static D3D12_GRAPHICS_PIPELINE_STATE_DESC baseDesc(ID3D12RootSignature* root) {
@@ -653,7 +672,7 @@ float4 PSDisplayAces(float4 p : SV_Position) : SV_Target {
 )";
         const auto compile = [&](const char* entry, const char* target, Microsoft::WRL::ComPtr<ID3DBlob>& out) {
             Microsoft::WRL::ComPtr<ID3DBlob> errors;
-            const HRESULT hr = D3DCompile(sourceText, sizeof(sourceText) - 1, "r5_native_reticle_r4.h", nullptr, nullptr,
+            const HRESULT hr = r5_shader::compile(sourceText, sizeof(sourceText) - 1, "r5_native_reticle_r4.h", nullptr, nullptr,
                                           entry, target, D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3,
                                           0, &out, &errors);
             if (FAILED(hr) && errors)
@@ -669,7 +688,7 @@ float4 PSDisplayAces(float4 p : SV_Position) : SV_Target {
         if (SUCCEEDED(hr)) hr = compile("PSLayers", "ps_5_0", layers);
         if (SUCCEEDED(hr)) {
             Microsoft::WRL::ComPtr<ID3DBlob> errors;
-            hr = D3DCompile(acesText.data(), acesText.size(), "r5_native_reticle_r4_aces", nullptr, nullptr,
+            hr = r5_shader::compile(acesText.data(), acesText.size(), "r5_native_reticle_r4_aces", nullptr, nullptr,
                             "PSDisplayAces", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &displayAces, &errors);
             if (FAILED(hr) && errors)
                 emit("LEVELRETICLER4 compile_error %s", static_cast<const char*>(errors->GetBufferPointer()));
@@ -693,11 +712,11 @@ float4 PSDisplayAces(float4 p : SV_Position) : SV_Target {
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pd = baseDesc(convertRoot_.Get());
         pd.VS = {fullVs_->GetBufferPointer(), fullVs_->GetBufferSize()};
         pd.PS = {display->GetBufferPointer(), display->GetBufferSize()};
-        hr = device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&convertPso_));
+        hr = r5_shader::graphicsPipeline(device, &pd, IID_PPV_ARGS(&convertPso_));
         if (FAILED(hr))
             return hr;
         pd.PS = {displayAces->GetBufferPointer(), displayAces->GetBufferSize()};
-        hr = device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&convertAcesPso_));
+        hr = r5_shader::graphicsPipeline(device, &pd, IID_PPV_ARGS(&convertAcesPso_));
         if (FAILED(hr))
             return hr;
         D3D12_GRAPHICS_PIPELINE_STATE_DESC lp = pd;
@@ -707,11 +726,11 @@ float4 PSDisplayAces(float4 p : SV_Position) : SV_Target {
         for (UINT i = 0; i < 3; ++i)
             lp.RTVFormats[i] = DXGI_FORMAT_R16G16B16A16_FLOAT;
         lp.BlendState.IndependentBlendEnable = FALSE;
-        hr = device->CreateGraphicsPipelineState(&lp, IID_PPV_ARGS(&layersPso_));
+        hr = r5_shader::graphicsPipeline(device, &lp, IID_PPV_ARGS(&layersPso_));
         if (FAILED(hr))
             return hr;
         pd.PS = {tone->GetBufferPointer(), tone->GetBufferSize()};
-        hr = device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&tonePso_));
+        hr = r5_shader::graphicsPipeline(device, &pd, IID_PPV_ARGS(&tonePso_));
         if (FAILED(hr))
             return hr;
         pd.PS = {linear->GetBufferPointer(), linear->GetBufferSize()};
@@ -726,7 +745,7 @@ float4 PSDisplayAces(float4 p : SV_Position) : SV_Target {
         srvStride_ = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         rtvStride_ = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         createTiming(device);
-        return device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&compositePso_));
+        return r5_shader::graphicsPipeline(device, &pd, IID_PPV_ARGS(&compositePso_));
     }
 
     static HRESULT createTarget(ID3D12Device* device, UINT w, UINT h, Microsoft::WRL::ComPtr<ID3D12Resource>& out) {

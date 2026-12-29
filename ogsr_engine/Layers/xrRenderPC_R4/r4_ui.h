@@ -33,6 +33,7 @@
 
 #include "../../Include/level_ui.h"
 #include "../../Include/level_ui_shader.h"
+#include "../../Include/r5_shader.h"
 
 namespace r4diag {
 namespace ui {
@@ -222,14 +223,14 @@ inline bool compileShaders(ID3D11Device* device, ComPtr<ID3D11VertexShader>& vs,
     ComPtr<ID3DBlob> psBlob;
     ComPtr<ID3DBlob> errBlob;
 
-    HRESULT hr = D3DCompile(level_ui::source, sourceLen, "level_ui_shader.hlsl",
+    HRESULT hr = r5_shader::compile(level_ui::source, sourceLen, "level_ui_shader.hlsl",
         nullptr, nullptr, "VSMain", "vs_5_0", flags, 0u, &vsBlob, &errBlob);
     if (FAILED(hr) || !vsBlob) {
         Msg("LEVELUI error r4ui_compile_vs_0x%08x", static_cast<unsigned>(hr));
         return false;
     }
     errBlob.Reset();
-    hr = D3DCompile(level_ui::source, sourceLen, "level_ui_shader.hlsl",
+    hr = r5_shader::compile(level_ui::source, sourceLen, "level_ui_shader.hlsl",
         nullptr, nullptr, "PSMain", "ps_5_0", flags, 0u, &psBlob, &errBlob);
     if (FAILED(hr) || !psBlob) {
         Msg("LEVELUI error r4ui_compile_ps_0x%08x", static_cast<unsigned>(hr));

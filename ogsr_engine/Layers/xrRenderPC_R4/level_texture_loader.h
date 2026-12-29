@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // N4 M1/M2 level texture loader, R4 side. Included from R4 translation units
 // after stdafx.h / r4.h. Reads the level shader table texture lists already
 // collected in level_catalog::instance(), resolves every referenced DDS through
@@ -108,7 +109,7 @@ inline void initOnce() {
     s.parsed = true;
 
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv)
         return;
     bool materials = false, live = false, control = false, catalog = false, surface = false,
@@ -574,11 +575,13 @@ inline void load(const xr_vector<ref_shader>& renderShaders) {
         sampler.mipBias);
 
     if (s.native && !cat.names.empty() && !r5::textureBegin(static_cast<uint32_t>(cat.names.size()), sampler)) {
+        level_recover::latch().fatal();
         fail("begin_failed", "");
         return;
     }
     for (const level_texture::Animation& animation : animations) {
         if (!r5::textureSequence(animation)) {
+            level_recover::latch().fatal();
             fail("sequence_failed", "id=" + std::to_string(animation.base));
             return;
         }
@@ -588,6 +591,7 @@ inline void load(const xr_vector<ref_shader>& renderShaders) {
     // keeps the existing r5 API for every image, control texture-only keeps no
     // upload at all.
     if (!s.native && surfaceActive() && !r4surface::begin(static_cast<uint32_t>(cat.names.size()), sampler)) {
+        level_recover::latch().fatal();
         fail("begin_failed", "");
         return;
     }
@@ -678,6 +682,7 @@ inline void load(const xr_vector<ref_shader>& renderShaders) {
             uint64_t verifiedHash = 0;
             if (!r5::textureUpload(image, verifiedHash)) {
                 FS.r_close(file);
+                level_recover::latch().fatal();
                 fail("upload_failed", "name=" + name);
                 break;
             }
@@ -687,6 +692,7 @@ inline void load(const xr_vector<ref_shader>& renderShaders) {
             // built from the decoded mips by the control texture factory.
             if (!r4surface::upload(image)) {
                 FS.r_close(file);
+                level_recover::latch().fatal();
                 fail("upload_failed", "name=" + name);
                 break;
             }
@@ -704,6 +710,7 @@ inline void load(const xr_vector<ref_shader>& renderShaders) {
     if (failed)
         return;
     if (s.native && !r5::textureEnd()) {
+        level_recover::latch().fatal();
         fail("end_failed", "");
         return;
     }

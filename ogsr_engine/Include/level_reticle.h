@@ -623,6 +623,27 @@ struct Stream {
     ShaderExports exports{};
 };
 
+// Whether a frame's rejected draws need a line in the log: only when their number or the last reason
+// differs from the line before. A frame without a rejection writes nothing and changes nothing, so a
+// draw that is rejected in some frames only can't fill the log (lead 499 A).
+class RejectionLog {
+public:
+    bool shouldLog(const Stream& stream) {
+        if (stream.counts.rejected == 0 ||
+            (stream.counts.rejected == count_ && stream.lastReject == reason_ && stream.lastRejectDetail == detail_))
+            return false;
+        count_ = stream.counts.rejected;
+        reason_ = stream.lastReject;
+        detail_ = stream.lastRejectDetail;
+        return true;
+    }
+
+private:
+    std::uint32_t count_ = 0;
+    RejectReason reason_ = RejectReason::None;
+    std::string detail_{};
+};
+
 // Tracks omissions for submitted generic draws for the lifetime of a level,
 // including renderer resets within that level.
 class ThermalSightOmissions {

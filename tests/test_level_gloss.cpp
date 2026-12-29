@@ -1205,17 +1205,45 @@ TEST(LevelGloss, ValidateParallaxClassicHeightIsClosedHalfUnit)
     }
 }
 
+TEST(LevelGloss, AlphaRefClampsOnlyForNativeOnly)
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    level_gloss::nativeRanges = false;
+    CHECK_EQ(level_gloss::alphaRef(-0.5f), -0.5f);
+    CHECK_EQ(level_gloss::alphaRef(1.5f), 1.5f);
+    CHECK(std::isnan(level_gloss::alphaRef(nan)));
+    level_gloss::nativeRanges = true;
+    CHECK_EQ(level_gloss::alphaRef(-0.5f), 0.f);
+    CHECK_EQ(level_gloss::alphaRef(1.5f), 1.f);
+    CHECK(std::isnan(level_gloss::alphaRef(nan)));
+    level_gloss::nativeRanges = false;
+}
+
+TEST(LevelGloss, ValidateParallaxKeepsHybridPomLowerBounds)
+{
+    level_gloss::nativeRanges = false;
+    Binding b = ValidParallaxBinding(Mode::Bump, Parallax::Steep);
+    b.pom[0] = 1.f;
+    CHECK(level_gloss::validateParallax(b, kParallaxCount));
+    b.pom[0] = 0.5f;
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    b.pom[0] = 16.f;
+    b.pom[1] = 0.f;
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+}
+
 TEST(LevelGloss, ValidateParallaxSteepPomRangesAreEnforced)
 {
-    // x in [1, 36]: edges pass, one ulp outside fails.
-    const float acceptedX[] = {1.f, 36.f, 16.f};
+    level_gloss::nativeRanges = true;
+    // x in [0, 36], the console's range (M4 A6): edges pass, one ulp outside fails.
+    const float acceptedX[] = {0.f, 0.5f, 1.f, 36.f, 16.f};
     for (float x : acceptedX)
     {
         Binding b = ValidParallaxBinding(Mode::Bump, Parallax::Steep);
         b.pom[0] = x;
         CHECK(level_gloss::validateParallax(b, kParallaxCount));
     }
-    const float rejectedX[] = {std::nextafterf(1.f, 0.f), 0.999f, 0.f, -1.f,
+    const float rejectedX[] = {std::nextafterf(0.f, -1.f), -1.f,
                                std::nextafterf(36.f, 37.f), 37.f,
                                std::numeric_limits<float>::quiet_NaN(),
                                std::numeric_limits<float>::infinity()};
@@ -1226,13 +1254,17 @@ TEST(LevelGloss, ValidateParallaxSteepPomRangesAreEnforced)
         CHECK(!level_gloss::validateParallax(b, kParallaxCount));
     }
 
-    // y in (0, 60]: zero fails, the smallest denormal passes, 60 passes.
+    // y in [0, 60]: zero draws no march (the shader's viewZ < pom.y), 60 passes.
     Binding b = ValidParallaxBinding(Mode::Detail, Parallax::Steep);
     b.pom[1] = std::nextafterf(0.f, 1.f);
     CHECK(level_gloss::validateParallax(b, kParallaxCount));
     b.pom[1] = 60.f;
     CHECK(level_gloss::validateParallax(b, kParallaxCount));
-    const float rejectedY[] = {0.f, -1e-30f, -1.f,
+    b.pom[1] = 0.f;
+    CHECK(level_gloss::validateParallax(b, kParallaxCount));
+    b.pom[0] = 0.f; // both zero
+    CHECK(level_gloss::validateParallax(b, kParallaxCount));
+    const float rejectedY[] = {-1e-30f, -1.f,
                                std::nextafterf(60.f, 61.f), 61.f,
                                std::numeric_limits<float>::quiet_NaN(),
                                std::numeric_limits<float>::infinity(),
@@ -1243,6 +1275,8 @@ TEST(LevelGloss, ValidateParallaxSteepPomRangesAreEnforced)
         b.pom[1] = y;
         CHECK(!level_gloss::validateParallax(b, kParallaxCount));
     }
+
+    level_gloss::nativeRanges = false;
 
     // z and w in [0, 1]: edges pass, one ulp outside and nonfinite fail.
     for (int slot = 2; slot < 4; ++slot)
@@ -1370,4 +1404,25 @@ TEST(LevelGloss, PreviewHighTerrainUsesAllFourNormalMaps)
     CHECK(!level_gloss::findVariant("deffer_terrain_high_flat_d-hq", true));
     CHECK(level_gloss::findVariant("deffer_impl_flat_d", true) ==
           level_gloss::findVariant("deffer_impl_flat_d", false));
+}
+
+// M4 A6: console values R4 draws must not stop native.
+TEST(LevelGlossM4, AlphaRefStaysInsideTheUnitRange)
+{
+    level_gloss::nativeRanges = true;
+    CHECK_EQ(level_gloss::alphaRef(1.000001f), 1.f);
+    CHECK_EQ(level_gloss::alphaRef(-0.000001f), 0.f);
+    CHECK_EQ(level_gloss::alphaRef(0.f), 0.f);
+    CHECK_EQ(level_gloss::alphaRef(1.f), 1.f);
+    CHECK_EQ(level_gloss::alphaRef(200.f / 255.f), 200.f / 255.f);
+    CHECK(std::isnan(level_gloss::alphaRef(std::nanf(""))));
+    level_gloss::nativeRanges = false;
+}
+
+TEST(LevelGlossM4, ZeroSunSpecIsLiftedPastEpsOnly)
+{
+    const float eps = 0.00001f;
+    CHECK(level_gloss::nativeSunSpec(0.f, eps) > eps);
+    CHECK(level_gloss::nativeSunSpec(eps, eps) > eps);
+    CHECK_EQ(level_gloss::nativeSunSpec(0.7f, eps), 0.7f);
 }

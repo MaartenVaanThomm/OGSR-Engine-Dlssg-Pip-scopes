@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // N7 M1 lighting input producer (-level_light_inputs, exact argv switch).
 // Included from R4 translation units after stdafx.h / r4.h only: through
 // level_live_bridge.h for the commit path, directly by r2_R_calculate.cpp for
@@ -125,6 +126,7 @@
 #include <vector>
 
 #include <shellapi.h>
+#include "level_recover_bridge.h"
 #include "level_interactive.h"
 
 #include "../../Include/level_lighting.h"
@@ -194,11 +196,13 @@ inline void initOnce()
     if (s.parsed)
         return;
     s.parsed = true;
+    const level_recover::ParseGuard guard{s.failed};
 
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv)
     {
+        level_recover::latch().fatal();
         fail("command_line_parse_failed");
         return;
     }
@@ -508,6 +512,14 @@ inline void cancel()
 // Level replacement: the stream shares the skin generation (level_skin_bridge
 // owns the one monotonic counter), so there is no second generation here.
 // Only the open view state and the first-main boot bookkeeping are dropped.
+// M4 1c: forget a recoverable failure (the live bridge decides when).
+inline void recover()
+{
+    State& s = state();
+    s.failed = false;
+    cancel();
+}
+
 inline void onLevelLoad()
 {
     if (!enabled())
@@ -559,10 +571,79 @@ inline bool affineVpTail(const float vp[16])
 
 // Interactive shadow budget by GPT-6.3 Astra (Codex). Use exactly the
 // same boundary for local map allocation and the lighting packet.
-inline bool shadowPrefix(const light_Package& sorted, size_t& keep)
+inline level_preview_lights::Budget lightBudget()
 {
-    return level_preview_lights::shadowPrefix(sorted.v_shadowed, level_interactive::enabled(),
-        level_local::kMaxVolumes, IRender_Light::OMNIPART, IRender_Light::SPOT, keep);
+    return level_preview_lights::viewBudget(level_interactive::enabled(), HW.nativeOnly, level_local::kMaxBatches);
+}
+
+// chosen is the boundary viewLights() reported.
+inline bool shadowPrefix(const light_Package& sorted, size_t& keep, size_t chosen)
+{
+    if (!level_preview_lights::shadowPrefix(sorted.v_shadowed, level_interactive::enabled(),
+            level_local::kMaxVolumes, IRender_Light::OMNIPART, IRender_Light::SPOT, keep, lightBudget().batches))
+        return false;
+    keep = std::min(keep, chosen);
+    return true;
+}
+
+// The light lists both producers work from: the sorted package copy, in
+// native-only interactive play without the lights that cannot reach a visible pixel (view
+// frustum, then HOM) and with the most relevant shadow candidates first.
+inline light_Package viewLights(CRender& renderer, size_t& chosen, const char* logView = nullptr, uint32_t dev = 0)
+{
+    chosen = static_cast<size_t>(-1);
+    light_Package sorted = renderer.Lights.package;
+    sorted.sort();
+    if (!lightBudget().relevance)
+        return sorted;
+
+    CFrustum frustum;
+    frustum.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_ALL);
+    pipdlssg::PipFrustumPlane planes[FRUSTUM_MAXPLANES];
+    const int planeCount = std::min<int>(static_cast<int>(frustum.p_count), FRUSTUM_MAXPLANES);
+    for (int i = 0; i < planeCount; ++i)
+        planes[i] = {frustum.planes[i].n.x, frustum.planes[i].n.y, frustum.planes[i].n.z, frustum.planes[i].d};
+    const float camera[3] = {Device.vCameraPosition.x, Device.vCameraPosition.y, Device.vCameraPosition.z};
+
+    const auto unseen = [&](const light* L) {
+        if (L == nullptr)
+            return false; // the producers report it
+        if (level_preview_lights::cameraInRange(*L, camera))
+            return false;
+        if (!level_preview_lights::touchesView(*L, IRender_Light::POINT, camera, planes, planeCount))
+            return true;
+        // HOM answers TRUE for the PiP view and for anything it cannot test.
+        float low[3], high[3];
+        level_preview_lights::occlusionBox(level_preview_lights::lightBounds(*L, IRender_Light::POINT), low, high);
+        sPoly box;
+        for (int i = 0; i < 8; ++i)
+            box.push_back(Fvector{(i & 1) ? high[0] : low[0], (i & 2) ? high[1] : low[1], (i & 4) ? high[2] : low[2]});
+        return !renderer.HOM.visible(box);
+    };
+
+    const size_t requested = sorted.v_shadowed.size();
+    const size_t unshadowed = sorted.v_point.size() + sorted.v_spot.size();
+    std::erase_if(sorted.v_shadowed, unseen);
+    std::erase_if(sorted.v_point, unseen);
+    std::erase_if(sorted.v_spot, unseen);
+    chosen = level_preview_lights::orderByRelevance(sorted.v_shadowed, level_local::kMaxVolumes,
+        IRender_Light::OMNIPART, camera, level_local::kMaxBatches);
+
+    if (logView != nullptr)
+    {
+        static uint32_t last[4] = {};
+        const uint32_t now[4] = {static_cast<uint32_t>(requested), static_cast<uint32_t>(sorted.v_shadowed.size()),
+            static_cast<uint32_t>(unshadowed),
+            static_cast<uint32_t>(sorted.v_point.size() + sorted.v_spot.size())};
+        if (std::memcmp(now, last, sizeof(now)) != 0)
+        {
+            std::memcpy(last, now, sizeof(now));
+            if (r5_diag_gate::frameLog())
+                Msg("N8LIGHTCULL %u %s shadowed=%u seen=%u unshadowed=%u seen=%u", dev, logView, now[0], now[1], now[2],
+                now[3]);
+        }
+    }
+    return sorted;
 }
 
 // Captures this view's lighting input into view.lighting, before any
@@ -693,7 +774,14 @@ inline bool prepare(
     }
     Fvector sunClr, sunDir;
     sunClr.set(sun->color.r, sun->color.g, sun->color.b);
-    const float sunSpec = u_diffuse2s(sunClr.x, sunClr.y, sunClr.z);
+    float sunSpec = u_diffuse2s(sunClr.x, sunClr.y, sunClr.z);
+    if (HW.nativeOnly && !(sunSpec > EPS)) {
+        static bool floored = false;
+        if (!floored)
+            Msg("R5OMIT %u limit name=zero_gloss_sun_kept value=%g", Device.dwFrame, sunSpec);
+        floored = true;
+        sunSpec = level_gloss::nativeSunSpec(sunSpec, EPS);
+    }
     Device.mView.transform_dir(sunDir, sun->direction);
     sunDir.normalize();
     stream.sunColor[0] = sunClr.x;
@@ -708,8 +796,8 @@ inline bool prepare(
 
     // Real sorted package copy: the same light_Package copy + stable range
     // sort the full R4 light tail runs, captured BEFORE any GPU occlusion.
-    light_Package sorted = renderer.Lights.package;
-    sorted.sort();
+    size_t chosen = 0;
+    const light_Package sorted = viewLights(renderer, chosen);
     const size_t total = sorted.v_shadowed.size() + sorted.v_point.size() + sorted.v_spot.size();
     if (total > kMaxLights)
     {
@@ -717,7 +805,7 @@ inline bool prepare(
         return false;
     }
     size_t keep = 0;
-    if (!shadowPrefix(sorted, keep))
+    if (!shadowPrefix(sorted, keep, chosen))
     {
         fail("invalid_shadow_group");
         return false;
@@ -791,6 +879,9 @@ inline bool prepare(
     for (size_t index = 0; index < keep; ++index)
     {
         light* L = sorted.v_shadowed[index];
+        // Refused by the local harvest of this view: both producers leave it out.
+        if (L && std::ranges::find(level_recover::droppedLights(), static_cast<const void*>(L)) != level_recover::droppedLights().end())
+            continue;
         if (!L)
         {
             fail("null_light");
@@ -809,6 +900,8 @@ inline bool prepare(
         if (!ok)
             break;
     }
+    // Refused lights leave fewer shadow rows than keep.
+    const size_t shadowRows = stream.lights.size();
     if (ok)
         for (light* L : sorted.v_point)
         {
@@ -824,7 +917,7 @@ inline bool prepare(
                 break;
         }
     if (ok && !level_preview_lights::appendOverflow(sorted.v_shadowed, keep,
-            IRender_Light::OMNIPART, stream, appendLight))
+            IRender_Light::OMNIPART, stream, appendLight, shadowRows))
     {
         fail("invalid_direct_light_tail");
         return false;
@@ -839,6 +932,7 @@ inline bool prepare(
         return false;
     }
 
+    level_recover::droppedLights().clear();
     view.lighting = std::move(stream);
     // N7 M1 deferred: only a real validated lighting-enabled view of the
     // armed native run carries the flag; the parse already rejected the
@@ -928,7 +1022,8 @@ inline void logAccepted(uint32_t dev, bool pip, const level_lighting::Stream& st
         Msg("%s", line.c_str());
         return;
     }
-    Msg("%s", formatLine(dev, pip, stream).c_str());
+    if (r5_diag_gate::frameLog())
+        Msg("%s", formatLine(dev, pip, stream).c_str());
     if (sampled)
         logReceipt(dev, pip, stream);
 }

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "r4.h"
 
 #include "../xrRender/ResourceManager.h"
@@ -16,11 +17,15 @@
 #include "../xrRender/FVisual.h"
 #include "r4_level_inventory.h"
 #include "../../Include/level_catalog.h"
+#include "../../Include/level_fog_inventory.h"
 #include "../../Include/r5_audit.h"
+#include "../xrRenderDX10/r5_device.h"
 #include "../xrRenderDX10/r5_level_upload.h"
 #include "../xrRenderDX10/r5_level_life_log.h"
 #include "level_live_bridge.h"
+#include "../xrRenderDX10/native_read_ahead.h"
 #include "level_texture_loader.h"
+#include "../../Include/memory_priority.h"
 #include "../../Include/shader_stage.h"
 #include "level_gloss_loader.h"
 #include "level_ui_images.h"
@@ -90,7 +95,7 @@ bool hasLevelCatalogSwitch()
     {
         cached = true;
         int argc = 0;
-        if (auto argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        if (auto argv = r5_diag_gate::argv(&argc))
         {
             for (int i = 1; i < argc; ++i)
             {
@@ -344,8 +349,29 @@ void CRender::level_Load(IReader* fs)
                 geoHex);
         }
 
-        level_texture_loader::load(Shaders);
+        if (HW.nativeOnly)
+        {
+            {
+                // The model images decode some of these files again later in play.
+                const memory_priority::NormalScope keep;
+                level_texture_loader::load(Shaders);
+            }
+            native_read_ahead::loaded(level_texture::instance().names);
+        }
+        else
+            level_texture_loader::load(Shaders);
         r5::logLevelLife("load");
+        if (HW.nativeOnly)
+        {
+            CTimer timer;
+            timer.Start();
+            unsigned created = 0;
+            const HRESULT hr = r5::prepareLevelPipelines(HW.m_ChainDesc.BufferDesc.Format, created);
+            if (hr != S_FALSE)
+                Msg("%s R5PIPELINES prepared=%u ms=%.0f hr=0x%08x", FAILED(hr) ? "!" : "*", created,
+                    timer.GetElapsed_sec() * 1000.f, static_cast<unsigned>(hr));
+            prepareShaders("load");
+        }
 
         // Details
         g_pGamePersistent->LoadTitle("st_loading_details");
@@ -440,7 +466,9 @@ void CRender::level_Unload()
 
     if (!b_loaded)
         return;
-    
+    if (HW.nativeOnly)
+        native_read_ahead::levelUnload();
+
     u32 m_base, c_base, m_lmaps, c_lmaps;
     Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
 
@@ -618,7 +646,7 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
             {
                 // _VB[i] stays null. The negative forces one D3D11 buffer,
                 // which the buffer guard must stop.
-                if (i == 0 && !_alternative && shader_stage::hasToken(Core.Params, "-m2c_neg_vb"))
+                if (i == 0 && !_alternative && r5_diag_gate::has("-m2c_neg_vb"))
                 {
                     r5_audit::count(r5_audit::Id::LevelVb);
                     const HRESULT hr = dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize);
@@ -915,9 +943,39 @@ void CRender::Load3DFluid()
     if (FS.exist(fn_game, fsgame::level, fsgame::level_files::level_fog_vol))
     {
         IReader* F = FS.r_open(fn_game);
+        if (HW.noLegacy && (!F || F->elapsed() < static_cast<int>(sizeof(u16))))
+        {
+            Msg("! R5OMIT %u fog_volume reason=truncated_header file=[%s]", Device.dwFrame, fn_game);
+            if (F)
+                FS.r_close(F);
+            return;
+        }
         const u16 version = F->r_u16();
 
-        if (version == 3)
+        if (version == 3 && HW.noLegacy)
+        {
+            // M4 A1: no volume is constructed without a D3D11 device. Name what
+            // R4 would load, per load, so the omission can be compared.
+            std::vector<level_fog_inventory::Volume> volumes;
+            if (!level_fog_inventory::parse(F->pointer(), F->elapsed(), volumes))
+                Msg("! R5OMIT %u fog_volume reason=file_ends_early file=[%s]", Device.dwFrame, fn_game);
+            for (const auto& volume : volumes)
+            {
+                Fmatrix transform;
+                static_assert(sizeof(transform) == sizeof(volume.transform));
+                CopyMemory(&transform, volume.transform, sizeof(transform));
+                // The position R4 logs: centre of the transformed unit box.
+                Fbox box;
+                box.min.set(-0.5f, -0.5f, -0.5f);
+                box.max.set(0.5f, 0.5f, 0.5f);
+                box.xform(transform);
+                Fvector v;
+                box.getcenter(v);
+                Msg("R5OMIT %u fog_volume profile=[%s] position=[%f %f %f]", Device.dwFrame, volume.profile.c_str(), v.x, v.y, v.z);
+            }
+            Msg("R5OMIT %u limit name=fog_volumes_not_drawn count=%u", Device.dwFrame, static_cast<u32>(volumes.size()));
+        }
+        else if (version == 3)
         {
             xrXRC xrc;
 

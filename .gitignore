@@ -40,3 +40,4 @@ ogsr_build_info.hpp
 
 # Unit test build output
 /tests/_build
+/tools/r5_shaders/_build

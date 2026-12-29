@@ -1,4 +1,5 @@
 #include "stdAfx.h"
+#include "../../Include/r5_diag_gate.h"
 
 #include <dinput.h>
 
@@ -246,7 +247,7 @@ bool CImGuiEditor::Editor_KeyPress(int key)
     {
         bool shift = GetShift();
 #if defined(OGSR_PRIVATE_FAULT)
-        shift = shift || std::strstr(GetCommandLineA(), "-level_editor_fault") != nullptr;
+        shift = shift || r5_diag_gate::has("-level_editor_fault");
 #endif
         if (shift)
         {

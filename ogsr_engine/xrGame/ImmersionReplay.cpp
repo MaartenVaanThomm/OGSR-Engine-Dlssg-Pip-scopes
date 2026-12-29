@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/r5_diag_gate.h"
 #include "ImmersionReplay.h"
 #include "../Include/immersion_replay_script.h"
 #include "../Include/immersion_sim_clock.h"
@@ -152,6 +153,7 @@ bool g_sim_requested = false;
 std::atomic<bool> g_reference_refused{false}; // -immersion_reference was given but the launch is not valid
 CRandom g_camera_random;                      // reference mode: camera effects draw from their own stream
 bool g_camera_seeded = false;
+std::atomic<u32> g_rain_generation{0};
 immersion_sim::Clock g_clock;      // dwTimeGlobal / fTimeGlobal / TimerAsync timeline
 immersion_sim::Clock g_continual;  // dwTimeContinual timeline
 std::uint32_t g_rawGlobal{};       // latest raw (real) dwTimeGlobal / dwTimeContinual seen in OnFrame
@@ -201,7 +203,7 @@ const immersion_sim::Launch& LaunchFlags()
     static const immersion_sim::Launch launch = [] {
         immersion_sim::Launch result;
         int count{};
-        if (auto argv = CommandLineToArgvW(GetCommandLineW(), &count))
+        if (auto argv = r5_diag_gate::argv(&count))
         {
             std::vector<std::string> storage;
             for (int i = 1; i < count; ++i)
@@ -227,7 +229,7 @@ bool LevelHandsRequested()
     static const bool requested = [] {
         int count{};
         bool found = false;
-        if (auto argv = CommandLineToArgvW(GetCommandLineW(), &count))
+        if (auto argv = r5_diag_gate::argv(&count))
         {
             for (int i = 1; i < count; ++i)
                 if (std::wstring_view{argv[i]} == L"-level_hands")
@@ -339,6 +341,7 @@ void StartSimClock(const Replay& run)
         // Deterministic QuickStep SOR constraint order from the first fixed tick (the shuffle
         // otherwise draws from OS entropy per run and the actor drifts within ~750 steps).
         dQuickStepSetFixedShuffleSeed(immersion_sim::ReferenceQuickStepSeed);
+        ++g_rain_generation;
     }
     else
     {
@@ -361,6 +364,7 @@ void AlignReferenceStart()
     Random.seed(immersion_sim::Seed);
     g_camera_random.seed(immersion_sim::ReferenceCameraSeed);
     g_camera_seeded = true;
+    ++g_rain_generation;
     const bool physics = ph_world && ph_world->Exist();
     if (physics)
     {
@@ -877,7 +881,7 @@ public:
 void ArmFromCommandLine()
 {
     int count{};
-    auto argv = CommandLineToArgvW(GetCommandLineW(), &count);
+    auto argv = r5_diag_gate::argv(&count);
     if (!argv)
         return;
 
@@ -928,6 +932,8 @@ CRandom& CameraRandom()
     }
     return g_camera_random;
 }
+
+u32 ReferenceRainGeneration() { return g_rain_generation.load(std::memory_order_acquire); }
 
 u32 ReferenceAlifeObjectBudget() { return immersion_sim::ReferenceAlifeObjectBudget; }
 
@@ -1043,6 +1049,11 @@ void OnFrame()
         const bool first = run.played == 0;
         run.playIndex = static_cast<int>(run.played++);
         PlayFrame(run, first);
+        if (run.reference)
+        {
+            // A digest of the whole state: it takes nothing from the game's stream.
+            Msg("immersion_sim: rng play=%d dev_frame=%u main=%08x", run.playIndex, Device.dwFrame, immersion_sim::StateDigest(Random));
+        }
     }
 }
 

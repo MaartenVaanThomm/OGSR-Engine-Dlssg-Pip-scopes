@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 // N6 M3 first-person hand producer (-level_hands, exact argv switch).
 // Included from the engine PCH context (r__dsgraph_render.cpp directly,
 // level_live_bridge.h for the R4 translation units); never from a backend
@@ -70,6 +71,7 @@
 
 #include <shellapi.h>
 
+#include "../../Include/level_recover.h"
 #include "../../Include/level_hands.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_skin.h"
@@ -147,11 +149,13 @@ inline void initOnce()
     if (s.parsed)
         return;
     s.parsed = true;
+    const level_recover::ParseGuard guard{s.failed};
 
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    LPWSTR* argv = r5_diag_gate::argv(&argc);
     if (!argv)
     {
+        level_recover::latch().fatal();
         fail("command_line_parse_failed");
         return;
     }
@@ -298,6 +302,15 @@ inline bool collecting()
 // owns the one monotonic counter, and its own level-load hook drops the shared
 // geometry cache), so there is no second generation here. Only the continuity
 // and the open view state are dropped, and no visual pointer is ever retained.
+// M4 1c: forget a recoverable failure (the live bridge decides when).
+inline void recover()
+{
+    State& s = state();
+    s.failed = false;
+    clearView(s);
+    s.history.clear();
+}
+
 inline void onLevelLoad()
 {
     if (!enabled())
@@ -474,7 +487,8 @@ inline void logAccepted(uint32_t dev, bool pip, const level_skin::Stream& hands,
             ++history;
     }
     const uint32_t selected = static_cast<uint32_t>(hands.draws.size());
-    Msg("%s", formatLine(dev, selected, history, level_skin::digest(hands), level_skin::keyDigest(hands), projection).c_str());
+    if (r5_diag_gate::frameLog())
+        Msg("%s", formatLine(dev, selected, history, level_skin::digest(hands), level_skin::keyDigest(hands), projection).c_str());
     s.stream = level_skin::Stream{};
     s.offered = 0;
     s.selected = 0;

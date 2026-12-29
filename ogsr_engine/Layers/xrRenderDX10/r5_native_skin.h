@@ -130,6 +130,7 @@
 #include "r5_native_shader.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -461,7 +462,8 @@ public:
         const float viewProjection[16], const float prevViewProjection[16],
         const level_skin::Stream& stream, bool hud = false,
         const std::vector<level_model_surface::Binding>* handsBindings = nullptr,
-        const float* deferredView = nullptr, ModelCache* models = nullptr)
+        const float* deferredView = nullptr, ModelCache* models = nullptr,
+        const float* hudJitterNdc = nullptr)
     {
         if (!stream.active || stream.draws.empty())
             return S_OK;
@@ -503,7 +505,8 @@ public:
                 }
                 hr = drawOnce(device, list, arena, viewProjection, draw, cursor++,
                     kIdHighBitHands, nullptr, deferredView, models, binding, true,
-                    draw.history ? prevViewProjection : viewProjection);
+                    draw.history ? prevViewProjection : viewProjection,
+                    draw.history ? hudJitterNdc : nullptr);
                 if (FAILED(hr))
                     return hr;
                 continue;
@@ -553,6 +556,9 @@ public:
                 hud && !draw.history ? viewProjection : prevViewProjection,
                 sizeof constants.prevVp);
             constants.id = cursor;
+            // Without history both clips carry the same jitter.
+            if (hud && draw.history && hudJitterNdc)
+                std::memcpy(constants.pad, hudJitterNdc, 2 * sizeof(float));
             std::memcpy(constants.eyecup, draw.eyecup, sizeof constants.eyecup);
             UploadSlice constantsUpload{};
             hr = arena->constants(&constants, sizeof constants,
@@ -631,7 +637,7 @@ private:
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         const auto compile = [&](const char* entry, const char* profile,
             Microsoft::WRL::ComPtr<ID3DBlob>& code) {
-            return D3DCompile(source.data(), source.size(), "level_skin_pn_velocity",
+            return r5_shader::compile(source.data(), source.size(), "level_skin_pn_velocity",
                 nullptr, nullptr, entry, profile, flags, 0, &code, nullptr);
         };
         Microsoft::WRL::ComPtr<ID3DBlob> vs, hs, ds, ps;
@@ -656,7 +662,7 @@ private:
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16_FLOAT;
         desc.RTVFormats[1] = DXGI_FORMAT_UNKNOWN;
         desc.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
-        return device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pnVelocityPso_));
+        return r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&pnVelocityPso_));
     }
 
     // Rest-of-M1: velocity overlay pipeline (own root: two VS CBVs).
@@ -669,16 +675,16 @@ private:
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         const D3D_SHADER_MACRO hudDefines[] = {{"HUD_VELOCITY", "1"}, {nullptr, nullptr}};
         Microsoft::WRL::ComPtr<ID3DBlob> velocityVs, velocityPs, errors;
-        HRESULT hr = D3DCompile(level_object_velocity::source,
+        HRESULT hr = r5_shader::compile(level_object_velocity::source,
             sizeof(level_object_velocity::source) - 1,
             "level_object_velocity_shader.h", hud ? hudDefines : nullptr, nullptr, "VSSkin",
             "vs_5_0", flags, 0, &velocityVs, &errors);
         if (FAILED(hr) || !velocityVs)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_object_velocity::source,
+        hr = r5_shader::compile(level_object_velocity::source,
             sizeof(level_object_velocity::source) - 1,
-            "level_object_velocity_shader.h", nullptr, nullptr, "PSMain",
+            "level_object_velocity_shader.h", hud ? hudDefines : nullptr, nullptr, "PSMain",
             "ps_5_0", flags, 0, &velocityPs, &errors);
         if (FAILED(hr) || !velocityPs)
             return FAILED(hr) ? hr : E_FAIL;
@@ -687,7 +693,7 @@ private:
             D3D12_ROOT_PARAMETER params[2]{};
             params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
             params[0].Descriptor.ShaderRegister = 0;
-            params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+            params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL; // HUD PS reads the jitter
             params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
             params[1].Descriptor.ShaderRegister = 1;
             params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
@@ -739,7 +745,7 @@ private:
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16_FLOAT;
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&desc,
+        hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(&pipeline));
         return FAILED(hr) ? hr : (pipeline ? S_OK : E_FAIL);
     }
@@ -764,7 +770,7 @@ private:
             blend.BlendEnable = TRUE;
             blend.SrcBlend = blend.SrcBlendAlpha = D3D12_BLEND_SRC_ALPHA;
             blend.DestBlend = blend.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
-            const HRESULT hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pipeline));
+            const HRESULT hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&pipeline));
             if (FAILED(hr))
                 return hr;
         }
@@ -1032,7 +1038,7 @@ private:
         std::uint32_t idHighBit, std::vector<IssuedDraw>* issued,
         const float* deferredView, ModelCache* models,
         const level_model_surface::Binding* binding, bool hands,
-        const float* velocityPreviousVp = nullptr)
+        const float* velocityPreviousVp = nullptr, const float* velocityJitterNdc = nullptr)
     {
         static_assert((kMaxDraws & (kMaxDraws - 1)) == 0,
             "kMaxDraws must be a power of two");
@@ -1125,6 +1131,8 @@ private:
             deferredConstants.viewRotation[2][2] = deferredView[10];
             if (velocityPreviousVp)
             {
+                if (velocityJitterNdc)
+                    std::memcpy(deferredConstants.pad, velocityJitterNdc, 2 * sizeof(float));
                 level_skin::PnVelocityConstants motionConstants{deferredConstants, {}};
                 std::memcpy(motionConstants.previousVp, velocityPreviousVp,
                     sizeof motionConstants.previousVp);
@@ -1226,14 +1234,14 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_skin::source,
+        HRESULT hr = r5_shader::compile(level_skin::source,
             sizeof(level_skin::source) - 1, "level_skin_shader.h",
             nullptr, nullptr, "VSMain", "vs_5_0", flags, 0, &vs_,
             &errors);
         if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_skin::source,
+        hr = r5_shader::compile(level_skin::source,
             sizeof(level_skin::source) - 1, "level_skin_shader.h",
             nullptr, nullptr, "PSMain", "ps_5_0", flags, 0, &ps_,
             &errors);
@@ -1299,7 +1307,7 @@ private:
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         fillPipelineDesc(desc);
-        hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pso_));
+        hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&pso_));
         if (FAILED(hr) || !pso_)
         {
             root_.Reset();
@@ -1343,7 +1351,7 @@ private:
         const ModelInputLayout modelInput = skinModelInputLayout();
         fillModelPipelineDesc(desc, modelRoot_.Get(), modelVs_.Get(),
             modelPs_.Get(), modelInput.elements, modelInput.count);
-        hr = device->CreateGraphicsPipelineState(
+        hr = r5_shader::graphicsPipeline(device,
             &desc, IID_PPV_ARGS(&modelPso_));
         if (FAILED(hr) || !modelPso_)
         {
@@ -1353,7 +1361,7 @@ private:
         }
         D3D12_GRAPHICS_PIPELINE_STATE_DESC patchDesc = desc;
         fillModelPatchDesc(patchDesc, modelHs_.Get(), modelDs_.Get());
-        hr = device->CreateGraphicsPipelineState(
+        hr = r5_shader::graphicsPipeline(device,
             &patchDesc, IID_PPV_ARGS(&modelPatchPso_));
         if (FAILED(hr) || !modelPatchPso_)
         {

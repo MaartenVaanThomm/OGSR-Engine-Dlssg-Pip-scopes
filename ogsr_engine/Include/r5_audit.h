@@ -6,6 +6,7 @@
 // statically into xrEngine.exe. Implementation: Layers/xrRenderDX10/r5_audit.cpp.
 // Without -r5_audit every entry point is a flag test and nothing is hooked.
 
+#include <atomic>
 #include <cstdint>
 
 namespace r5_audit
@@ -38,6 +39,8 @@ bool noLegacyRequested(); // true iff exact -r5_no_legacy is present
 // True iff exact -r5_native_only is present. This is the real 2G cutover;
 // -r5_no_legacy remains the earlier CPU-only probe.
 bool nativeOnlyRequested();
+// Set by the engine while a text overlay or the console is on screen.
+inline std::atomic<bool> textOverlay{false};
 // true iff exact -r5_audit, -r5_no_legacy, -r5_native, -level_live and
 // -level_live_no_import are all present and selectionOk (no conflict/invalid).
 bool noLegacyFlagsValid(bool selectionOk);

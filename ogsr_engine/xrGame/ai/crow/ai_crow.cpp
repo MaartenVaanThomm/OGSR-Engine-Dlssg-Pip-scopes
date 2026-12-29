@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "../../../Include/r5_diag_gate.h"
 #include "../../physicsshell.h"
 #include "ai_crow.h"
 #include "../../hudmanager.h"
@@ -64,8 +65,8 @@ xr_vector<CAI_Crow*> r5_crows; // spawned crows; main thread only
 
 bool r5_crow_active()
 {
-    static const bool asked = pipdlssg::PipHasCommandToken(Core.Params, "-r5_crow") &&
-        pipdlssg::PipHasCommandToken(Core.Params, "-r5_sfresh");
+    static const bool asked = r5_diag_gate::has("-r5_crow") &&
+        r5_diag_gate::has("-r5_sfresh");
     return asked && ImmersionReplay::ReferenceActive();
 }
 } // namespace
@@ -92,9 +93,9 @@ void R5CrowStep()
     if (!announced)
     {
         announced = true;
-        if (pipdlssg::PipHasCommandToken(Core.Params, "-r5_crow"))
+        if (r5_diag_gate::has("-r5_crow"))
             Msg("R5CROW armed=%d sfresh=%d reference=%d", r5_crow_active() ? 1 : 0,
-                pipdlssg::PipHasCommandToken(Core.Params, "-r5_sfresh") ? 1 : 0, ImmersionReplay::ReferenceActive() ? 1 : 0);
+                r5_diag_gate::has("-r5_sfresh") ? 1 : 0, ImmersionReplay::ReferenceActive() ? 1 : 0);
     }
     const float dt = Device.fTimeDelta;
     if (!r5_crow_active() || dt <= EPS_S)

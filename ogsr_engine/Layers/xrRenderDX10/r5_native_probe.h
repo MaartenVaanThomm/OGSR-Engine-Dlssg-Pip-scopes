@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 #include <cstdlib>
 
 // r5_native_probe.h — per-frame native memory exercise (N1 milestone 2).
@@ -62,7 +63,7 @@ public:
     static UINT64 arenaBytes()
     {
         char value[32]{};
-        const DWORD n = GetEnvironmentVariableA("OGSR_R5_ARENA_KB", value, sizeof value);
+        const DWORD n = r5_diag_gate::envA("OGSR_R5_ARENA_KB", value, sizeof value);
         const UINT64 kib = n > 0 && n < sizeof value ? std::strtoull(value, nullptr, 10) : 0;
         return kib >= 64 ? kib * 1024ull : kArenaBytes;
     }

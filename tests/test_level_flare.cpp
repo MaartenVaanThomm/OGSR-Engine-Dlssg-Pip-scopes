@@ -56,3 +56,24 @@ TEST(LevelFlare, BlackSunOrZeroBlendKeepsTheBasePass)
     lens.blend = 0.f;
     CHECK(!level_flare::lensVisible(lens));
 }
+
+// M4 B9: one decode per name, failures included, until the next level.
+TEST(LevelFlareCache, FailureIsDecodedOnceAndForgottenAtLevelChange)
+{
+    level_flare::LoadCache<int> cache;
+    int decodes = 0;
+    bool present = false;
+    const auto load = [&]() -> std::shared_ptr<const int> {
+        ++decodes;
+        return present ? std::make_shared<const int>(7) : nullptr;
+    };
+    for (int frame = 0; frame < 100; ++frame)
+        CHECK(!cache.get("fx\\missing", load));
+    CHECK_EQ(decodes, 1);
+    present = true;
+    cache.forgetFailures();
+    CHECK(cache.get("fx\\missing", load) != nullptr); // a later hit
+    cache.forgetFailures();                             // successes stay
+    CHECK(cache.get("fx\\missing", load) != nullptr);
+    CHECK_EQ(decodes, 2);
+}

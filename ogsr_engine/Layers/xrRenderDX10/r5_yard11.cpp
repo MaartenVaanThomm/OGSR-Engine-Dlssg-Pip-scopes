@@ -4,6 +4,7 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include "r5_yard.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5 {
 namespace {
@@ -35,8 +36,8 @@ HRESULT init(ID3D11Device* device, UINT w, UINT h)
     YARD_CHECK(buffer(D3D11_BIND_INDEX_BUFFER, UINT(mesh.indices.size()*4), mesh.indices.data(), &s.ib));
     YARD_CHECK(buffer(D3D11_BIND_CONSTANT_BUFFER, 80, nullptr, &s.camera));
     ComPtr<ID3DBlob> v,p;
-    YARD_CHECK(D3DCompile(yard::shader,sizeof(yard::shader)-1,nullptr,nullptr,nullptr,"VSMain","vs_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&v,nullptr));
-    YARD_CHECK(D3DCompile(yard::shader,sizeof(yard::shader)-1,nullptr,nullptr,nullptr,"PSMain","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&p,nullptr));
+    YARD_CHECK(r5_shader::compile(yard::shader,sizeof(yard::shader)-1,nullptr,nullptr,nullptr,"VSMain","vs_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&v,nullptr));
+    YARD_CHECK(r5_shader::compile(yard::shader,sizeof(yard::shader)-1,nullptr,nullptr,nullptr,"PSMain","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&p,nullptr));
     YARD_CHECK(device->CreateVertexShader(v->GetBufferPointer(),v->GetBufferSize(),nullptr,&s.vs));
     YARD_CHECK(device->CreatePixelShader(p->GetBufferPointer(),p->GetBufferSize(),nullptr,&s.ps));
     const D3D11_INPUT_ELEMENT_DESC elements[] = {

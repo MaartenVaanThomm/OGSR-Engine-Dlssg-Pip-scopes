@@ -143,6 +143,7 @@
     <ClCompile Include="arc_db.cpp" />
     <ClCompile Include="arc_sqfs.cpp" />
     <ClCompile Include="FTimer.cpp" />
+    <ClCompile Include="r5_timing.cpp" />
     <ClCompile Include="stacktrace_collector.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>

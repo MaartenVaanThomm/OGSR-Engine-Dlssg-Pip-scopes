@@ -12,6 +12,7 @@
 #include "ftreevisual.h"
 #include "ParticleGroup.h"
 #include "ParticleEffect.h"
+#include "../../Include/r5_timing.h"
 
 void fix_name(const char* name, string_path& low_name)
 {
@@ -95,6 +96,7 @@ dxRender_Visual* CModelPool::Instance_Duplicate(dxRender_Visual* V)
 
 dxRender_Visual* CModelPool::Instance_Load(LPCSTR N, BOOL allow_register)
 {
+    r5_timing::Span span("model_load", N);
     string_path fn;
     string_path name;
 

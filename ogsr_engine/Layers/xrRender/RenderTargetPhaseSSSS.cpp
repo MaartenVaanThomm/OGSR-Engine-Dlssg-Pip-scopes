@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "../xrRenderPC_R4/r4_attachment_dump.h"
 
 #include <wrl/client.h>
@@ -119,7 +120,7 @@ void CRenderTarget::PhaseSSSS(CBackend& cmd_list)
         {
             static const bool hasPostBoundsArg = []() {
                 int argc = 0;
-                auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+                auto argv = r5_diag_gate::argv(&argc);
                 if (!argv)
                     return false;
                 bool found = false;

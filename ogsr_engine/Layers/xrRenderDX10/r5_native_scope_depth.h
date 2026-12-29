@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 #include "r5_native_arena.h"
 #include "../../Include/level_scope_depth.h"
@@ -10,6 +11,7 @@
 #include <iterator>
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -22,7 +24,7 @@ public:
     {
         static const bool enabled = [] {
             wchar_t value[2]{};
-            return GetEnvironmentVariableW(L"OGSR_N8_SCOPE_DEPTH", value, 2) != 1 || value[0] != L'0';
+            return r5_diag_gate::envW(L"OGSR_N8_SCOPE_DEPTH", value, 2) != 1 || value[0] != L'0';
         }();
         return enabled;
     }
@@ -140,11 +142,11 @@ private:
         using level_scope_depth_shader::source;
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> vs, ps;
-        hr = D3DCompile(source, sizeof(source) - 1, "level_scope_depth_shader.h", nullptr, nullptr,
+        hr = r5_shader::compile(source, sizeof(source) - 1, "level_scope_depth_shader.h", nullptr, nullptr,
             "VSMain", "vs_5_0", flags, 0, vs.GetAddressOf(), nullptr);
         if (FAILED(hr))
             return hr;
-        hr = D3DCompile(source, sizeof(source) - 1, "level_scope_depth_shader.h", nullptr, nullptr,
+        hr = r5_shader::compile(source, sizeof(source) - 1, "level_scope_depth_shader.h", nullptr, nullptr,
             "PSMain", "ps_5_0", flags, 0, ps.GetAddressOf(), nullptr);
         if (FAILED(hr))
             return hr;
@@ -179,7 +181,7 @@ private:
         desc.NumRenderTargets = 0;
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
-        hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(pso_.GetAddressOf()));
+        hr = r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(pso_.GetAddressOf()));
         if (SUCCEEDED(hr))
             root_ = std::move(root);
         return hr;

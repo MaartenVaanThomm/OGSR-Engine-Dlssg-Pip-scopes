@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 // N7 M4 native level wallmarks. Header-only D3D12 pass over the frozen B
 // stream. CPU compile uses strict O3; reflection pins every resource before
@@ -32,6 +33,7 @@
 #include "r5_native_textures.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -437,10 +439,10 @@ private:
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
         // Native-only matches R4's normal order; hybrid keeps its M1 output.
         const D3D_SHADER_MACRO r4Order[] = {{"R4_NORMAL_ORDER", "1"}, {nullptr, nullptr}};
-        const HRESULT hr = D3DCompile(level_wallmark::source,
+        const HRESULT hr = r5_shader::compile(level_wallmark::source,
             sizeof(level_wallmark::source) - 1,
             "level_wallmark_shader.h",
-            r5_audit::nativeOnlyRequested() && !std::strstr(GetCommandLineA(), "-m3_omit_wmorder") ? r4Order : nullptr, nullptr, entry, profile,
+            r5_audit::nativeOnlyRequested() && !r5_diag_gate::has("-m3_omit_wmorder") ? r4Order : nullptr, nullptr, entry, profile,
             flags, 0, &out, &errors);
         if (FAILED(hr) || !out || out->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
@@ -691,7 +693,7 @@ private:
         desc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
-        const HRESULT hr = device->CreateGraphicsPipelineState(
+        const HRESULT hr = r5_shader::graphicsPipeline(device,
             &desc, IID_PPV_ARGS(&out));
         return FAILED(hr) || !out
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;

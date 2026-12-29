@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../../xr_3da/environment.h"
 #include "../../xr_3da/xr_efflensflare.h"
@@ -18,7 +19,7 @@ bool r4_pp_trace_enabled()
 {
     static const bool enabled = []() {
         int argc = 0;
-        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        auto argv = r5_diag_gate::argv(&argc);
         bool found = false;
         if (argv)
         {
@@ -483,7 +484,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         const bool dumpPostBounds = r4dump::selected() && []() {
             static const bool enabled = []() {
                 int argc = 0;
-                auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+                auto argv = r5_diag_gate::argv(&argc);
                 bool found = false;
                 if (argv)
                 {
@@ -570,7 +571,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             const bool dumpLens = pip_ready && r4dump::selected() && []() {
                 static const bool enabled = []() {
                     int argc = 0;
-                    auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+                    auto argv = r5_diag_gate::argv(&argc);
                     bool found = false;
                     if (argv)
                     {

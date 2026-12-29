@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/r5_diag_gate.h"
 #include "igame_level.h"
 #include "igame_persistent.h"
 
@@ -277,7 +278,7 @@ void rigidEnsureGate()
     std::call_once(rigidGateFlag, [] {
         rigidGateParsed = true;
         int argc = 0;
-        if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        if (auto* argv = r5_diag_gate::argv(&argc))
         {
             for (int i = 1; i < argc; ++i)
             {
@@ -345,7 +346,7 @@ void handsEnsureGate()
 {
     std::call_once(handsGateFlag, [] {
         int argc = 0;
-        if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        if (auto* argv = r5_diag_gate::argv(&argc))
         {
             for (int i = 1; i < argc; ++i)
             {
@@ -431,7 +432,7 @@ void equipmentEnsureGate()
 {
     std::call_once(equipmentGateFlag, [] {
         int argc = 0;
-        if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        if (auto* argv = r5_diag_gate::argv(&argc))
         {
             for (int i = 1; i < argc; ++i)
             {
@@ -550,7 +551,7 @@ void CObjectList::net_Register(CObject* O)
 
     map_NETID[id] = O;
 
-    if (logAdd)
+    if (logAdd && r5_diag_gate::frameLog())
         Msg("LEVELACTOR %u add %u %u", Device.dwFrame, static_cast<unsigned>(id), addLifetime);
 }
 
@@ -577,7 +578,7 @@ void CObjectList::net_Unregister(CObject* O)
         else if (rigidOwner[id] == O)
             rigidOwner[id] = nullptr;
         map_NETID[id] = nullptr;
-        if (logRemove)
+        if (logRemove && r5_diag_gate::frameLog())
             Msg("LEVELACTOR %u remove %u %u", Device.dwFrame, static_cast<unsigned>(id), removeLifetime);
     }
 }

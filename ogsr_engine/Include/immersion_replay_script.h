@@ -214,10 +214,10 @@ inline bool TakeArgument(std::string_view& text, std::string_view& arg)
     return true;
 }
 
-inline std::string WithoutReplayOption(std::string_view command)
+// [from, to) of "-immersion_replay <file>" in the command line, to == command.size() when nothing
+// follows; {npos, npos} when there is no replay option.
+inline std::pair<std::size_t, std::size_t> ReplayOptionRange(std::string_view command)
 {
-    // Legacy startup forwards the whole command-line suffix to the console. Remove only
-    // the replay option and its file so it can appear on either side of -load or -start.
     auto rest = command;
     std::string_view arg;
     while (!rest.empty())
@@ -229,15 +229,26 @@ inline std::string WithoutReplayOption(std::string_view command)
         {
             if (!rest.starts_with('-'))
                 TakeArgument(rest, arg);
-            std::string result{Trim(command.substr(0, tail.data() - command.data()))};
-            if (!rest.empty())
-            {
-                result += ' ';
-                result += rest;
-            }
-            return result;
+            const std::size_t from = static_cast<std::size_t>(tail.data() - command.data());
+            return {from, rest.empty() ? command.size() : static_cast<std::size_t>(rest.data() - command.data())};
         }
     }
-    return std::string{command};
+    return {std::string_view::npos, std::string_view::npos};
+}
+
+inline std::string WithoutReplayOption(std::string_view command)
+{
+    // Legacy startup forwards the whole command-line suffix to the console. Remove only
+    // the replay option and its file so it can appear on either side of -load or -start.
+    const auto [from, to] = ReplayOptionRange(command);
+    if (from == std::string_view::npos)
+        return std::string{command};
+    std::string result{Trim(command.substr(0, from))};
+    if (to < command.size())
+    {
+        result += ' ';
+        result += command.substr(to);
+    }
+    return result;
 }
 } // namespace immersion_replay

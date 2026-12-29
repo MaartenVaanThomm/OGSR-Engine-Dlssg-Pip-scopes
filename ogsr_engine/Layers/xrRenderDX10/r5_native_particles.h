@@ -41,6 +41,7 @@
 #include "r5_native_transparent.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -1051,7 +1052,7 @@ private:
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
         desc.SampleDesc.Count = 1;
         const HRESULT hr =
-            device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&out));
+            r5_shader::graphicsPipeline(device, &desc, IID_PPV_ARGS(&out));
         return FAILED(hr) || !out ? (FAILED(hr) ? hr : E_FAIL) : S_OK;
     }
 
@@ -1121,7 +1122,7 @@ private:
             D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        const HRESULT hr = D3DCompile(level_particle_shader::source,
+        const HRESULT hr = r5_shader::compile(level_particle_shader::source,
             sizeof(level_particle_shader::source) - 1,
             "level_particle_shader.h", nullptr, nullptr, entry, profile,
             flags, 0, &out, &errors);
@@ -1458,7 +1459,7 @@ private:
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
-        const HRESULT hr = device->CreateGraphicsPipelineState(
+        const HRESULT hr = r5_shader::graphicsPipeline(device,
             &desc, IID_PPV_ARGS(&out));
         return FAILED(hr) || !out
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;
@@ -1527,7 +1528,7 @@ private:
         desc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
-        const HRESULT hr = device->CreateGraphicsPipelineState(
+        const HRESULT hr = r5_shader::graphicsPipeline(device,
             &desc, IID_PPV_ARGS(&out));
         return FAILED(hr) || !out
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;

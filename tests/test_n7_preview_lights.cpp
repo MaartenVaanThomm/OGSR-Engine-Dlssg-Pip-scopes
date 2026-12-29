@@ -121,35 +121,27 @@ TEST(N7LightBudget, MixedTailMatchesLightingValidator)
     CHECK(s.lights.at(78).kind == Kind::Spot && s.lights.at(78).range == 12);
 }
 
-TEST(N7LightBudget, RejectBrokenCubesAndWrongTypes)
+// View culling removes cube faces (lead 408), so a face with another source or
+// order starts its own group instead of failing the view.
+TEST(N7LightBudget, RejectUnshadowedMissingAndWrongTypes)
 {
     BudgetFixture f;
     f.spots(80);
     f.cube();
     Candidate* last = f.list.back();
     const auto original = *last;
+    f.list.pop_back();
+    CHECK(f.plan() && f.keep == 80);
+    f.list.push_back(last);
     last->position.y += 1;
-    CHECK(!f.plan());
-    *last = original;
-    last->color.b = 0;
-    CHECK(!f.plan());
-    *last = original;
-    last->range = 9;
-    CHECK(!f.plan());
+    CHECK(f.plan() && f.keep == 80);
     *last = original;
     last->flags.bShadow = false;
     CHECK(!f.plan());
     *last = original;
-    last->direction.z = 1;
-    CHECK(!f.plan());
-    *last = original;
-    last->flags.type = spot;
-    CHECK(!f.plan());
     f.list.back() = nullptr;
     CHECK(!f.plan());
-    f.list.pop_back();
-    CHECK(!f.plan());
-    f.list.resize(81);
-    f.list.back()->flags.type = 99;
+    f.list.back() = last;
+    last->flags.type = 99;
     CHECK(!f.plan());
 }

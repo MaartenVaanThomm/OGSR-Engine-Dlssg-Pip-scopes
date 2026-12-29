@@ -60,10 +60,12 @@
 #include <vector>
 
 #include "../../Include/level_ui.h"
+#include "../../Include/level_ui_cache.h"
 #include "../../Include/level_ui_shader.h"
 #include "r5_native_shader.h"
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -135,6 +137,11 @@ public:
             // frame must never accumulate across frames on one slot.
             s.staging.clear();
             s.movies.clear();
+            s.held.clear();
+            // Textures whose image the CPU cache dropped or replaced retire
+            // here; a slot still in flight holds its own reference.
+            ++frame_;
+            cache_.eraseIf([](const CacheEntry& entry) { return entry.source.expired(); });
             hr = ensureSlotHeaps(device, s);
             if (FAILED(hr))
                 return hr;
@@ -230,6 +237,7 @@ public:
                     device->CreateShaderResourceView(texture.Get(), &srv, cpu);
                     try
                     {
+                        s.held.push_back(texture);
                         srvMap_.emplace_back(texture.Get(), srvCount_);
                     }
                     catch (...)
@@ -454,7 +462,6 @@ public:
             srvMap_.clear();
             issued_.clear();
             cache_.clear();
-            cacheBytes_ = 0;
             for (Slot& s : slots_)
             {
                 s.srvHeap.Reset();
@@ -515,14 +522,15 @@ private:
     static_assert(offsetof(level_ui::Vertex, color) == 8, "COLOR0 must sit at 8");
     static_assert(offsetof(level_ui::Vertex, u) == 12, "TEXCOORD0 must sit at 12");
 
+    // The CPU cache owns the image; this entry only watches it, so that cache
+    // can drop it (M4 A7). The key is not reused while the watch exists.
     struct CacheEntry
     {
-        const level_ui::Image* key = nullptr;
-        std::shared_ptr<const level_ui::Image> keep;
+        std::weak_ptr<const level_ui::Image> source;
         Microsoft::WRL::ComPtr<ID3D12Resource> resource;
         std::uint32_t width = 0;
         std::uint32_t height = 0;
-        UINT64 bytes = 0;
+        std::uint64_t frame = 0; // last frame that bound it
     };
 
     struct MovieEntry
@@ -548,6 +556,8 @@ private:
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT afterFootprint{};
         std::vector<MovieEntry> movies;
         std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> staging;
+        // Every texture this slot's list binds, until the slot is reused.
+        std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> held;
         UINT srvStride = 0;
         std::uint32_t width = 0;
         std::uint32_t height = 0;
@@ -583,6 +593,7 @@ private:
         s.vbBytes = 0;
         s.movies.clear();
         s.staging.clear();
+        s.held.clear();
         s.width = 0;
         s.height = 0;
         s.sampled = false;
@@ -596,13 +607,13 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_ui::source, sizeof(level_ui::source) - 1,
+        HRESULT hr = r5_shader::compile(level_ui::source, sizeof(level_ui::source) - 1,
             "level_ui_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &vs_, &errors);
         if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
             return poison(FAILED(hr) ? hr : E_FAIL);
         errors.Reset();
-        hr = D3DCompile(level_ui::source, sizeof(level_ui::source) - 1,
+        hr = r5_shader::compile(level_ui::source, sizeof(level_ui::source) - 1,
             "level_ui_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &ps_, &errors);
         if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)
@@ -780,7 +791,7 @@ private:
         desc.SampleDesc.Count = 1;
         desc.SampleDesc.Quality = 0;
         Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
-        const HRESULT hr = device->CreateGraphicsPipelineState(&desc,
+        const HRESULT hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(&pso));
         if (FAILED(hr) || !pso)
         {
@@ -979,26 +990,24 @@ private:
         out.Reset();
         if (!image)
             return poison(E_INVALIDARG);
-        for (const CacheEntry& entry : cache_)
+        if (CacheEntry* entry = cache_.find(image.get()); entry && !entry->source.expired())
         {
-            if (entry.key == image.get())
+            if (entry->width != image->width || entry->height != image->height ||
+                !entry->resource)
             {
-                if (entry.width != image->width || entry.height != image->height ||
-                    !entry.resource)
-                {
-                    return poison(E_FAIL); // immutable: must never differ
-                }
-                out = entry.resource;
-                return S_OK;
+                return poison(E_FAIL); // immutable: must never differ
             }
+            entry->frame = frame_;
+            out = entry->resource;
+            return S_OK;
         }
         UINT64 bytes = 0;
         HRESULT hr = checkImage(*image, sample, bytes);
         if (FAILED(hr))
             return poison(hr);
-        if (cache_.size() >= kMaxTextures)
-            return poison(E_OUTOFMEMORY);
-        if (bytes > kMaxCacheBytes - cacheBytes_)
+        // Only a single frame that binds more than the whole budget stops here.
+        if (!cache_.reserve(1, bytes,
+                [this](const CacheEntry& entry) { return entry.frame != frame_; }))
             return poison(E_OUTOFMEMORY);
         Microsoft::WRL::ComPtr<ID3D12Resource> texture;
         hr = uploadTexture(device, list, image->width, image->height,
@@ -1008,19 +1017,17 @@ private:
         try
         {
             CacheEntry entry;
-            entry.key = image.get();
-            entry.keep = image; // shared ownership: key stays valid
+            entry.source = image;
             entry.resource = texture;
             entry.width = image->width;
             entry.height = image->height;
-            entry.bytes = bytes;
-            cache_.push_back(std::move(entry));
+            entry.frame = frame_;
+            cache_.insert(image.get(), std::move(entry), bytes);
         }
         catch (...)
         {
             return poison(E_OUTOFMEMORY);
         }
-        cacheBytes_ += bytes;
         out = texture;
         return S_OK;
     }
@@ -1385,8 +1392,8 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     Microsoft::WRL::ComPtr<ID3D12Resource> dummy_;
     std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> dummyStaging_;
-    std::vector<CacheEntry> cache_;
-    UINT64 cacheBytes_ = 0;
+    level_ui_cache::Cache<const level_ui::Image*, CacheEntry> cache_{kMaxTextures, kMaxCacheBytes};
+    std::uint64_t frame_ = 0;
     Slot slots_[kUiSlots]{};
     std::vector<std::uint32_t> issued_;
     std::vector<std::pair<ID3D12Resource*, UINT>> srvMap_;

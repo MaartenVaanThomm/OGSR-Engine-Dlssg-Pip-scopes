@@ -248,3 +248,48 @@ TEST(LevelFrame, RecordNamesACameraCutOnlyWhenItDroppedHistory) {
     CHECK(s.begin(ViewId::Main, 5, 16, 8, r, error));
     CHECK(!r.cameraCut && !r.historyValid);
 }
+
+TEST(LevelFrame, DroppedHistoryIsInvalidOnceAndKeepsExposure) {
+    using namespace level_frame;
+    Sequencer s;
+    s.keepExposure(true);
+    Record r{};
+    std::string error;
+    CHECK(s.begin(ViewId::Main, 1, 8, 8, r, error));
+    CHECK(s.setExposure(ViewId::Main, r.generation, .5f, error));
+    s.commitPresented(ViewId::Main, true);
+    CHECK(s.begin(ViewId::Main, 2, 8, 8, r, error));
+    CHECK(r.historyValid);
+    const auto exposureGeneration = r.exposureGeneration;
+    s.commitPresented(ViewId::Main, true);
+    s.dropHistory(ViewId::Main); // menu frames present no scene
+    s.dropHistory(ViewId::Main);
+    CHECK(s.begin(ViewId::Main, 9, 8, 8, r, error));
+    CHECK(!r.historyValid && !r.cameraCut);
+    CHECK_EQ(r.exposureGeneration, exposureGeneration);
+    CHECK(r.exposureRecorded);
+    s.commitPresented(ViewId::Main, true);
+    CHECK(s.begin(ViewId::Main, 10, 8, 8, r, error));
+    CHECK(r.historyValid);
+}
+
+TEST(LevelFrame, ClipJitterMovesNdcByTheOffsetAndKeepsHandsProjectionShape) {
+    // HUD projection layout: words 12, 13, 15 zero, unit w axis.
+    float m[16] = {1.2f, 0, 0, 0, 0, 1.6f, 0, 0, 0, 0, 1.f, 1.f, 0, 0, -.005f, 0};
+    float j[16];
+    std::memcpy(j, m, sizeof j);
+    level_frame::jitterClip(j, .01f, -.02f);
+    CHECK(j[12] == 0.f && j[13] == 0.f && j[15] == 0.f);
+    CHECK(j[3] == m[3] && j[7] == m[7] && j[11] == m[11] && j[14] == m[14]);
+    const float p[4] = {.3f, -.2f, 2.f, 1.f};
+    const auto ndc = [&p](const float v[16], int axis) {
+        float c = 0.f, w = 0.f;
+        for (int k = 0; k < 4; ++k) {
+            c += p[k] * v[k * 4 + axis];
+            w += p[k] * v[k * 4 + 3];
+        }
+        return c / w;
+    };
+    CHECK(std::fabs(ndc(j, 0) - ndc(m, 0) - .01f) < 1e-6f);
+    CHECK(std::fabs(ndc(j, 1) - ndc(m, 1) + .02f) < 1e-6f);
+}

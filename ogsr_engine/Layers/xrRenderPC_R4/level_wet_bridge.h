@@ -2,6 +2,7 @@
 // the constants of CRenderTarget::draw_rain. Author: Claude Sonnet 5.6.
 // -level_wet_omit: the omit negative (harvest runs, the passes are not recorded).
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 #include "level_shadow_bridge.h"
 #include "level_storm_bridge.h"
@@ -18,7 +19,7 @@ namespace level_wet_bridge
 // when R4 would not wet surfaces, or on a named skip.
 inline void harvest(CRender& renderer, render_rain& rain, u32 dev, u32 play, bool pip)
 {
-    static const bool omit = std::wcsstr(GetCommandLineW(), L"-level_wet_omit") != nullptr;
+    static const bool omit = r5_diag_gate::has("-level_wet_omit");
     level_storm_bridge::pendingWet.reset();
     static bool skipLogged = false;
     const auto skip = [&](const char* reason) {
@@ -30,11 +31,22 @@ inline void harvest(CRender& renderer, render_rain& rain, u32 dev, u32 play, boo
     rain.init(); // R4's gate: r3_dynamic_wet_surfaces and nonzero rain/wetness
     if (!rain.o.active)
         return;
+    // Parks the phase on every way out, as R4's sync() does each frame: nothing else syncs r_rain in native mode,
+    // and a phase left active makes reset_native() render on the released context. last_active stays.
+    struct Park
+    {
+        CRender& renderer;
+        render_rain& rain;
+        ~Park()
+        {
+            renderer.release_context(rain.context_id);
+            rain.o.active = false;
+        }
+    } const park{renderer, rain};
     const level_gloss_loader::State& gloss = level_gloss_loader::state();
     auto& env = g_pGamePersistent->Environment();
-    if (!gloss.windArmed || gloss.windImage == level_gloss::unused || !env.CurrentEnv)
+    if ((!gloss.windNone && (!gloss.windArmed || gloss.windImage == level_gloss::unused)) || !env.CurrentEnv)
     {
-        renderer.release_context(rain.context_id);
         skip("wind_not_loaded");
         return;
     }
@@ -43,6 +55,7 @@ inline void harvest(CRender& renderer, render_rain& rain, u32 dev, u32 play, boo
     wet->generation = level_live_bridge::state().generation;
     wet->edge = std::min<u32>(renderer.o.rain_smapsize, level_local::kPreviewMaxEdge);
     wet->wind.image = gloss.windImage;
+    wet->wind.none = gloss.windNone;
     wet->wind.direction = env.CurrentEnv->wind_direction;
     wet->wind.velocity = env.CurrentEnv->wind_velocity;
     wet->wind.anim[0] = env.wind_anim.x;
@@ -59,10 +72,9 @@ inline void harvest(CRender& renderer, render_rain& rain, u32 dev, u32 play, boo
     uint32_t pending = 0;
     // R4 render_rain draws the map without tree crowns: leaves do not keep rain off.
     // -level_wet_branches: the negative, crowns cast as before.
-    static const bool branches = std::wcsstr(GetCommandLineW(), L"-level_wet_branches") != nullptr;
+    static const bool branches = r5_diag_gate::has("-level_wet_branches");
     const bool collected = level_shadow_bridge::collectShadowGraph(graph, rain.context_id, combine,
         wet->wind.image, dev, play, pip, wet->map, pending, true, true, !branches);
-    renderer.release_context(rain.context_id);
     if (!collected)
     {
         skip("rain_map_caster_unsupported"); // the LEVELLOCALREJECT row above names it
@@ -104,7 +116,8 @@ inline void harvest(CRender& renderer, render_rain& rain, u32 dev, u32 play, boo
     c.range[1] = ps_r3_dyn_wet_surf_far;
     c.range[2] = wet->ripples ? 1.f : 0.f;
 
-    Msg("LEVELWET %u %u %s draws=%u trees=%u models=%u edge=%u wetness=%.3f ripples=%u", dev, play,
+    if (r5_diag_gate::frameLog())
+        Msg("LEVELWET %u %u %s draws=%u trees=%u models=%u edge=%u wetness=%.3f ripples=%u", dev, play,
         pip ? "pip" : "main", static_cast<u32>(wet->map.statics.size()), wet->map.treeBatches, wet->map.dynamic,
         wet->edge, env.wetness_factor, wet->ripples ? 1u : 0u);
     level_storm_bridge::pendingWet = std::move(wet);
@@ -114,7 +127,7 @@ inline void harvest(CRender& renderer, render_rain& rain, u32 dev, u32 play, boo
 template <class List>
 inline void harvestPuddles(const List& list, CFrustum& frustum, float rangeSqr, u32 dev, u32 play, bool pip)
 {
-    static const bool omit = std::wcsstr(GetCommandLineW(), L"-level_puddles_omit") != nullptr;
+    static const bool omit = r5_diag_gate::has("-level_puddles_omit");
     level_storm_bridge::pendingPuddles.reset();
     auto& env = g_pGamePersistent->Environment();
     if (omit || !ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) || fis_zero(env.wetness_factor) || !env.CurrentEnv)
@@ -180,7 +193,8 @@ inline void harvestPuddles(const List& list, CFrustum& frustum, float rangeSqr, 
     set(c.fogParams, -desc.fog_near * range, desc.fog_near, desc.fog_far, range);
     set(c.fogColor, desc.fog_color.x, desc.fog_color.y, desc.fog_color.z, desc.rain_density);
 
-    Msg("LEVELPUDDLES %u %u %s count=%u wetness=%.3f", dev, play, pip ? "pip" : "main",
+    if (r5_diag_gate::frameLog())
+        Msg("LEVELPUDDLES %u %u %s count=%u wetness=%.3f", dev, play, pip ? "pip" : "main",
         static_cast<u32>(result->items.size()), env.wetness_factor);
     level_storm_bridge::pendingPuddles = std::move(result);
 }

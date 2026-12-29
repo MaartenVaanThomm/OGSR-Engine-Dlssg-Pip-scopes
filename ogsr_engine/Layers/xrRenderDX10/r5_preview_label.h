@@ -27,7 +27,6 @@ public:
         if (pixels_)
             return x_ + layout_.Footprint.Width <= desc.Width && y_ + layout_.Footprint.Height <= desc.Height;
         const auto scale = [&](int v) { return MulDiv(v, static_cast<int>(desc.Height), 1440); };
-        x_ = scale(8);
         y_ = scale(4);
         const int h = scale(46);
 #if defined(OGSR_PRIVATE_N8_B5_LABEL)
@@ -46,6 +45,8 @@ public:
         SIZE size{};
         const bool measured = oldFont && GetTextExtentPoint32W(dc, text, chars, &size);
         const int w = size.cx + 2 * scale(14);
+        // Top centre: the HUD and the stats overlays keep their text at the sides.
+        x_ = w < static_cast<int>(desc.Width) ? static_cast<UINT>((desc.Width - w) / 2) : 0u;
         BITMAPINFO info{};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
         info.bmiHeader.biWidth = w;

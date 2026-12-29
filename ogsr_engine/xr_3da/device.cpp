@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/r5_diag_gate.h"
 #include "../Include/r5_audit.h"
 #include "../Include/window_mode.h"
 #include "../xrGame/ImmersionReplay.h"
@@ -16,6 +17,7 @@
 #include "XR_IOConsole.h"
 #include "xr_ioc_cmd.h"
 #include "../xrGame/embedded_editor/embedded_editor_main.h"
+#include "../Include/r5_timing.h"
 
 //#define LOG_SECOND_THREAD_STATS
 
@@ -222,10 +224,11 @@ struct _SoundRender : public pureFrame
 
 void CRenderDevice::on_idle()
 {
+    r5_timing::frame(dwFrame); // loading frames have no FrameMove
 #if defined(OGSR_PRIVATE_FAULT)
     // Private fault build only: a replay cannot send Shift+F10, so this token
     // presses it once through the editor's own key handler.
-    static bool editorFault = std::strstr(GetCommandLineA(), "-level_editor_fault") != nullptr;
+    static bool editorFault = r5_diag_gate::has("-level_editor_fault");
     if (editorFault && dwFrame >= 400)
     {
         CImGuiEditor::Get().Editor_KeyPress(DIK_F10);
@@ -278,6 +281,7 @@ void CRenderDevice::on_idle()
 
         // if (b_is_Active)
         {
+            r5_timing::Span span("frame_move", nullptr, r5_timing::Kind::Phase);
             FrameMove();
         }
 
@@ -288,7 +292,10 @@ void CRenderDevice::on_idle()
             return;
         }
 
-        OnCameraUpdated(false);
+        {
+            r5_timing::Span span("camera", nullptr, r5_timing::Kind::Phase);
+            OnCameraUpdated(false);
+        }
 
         const auto SecondThreadStartTime = std::chrono::high_resolution_clock::now();
 
@@ -304,6 +311,7 @@ void CRenderDevice::on_idle()
 
             {
                 ZoneScopedN("seqParallel");
+                r5_timing::Span span("parallel", nullptr, r5_timing::Kind::Phase);
 
                 auto size = seqParallel.size();
                 while (size > 0)
@@ -324,6 +332,7 @@ void CRenderDevice::on_idle()
 
             {
                 ZoneScopedN("seqFrameMT");
+                r5_timing::Span span("frame_mt", nullptr, r5_timing::Kind::Phase);
 
                 seqFrameMT.Process(rp_Frame); // only PHWorld and NetProcessor
             }
@@ -339,10 +348,15 @@ void CRenderDevice::on_idle()
         {
             ZoneScopedN("DoRender");
 
-            if (Begin())
+            const bool begun = [this] {
+                r5_timing::Span span("begin", nullptr, r5_timing::Kind::Phase);
+                return !!Begin();
+            }();
+            if (begun)
             {
                 {
                     ZoneScopedN("Render process");
+                    r5_timing::Span span("render", nullptr, r5_timing::Kind::Phase);
                     seqRender.Process(rp_Render);
                 }
 
@@ -353,6 +367,7 @@ void CRenderDevice::on_idle()
 
                 {
                     ZoneScopedN("DoRender End");
+                    r5_timing::Span span("present", nullptr, r5_timing::Kind::Phase);
                     End();
                 }
             }
@@ -375,6 +390,7 @@ void CRenderDevice::on_idle()
 
         {
             ZoneScopedN("WaitSecondThread");
+            r5_timing::Span span("wait_tasks", nullptr, r5_timing::Kind::Phase);
 
             const auto SecondThreadEndTime = std::chrono::high_resolution_clock::now();
 
@@ -406,8 +422,11 @@ void CRenderDevice::on_idle()
 #endif
         }
 
-        extern void LogD3D11DebugMessages();
-        LogD3D11DebugMessages();
+        {
+            r5_timing::Span span("d3d11_messages", nullptr, r5_timing::Kind::Phase);
+            extern void LogD3D11DebugMessages();
+            LogD3D11DebugMessages();
+        }
 
         FrameMark;
     }
@@ -422,6 +441,7 @@ void CRenderDevice::message_loop()
 
     while (msg.message != WM_QUIT)
     {
+        r5_timing::Span messages("messages", nullptr, r5_timing::Kind::Phase);
         // Just-in-time frame pacing & GPU queue cap BEFORE sampling Windows/DirectInput mouse events
         DlssGBridge_WaitBeforeInput();
 
@@ -436,6 +456,7 @@ void CRenderDevice::message_loop()
         }
 
         if (msg.message == WM_QUIT) break;
+        messages.stop();
         extern bool RunR5YardFrame();
         if (!RunR5YardFrame()) on_idle();
     }
@@ -518,6 +539,7 @@ void CRenderDevice::FrameMove()
     ZoneScoped;
 
     dwFrame++;
+    r5_timing::frame(dwFrame);
 
     u32 _old_continual = dwTimeContinual;
     dwTimeContinual = TimerMM.GetElapsed_ms() - app_inactive_time;
@@ -670,6 +692,7 @@ void CLoadScreenRenderer::stop()
     if (!b_registered)
         return;
 
+    r5_timing::loadingScreenStopped(Device.dwFrame);
     Device.seqRender.Remove(this);
     pApp->DestroyLoadingScreen();
     b_registered = false;

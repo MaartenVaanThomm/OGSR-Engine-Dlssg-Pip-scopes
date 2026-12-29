@@ -1,6 +1,9 @@
 #include "stdafx.h"
 #include "../xrRender/r5_options.h"
 #include "../../Include/r5_audit.h"
+#include "../../Include/r5_timing.h"
+#include "../../xr_3da/environment.h"
+#include "../../xr_3da/Rain.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4_draw_capture.h"
 #include "level_view_bridge.h"
@@ -354,6 +357,8 @@ void CRender::Render()
     if (ShouldSkipRender())
     {
         Target->ResetTemporalHistory();
+        if (HW.nativeOnly)
+            level_live_bridge::dropHistory();
         Target->EndTemporalUpscaleInput();
         if (!HW.nativeOnly)
         {
@@ -368,6 +373,8 @@ void CRender::Render()
     if (m_bFirstFrameAfterReset)
     {
         m_bFirstFrameAfterReset = false;
+        if (HW.nativeOnly)
+            level_live_bridge::dropHistory();
         Target->EndTemporalUpscaleInput();
         if (!HW.nativeOnly)
         {
@@ -381,6 +388,7 @@ void CRender::Render()
 
     if (liveStatic)
     {
+        r5_timing::Steps step("r_static_wait");
         r_main.ensure_calculate_static();
         r_main.wait_static();
 
@@ -393,6 +401,7 @@ void CRender::Render()
         // site below. Unarmed runs never enter. No beginGBuffer or camera
         // work moves here.
         // Split after the early72 pilot by Muse Spark (Meta MSL, T3 Code).
+        step.next("r_sun_prepare");
         level_shadow_bridge::SplitSun splitSun(*this, r_sun);
         {
             const int sunPlayIdx = level_lighting_bridge::renderFrameIndex();
@@ -417,9 +426,11 @@ void CRender::Render()
             }
         }
 
+        step.next("r_dynamic");
         r_main.calculate_dynamic();
         r_main.wait_dynamic();
 
+        step.next("r_lights");
         // N7 M1 lighting: the armed native view exports the real light package
         // exactly once per view, synchronously on this thread after the
         // dynamic wait and before the static graph - no new async worker, no
@@ -429,6 +440,7 @@ void CRender::Render()
         if (level_lighting_bridge::beginLightView(Device.dwFrame, m_bRenderingPipScope, true))
             ExportLights();
 
+        step.next("r_graph");
         {
             r4density::Scope density(Device.dwFrame, m_bRenderingPipScope, -1);
             level_live_bridge::beginGBuffer();
@@ -444,6 +456,7 @@ void CRender::Render()
         if (rigidArmed && level_rigid_bridge::beginView(Device.dwFrame, m_bRenderingPipScope))
             dsgraph.r_dsgraph_render_graph_dynamic(0);
 
+        step.next("r_hands");
         // N6 M3 hands: main view only, at the end of that same immediate
         // priority-0 normal dynamic traversal and before the view commit. The
         // native path issues no D3D11 call here: it harvests the frame's main
@@ -452,6 +465,7 @@ void CRender::Render()
         if (!m_bRenderingPipScope)
             level_hands_bridge::onMainDynamicEnd(dsgraph, false);
 
+        step.next("r_sun_consume");
         // N7 M2 sun (D) SPLIT, late half at the original harvest site: armed
         // playback views consume the early-calculated cascade graphs kept
         // alive in splitSun, walking them exactly like the late harvest did
@@ -475,6 +489,7 @@ void CRender::Render()
             }
         }
 
+        step.next("r_harvest");
         // N7 M4 fx wallmarks (D): on the exact -level_fx arm, passively
         // harvest this view's immediate mapWmark in its real front-to-back
         // order after the sun consume and before this commit - strictly
@@ -540,6 +555,7 @@ void CRender::Render()
             level_wet_bridge::harvestPuddles(current_level_puddles, ViewBase, PUDDLES_RENDER_RANGE_SQR,
                 Device.dwFrame, wetPlay, m_bRenderingPipScope);
         }
+        step.next("r_local_lights");
         // N7 M4 local lights (D): on the exact -level_fx arm, harvest one
         // volume per shadowed local light of this view after the meadow
         // harvest and before this commit. The harvest calls the CPU light
@@ -556,6 +572,7 @@ void CRender::Render()
             level_local_bridge::harvest(*this, dsgraph, sunInput, Device.dwFrame, localPlay, m_bRenderingPipScope);
         }
 
+        step.next("r_commit");
         float liveVp[16];
         static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");
         std::memcpy(liveVp, &Device.mFullTransform, sizeof(liveVp));
@@ -1052,6 +1069,8 @@ void CRender::render_forward()
         dsgraph.lstLODs.clear();
 
         auto& Env = g_pGamePersistent->Environment();
+        if (!Env.async_started && Env.eff_Rain) // RenderLast calculates inline
+            Env.eff_Rain->m_refPip = m_bRenderingPipScope;
         Env.RenderLast(cmd_list); // rain/thunder-bolts
 
         if (ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) && !fis_zero(Env.wetness_factor))

@@ -213,7 +213,12 @@ cbuffer LevelSkinConstants : register(b0)
     row_major float4x4 world;
     row_major float4x4 previous;
     uint id;
+#ifdef HUD_PN_VELOCITY
+    float2 hudJitter; // raster jitter in current HUD clips, NDC
+    uint pad;
+#else
     uint3 pad;
+#endif
     float4 viewRotation[3];
     float4 pip_eyecup_c;
     float4 pip_eyecup_a;
@@ -453,7 +458,7 @@ float2 PSPnVelocity(VSOutput input) : SV_Target0
     if (abs(input.curClip.w) < 1e-8f || abs(input.prevClip.w) < 1e-8f ||
         input.curClip.z / input.curClip.w >= 0.99999f)
         return float2(0.0f, 0.0f);
-    return input.curClip.xy / input.curClip.w - input.prevClip.xy / input.prevClip.w;
+    return input.curClip.xy / input.curClip.w - hudJitter - input.prevClip.xy / input.prevClip.w;
 }
 #endif
 )";

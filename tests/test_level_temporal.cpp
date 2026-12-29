@@ -2,6 +2,10 @@
 
 #include "../ogsr_engine/Include/level_temporal.h"
 #include "../ogsr_engine/Include/level_temporal_shader.h"
+#include "../ogsr_engine/Include/level_grade_shader.h"
+
+#include <d3dcompiler.h>
+#pragma comment(lib, "d3dcompiler.lib")
 
 #include <cmath>
 #include <limits>
@@ -835,3 +839,29 @@ TEST(LevelTemporal, HudCrossingRejectedReverseAndSkyAllFourTaps) {
     }
 }
 } // namespace
+
+// B1: the display-domain temporal pass and every grade variant compile with both R4 curves,
+// with the engine's compile flags.
+TEST(LevelTemporal, DisplayAndGradeVariantsCompileWithBothCurves)
+{
+    const auto compile = [](const std::string& text, const D3D_SHADER_MACRO* defines, const char* entry,
+        const char* profile) {
+        ID3DBlob* code = nullptr;
+        ID3DBlob* errors = nullptr;
+        const HRESULT hr = D3DCompile(text.data(), text.size(), "b1", defines, nullptr, entry, profile,
+            D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+        if (FAILED(hr))
+            mini::Fail(__FILE__, __LINE__, errors ? static_cast<const char*>(errors->GetBufferPointer()) : "compile");
+        if (code)
+            code->Release();
+        if (errors)
+            errors->Release();
+    };
+    const std::string temporal = "#define R5_TAA_DISPLAY\n" + std::string(level_r4_aces_shader::source) +
+        level_temporal_shader::source;
+    compile(temporal, nullptr, "PSMain", "ps_5_0");
+    compile(temporal, nullptr, "PSCopy", "ps_5_0");
+    const D3D_SHADER_MACRO all[]{{"R5_GRADE_CAS", "1"}, {"R5_SHAFTS_TERM", "1"}, {"R5_LENS_DISPLAY", "1"},
+        {nullptr, nullptr}};
+    compile(level_grade_shader::source, all, "PSMain", "ps_5_0");
+}

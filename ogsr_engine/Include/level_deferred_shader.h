@@ -950,6 +950,9 @@ float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
     float3 wn = N7ToWorld(N);
     float3 wpnt = N7ToWorld(P / max(length(P), 1e-6f));
     scene += N7HemiAmbient(albGloss, surf.y, surf.x, wn, wpnt, sunColor.w);
+#ifdef N7_SELF_LIT
+    scene = max(scene, 0.0f); // the self-lit sum must not go negative into the fog
+#endif
 
     float dist = length(P);
     float fogF = 0.0f;

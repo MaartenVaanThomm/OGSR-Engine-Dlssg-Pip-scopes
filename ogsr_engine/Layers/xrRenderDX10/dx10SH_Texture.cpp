@@ -18,6 +18,8 @@
 // other include here). level_ui_tap.h is worker H's published tap API.
 #include "../xrRenderPC_R4/level_ui_tap.h"
 #include "../xrRenderPC_R4/level_ui_images.h"
+#include "../../Include/r5_timing.h"
+#include "native_read_ahead.h"
 
 #define PRIORITY_HIGH 12
 #define PRIORITY_NORMAL 8
@@ -226,7 +228,7 @@ void CTexture::Apply(CBackend& cmd_list, u32 dwStage) const
 void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
 {
     const bool updated = pTheora->Update(m_play_time != 0xFFFFFFFF ? m_play_time : Device.dwTimeContinual);
-    if (updated && level_ui_tap::collecting())
+    if (level_ui_tap::collecting() && (updated || level_ui_images::movieDropped(cName.c_str())))
     {
         // 2E: decode on the CPU only. The native presenter owns the pixels, so
         // the D3D11 movie texture is not mapped. R4/hybrid keeps the upload
@@ -414,7 +416,18 @@ void CTexture::Load() { Load(cName.c_str()); }
 void CTexture::Load(const char* Name)
 {
     if (flags.bLoaded)
+    {
+        // Every level load comes here for the textures that outlived the last one. Their images did not.
+        if (HW.nativeOnly && !pTheora)
+        {
+            if (m_seqSRView.empty())
+                native_read_ahead::texture(Name);
+            for (const auto& frame : m_seqSRView)
+                native_read_ahead::texture(frame.name.c_str());
+        }
         return;
+    }
+    r5_timing::Span span("texture_load", Name);
 
     if (HW.noLegacy)
     {
@@ -499,10 +512,15 @@ void CTexture::Load(const char* Name)
                     m_seqSRView.back().name = frame.c_str();
                     m_seqSRView.back().width = info.width;
                     m_seqSRView.back().height = info.height;
+                    native_read_ahead::texture(frame.c_str());
                 }
             }
             else
+            {
                 apply(Name);
+                if (HW.nativeOnly)
+                    native_read_ahead::texture(Name);
+            }
         }
 
         PostLoad();
@@ -786,6 +804,8 @@ void CTexture::UnloadImpl()
     }
 
     xr_delete(pAVI);
+    if (pTheora)
+        level_ui_images::releaseMovie(cName.c_str());
     xr_delete(pTheora);
 
     bind = fastdelegate::MakeDelegate(this, &CTexture::apply_load);

@@ -51,6 +51,8 @@
 //
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 
+#include "level_recover_bridge.h"
+#include "../../Include/level_gloss.h"
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -59,6 +61,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/level_peaks.h"
 #include "../../xr_3da/fmesh.h" // MT_SKELETON_GEOMDEF_PM/ST
 #include "../../Include/level_rigid.h" // modelHash over the exact debug name
 #include "../../Include/level_shadow.h" // Cascade the draws join
@@ -553,10 +556,13 @@ inline bool buildGeometryDraw(const Item& item, const Fmatrix& objectMatrix, con
 // failure. The caller releases the sun and poisons the view.
 inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod, uint32_t object,
     const Fmatrix& cascade, uint32_t dev, uint32_t play, bool pip,
-    level_shadow::Cascade& kc, uint32_t& ordinal)
+    level_shadow::Cascade& kc, uint32_t& ordinal, const char** why = nullptr)
 {
     auto reject = [&](const char* vsn, const char* psn, const char* reason) {
-        Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
+        if (why)
+            *why = reason;
+        if (level_recover::rowDue(reason))
+            Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
             vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", object,
             reason != nullptr ? reason : "unknown");
         return false;
@@ -624,13 +630,14 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
             return reject(vsn, psn, "cutout_image_missing");
         if (!level_model_surface::validateImage(*drawn.alpha, false))
             return reject(vsn, psn, "cutout_image_invalid");
-        drawn.alphaRef = ps_r_alphatest_threshold;
+        drawn.alphaRef = level_gloss::alphaRef(ps_r_alphatest_threshold);
         if (!std::isfinite(drawn.alphaRef) || drawn.alphaRef < 0.f || drawn.alphaRef > 1.f)
             return reject(vsn, psn, "alphatest_range");
     }
     // Cascade submission cap before the push: ordinals are dense from zero
     // across statics, trees and models, so the next ordinal must stay below
     // the portable per-cascade limit.
+    level_peaks::note(level_peaks::List::shadow_ordinal, ordinal + 1, level_shadow::kMaxDrawsPerCascade);
     if (ordinal >= level_shadow::kMaxDrawsPerCascade)
         return reject(vsn, psn, "draw_limit");
     kc.models.push_back(std::move(drawn));

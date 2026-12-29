@@ -1,4 +1,5 @@
 #pragma once
+#include <ostream>
 #include <random>
 
 class CRandom final
@@ -11,6 +12,11 @@ class CRandom final
 
 public:
     CRandom() = default;
+    explicit CRandom(const u32 value) : generator(value) {} // no std::random_device
+
+    // Whole generator state, for reference-mode comparisons and digests.
+    [[nodiscard]] bool operator==(const CRandom& other) const { return generator == other.generator; }
+    friend std::ostream& operator<<(std::ostream& out, const CRandom& random) { return out << random.generator; }
 
     // Reseeds this thread's generator. Only the opt-in fixed simulation mode (ImmersionReplay) calls it.
     void seed(const u32 value) { generator.seed(value); }

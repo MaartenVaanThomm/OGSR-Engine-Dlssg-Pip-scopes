@@ -1,4 +1,6 @@
 #pragma once
+
+#include "../../Include/level_peaks.h"
 // N7 M1 deferred-only animated model producer (D). R4 side. Included from R4
 // translation units after stdafx.h / r4.h (level_live_bridge.h,
 // r__dsgraph_render.cpp); it includes only the std-only model headers plus
@@ -121,6 +123,7 @@ inline void clearCaches() {
 
 inline bool considerRigid(level_model_surface::Binding&& binding) {
     State& s = state();
+    level_peaks::note(level_peaks::List::surface_rigid, s.scratch.rigid.size() + 1, kMaxDraws);
     if (s.scratch.rigid.size() >= kMaxDraws)
         return false;
     s.scratch.rigid.push_back(std::move(binding));
@@ -129,6 +132,7 @@ inline bool considerRigid(level_model_surface::Binding&& binding) {
 
 inline bool considerSkin(level_model_surface::Binding&& binding) {
     State& s = state();
+    level_peaks::note(level_peaks::List::surface_skin, s.scratch.skin.size() + 1, kMaxDraws);
     if (s.scratch.skin.size() >= kMaxDraws)
         return false;
     s.scratch.skin.push_back(std::move(binding));
@@ -137,6 +141,7 @@ inline bool considerSkin(level_model_surface::Binding&& binding) {
 
 inline bool considerHands(level_model_surface::Binding&& binding) {
     State& s = state();
+    level_peaks::note(level_peaks::List::surface_hands, s.scratch.hands.size() + 1, kMaxDraws);
     if (s.scratch.hands.size() >= kMaxDraws)
         return false;
     s.scratch.hands.push_back(std::move(binding));

@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Include/r5_diag_gate.h"
 
 // A submission-pressure control. Repeat exactly the same indexed geometry
 // immediately, without rerunning traversal, changing visible objects or
@@ -10,7 +11,7 @@ namespace r4density {
 inline unsigned factor() {
     static const unsigned value = [] {
         wchar_t text[8]{};
-        if (GetEnvironmentVariableW(L"OGSR_R4_DENSITY", text, 8) != 1 ||
+        if (r5_diag_gate::envW(L"OGSR_R4_DENSITY", text, 8) != 1 ||
             (text[0] != L'1' && text[0] != L'2' && text[0] != L'4' && text[0] != L'8'))
             return 0u;
         return unsigned(text[0] - L'0');

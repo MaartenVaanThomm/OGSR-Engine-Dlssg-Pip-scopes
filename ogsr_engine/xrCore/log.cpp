@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "log.h"
+#include "../Include/r5_timing.h"
 
 #include <fstream> //для std::ofstream
 #include <iomanip> //для std::strftime
@@ -15,6 +16,7 @@ string_path logFName{};
 static void AddOne(std::string& split, bool first_line)
 {
     static std::recursive_mutex logCS;
+    const long long started = r5_timing::ticks();
     std::scoped_lock lock(logCS);
 
     if (IsDebuggerPresent())
@@ -84,6 +86,7 @@ static void AddOne(std::string& split, bool first_line)
         //Вывод в лог-файл
         logstream << split;
         logstream.flush();
+        r5_timing::logWritten(started);
     }
 }
 

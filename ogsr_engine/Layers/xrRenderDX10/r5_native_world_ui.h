@@ -13,6 +13,7 @@
 #include <cstring>
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -139,11 +140,11 @@ private:
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> vs, ps, blob;
-        HRESULT hr = D3DCompile(kWorldUiShader, sizeof(kWorldUiShader) - 1, "r5_native_world_ui.h", nullptr,
+        HRESULT hr = r5_shader::compile(kWorldUiShader, sizeof(kWorldUiShader) - 1, "r5_native_world_ui.h", nullptr,
             nullptr, "VSMain", "vs_5_0", flags, 0, &vs, nullptr);
         if (FAILED(hr))
             return hr;
-        hr = D3DCompile(kWorldUiShader, sizeof(kWorldUiShader) - 1, "r5_native_world_ui.h", nullptr,
+        hr = r5_shader::compile(kWorldUiShader, sizeof(kWorldUiShader) - 1, "r5_native_world_ui.h", nullptr,
             nullptr, "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
         if (FAILED(hr))
             return hr;
@@ -208,7 +209,7 @@ private:
         srvStride_ = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         rtvStride_ = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         psoFormat_ = format;
-        return device->CreateGraphicsPipelineState(&pipeline, IID_PPV_ARGS(pso_.ReleaseAndGetAddressOf()));
+        return r5_shader::graphicsPipeline(device, &pipeline, IID_PPV_ARGS(pso_.ReleaseAndGetAddressOf()));
     }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;

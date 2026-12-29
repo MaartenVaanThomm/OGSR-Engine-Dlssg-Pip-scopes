@@ -6,6 +6,8 @@
 #include "level_shadow.h"
 
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
@@ -111,6 +113,17 @@ struct Frame
 };
 
 // Draws the D3D12 pass has descriptors for: 1 streak, 3 splash batches and 3 bolt draws fit.
+// R4 compiles effects_rain.ps with SSFX_RAIN_QUALITY set to the value printed
+// with "%.0f", and only when it is positive (r4.cpp): 0.6 is quality 1, 1.6 is 2.
+inline float rainQuality(float value) noexcept
+{
+    if (!(value > 0.f))
+        return 0.f;
+    char text[64];
+    std::snprintf(text, sizeof(text), "%.0f", value);
+    return static_cast<float>(std::atoi(text));
+}
+
 inline constexpr std::size_t kMaxDraws = 16;
 
 // Lead item 202: above the limit, splash batches go first (last one first), then

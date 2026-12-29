@@ -18,6 +18,7 @@
 #include <string>
 
 #include "r5_native_fail.h"
+#include "../../Include/r5_shader.h"
 
 namespace r5::native
 {
@@ -471,7 +472,7 @@ private:
         const std::string source = std::string(level_gbuffer::source) + kWetShader;
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         const auto compile = [&](const char* entry, const char* target, Microsoft::WRL::ComPtr<ID3DBlob>& out) {
-            return D3DCompile(source.data(), source.size(), "r5_native_wet.h", nullptr, nullptr, entry, target,
+            return r5_shader::compile(source.data(), source.size(), "r5_native_wet.h", nullptr, nullptr, entry, target,
                 flags, 0, &out, nullptr);
         };
         Microsoft::WRL::ComPtr<ID3DBlob> vs, ps[3], blob;
@@ -541,7 +542,7 @@ private:
             pipeline.NumRenderTargets = 1;
             pipeline.RTVFormats[0] = formats[i];
             pipeline.SampleDesc.Count = 1;
-            hr = device->CreateGraphicsPipelineState(&pipeline, IID_PPV_ARGS(pso_[i].ReleaseAndGetAddressOf()));
+            hr = r5_shader::graphicsPipeline(device, &pipeline, IID_PPV_ARGS(pso_[i].ReleaseAndGetAddressOf()));
             if (FAILED(hr))
                 return hr;
         }

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_diag_gate.h"
 #include "r4_attachment_dump.h"
 
 #pragma pack(push, 4)
@@ -108,7 +109,7 @@ void CRenderTarget::phase_ssfx_bloom(CBackend& cmd_list)
     const bool dumpBloom = !RImplementation.IsRenderingPipScope() && r4dump::selected() && []() {
         static const bool enabled = []() {
             int argc = 0;
-            auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+            auto argv = r5_diag_gate::argv(&argc);
             bool found = false;
             if (argv)
             {

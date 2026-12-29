@@ -28,6 +28,14 @@ inline bool valid(const ColorGrade& grade)
             [](float channel) { return std::isfinite(channel); });
 }
 
+// The CDL exposure as the R4 display map in level_r4_aces_shader.h takes it: the sign
+// selects the curve, negative for ssfx_use_aces off. The exposure is positive (0.5..1.5).
+// Only for r4MainAcesDisplay/r4AcesLmt constants, not for acesLmt in the legacy grade path.
+inline float displayCurveExposure(const ColorGrade& grade)
+{
+    return grade.useAces ? grade.exposure : -grade.exposure;
+}
+
 // R4 pp_img_corrections.xyz and pp_img_cg.xyz for the final display RGB.
 struct ImageCorrections
 {
@@ -288,6 +296,21 @@ inline std::array<float, 3> gradeLmt(std::array<float, 3> rgb, const ColorGrade&
         rgb = {0.9404372683f * x - 0.0183068787f * y + 0.0778696104f * z,
             0.0083786969f * x + 0.8286599939f * y + 0.1629613092f * z,
             0.0005471261f * x - 0.0008833746f * y + 1.0003362486f * z};
+    }
+    return rgb;
+}
+
+// CPU mirror of the shader's ssfx_use_aces-off display map, on exposure-scaled linear colour.
+inline std::array<float, 3> plainDisplay(std::array<float, 3> rgb, ColorGrade grade)
+{
+    grade.useAces = false;
+    for (auto& channel : rgb)
+        channel = std::max(0.f, channel);
+    rgb = gradeLmt(rgb, grade); // CDL and contrast reduction
+    for (auto& channel : rgb)
+    {
+        const float boosted = contrast(channel, 1.42857f);
+        channel = std::clamp(std::pow(boosted / (boosted + 1.f) / (11.2f / 12.2f), 1.f / 2.2f), 0.f, 1.f);
     }
     return rgb;
 }

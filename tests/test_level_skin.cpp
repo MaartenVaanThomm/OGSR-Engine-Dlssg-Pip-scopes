@@ -1379,7 +1379,11 @@ TEST(LevelSkin, PnHandsVelocityStagesShareDeferredGeometry)
 
     D3D11_SHADER_DESC desc{};
     CHECK(SUCCEEDED(ps->GetDesc(&desc)));
-    CHECK_EQ(desc.BoundResources, 0u);
+    CHECK_EQ(desc.BoundResources, 1u); // b0: the raster jitter to remove
+    D3D11_SHADER_VARIABLE_DESC jitter{};
+    CHECK(SUCCEEDED(ps->GetConstantBufferByName("LevelSkinConstants")
+        ->GetVariableByName("hudJitter")->GetDesc(&jitter)));
+    CHECK_EQ(jitter.StartOffset, offsetof(level_skin::DeferredConstants, pad));
     CHECK_EQ(desc.OutputParameters, 1u);
     D3D11_SIGNATURE_PARAMETER_DESC target{};
     CHECK(SUCCEEDED(ps->GetOutputParameterDesc(0, &target)));

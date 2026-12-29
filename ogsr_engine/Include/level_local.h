@@ -1,4 +1,6 @@
 #pragma once
+
+#include "level_peaks.h"
 // N7 local-light receiver stream (B). Standalone standard C++20 header
 // (C++ standard library + level_catalog.h / level_lighting.h /
 // level_model_surface.h / level_shadow.h only): no D3D/DXGI/Vulkan/engine
@@ -84,11 +86,17 @@
 namespace level_local {
 
 inline constexpr uint32_t kMaxVolumes = 80;
-// One bit per shadow volume; the width follows the cap.
-using CookieMask = std::bitset<kMaxVolumes>;
+// Lamp batching (lead 413), by Claude Sonnet 5.6. kMaxVolumes is one batch: the slices of the shadow array.
+// Interactive play draws up to kMaxBatches batches per view; the measured worst case is 209 entries (3 batches).
+inline constexpr uint32_t kMaxBatches = 8;
+inline constexpr uint32_t kMaxTotalVolumes = kMaxBatches * kMaxVolumes;
+// Refused lights only remove whole lights, which never adds a batch to greedy packing.
+inline constexpr uint32_t kBatchSlots = kMaxBatches;
+// One bit per shadow volume of the whole view.
+using CookieMask = std::bitset<kMaxTotalVolumes>;
 static_assert(kMaxVolumes > 64 && kMaxVolumes <= 128, "the logged mask has a low and a high word");
 inline uint64_t maskLow(const CookieMask& mask) noexcept { return (mask & CookieMask(~0ULL)).to_ullong(); }
-inline uint64_t maskHigh(const CookieMask& mask) noexcept { return (mask >> 64).to_ullong(); }
+inline uint64_t maskHigh(const CookieMask& mask) noexcept { return ((mask >> 64) & CookieMask(~0ULL)).to_ullong(); } // diagnostics: first 128 volumes
 inline constexpr uint32_t kMinEdge = 1024;
 inline constexpr uint32_t kMaxEdge = 1536;
 inline constexpr uint32_t kAtlasSize = 3072;
@@ -147,7 +155,16 @@ struct Volume {
     level_shadow::Cascade graph{};
     float shadow[16]{};
     float lmap[16]{};
+    // A further face of the same source light as the previous volume. Set by the harvest, which
+    // knows the lights; the light rows' colour differs per face (LOD) and cannot tell.
+    bool sameLight = false;
 };
+
+// Called after a face of the light whose first volume is `first` was added.
+inline void joinFace(std::vector<Volume>& volumes, size_t first) noexcept {
+    if (volumes.size() > first + 1)
+        volumes.back().sameLight = true;
+}
 
 struct Stream {
     bool active = false;
@@ -162,6 +179,42 @@ struct Stream {
     CookieMask cookie2Mask{};
     Sizes sizes{};
 };
+
+// Batches of the shadow volumes of a view. Batch k draws volumes and light rows
+// [k ? end[k-1] : 0, end[k]); the last one also draws the unshadowed rows. Never splits the faces of one
+// light. At or below kMaxVolumes there is exactly one batch.
+struct Batches {
+    uint32_t count = 0;
+    uint32_t end[kBatchSlots]{};
+    constexpr uint32_t first(uint32_t k) const noexcept { return k == 0 ? 0u : end[k - 1]; }
+};
+
+inline bool planBatches(const std::vector<Volume>& volumes, Batches& out) noexcept {
+    out = {};
+    const size_t total = volumes.size();
+    if (total <= kMaxVolumes) {
+        out.count = 1;
+        out.end[0] = static_cast<uint32_t>(total);
+        return true;
+    }
+    size_t start = 0;
+    for (size_t i = 0; i < total;) {
+        size_t faces = 1;
+        while (i + faces < total && volumes[i + faces].sameLight)
+            ++faces;
+        if (faces > 6)
+            return false;
+        if (i + faces - start > kMaxVolumes) {
+            if (out.count + 1 >= kBatchSlots)
+                return false;
+            out.end[out.count++] = static_cast<uint32_t>(i);
+            start = i;
+        }
+        i += faces;
+    }
+    out.end[out.count++] = static_cast<uint32_t>(total);
+    return true;
+}
 
 // Portable failure diagnosis for validate(): reason names the first failed
 // guard with a stable token, index the offending volume or light ordinal,
@@ -197,6 +250,37 @@ inline bool sameImageContent(const level_model_surface::Image& a,
     if (a.bytes.empty())
         return true;
     return std::memcmp(a.bytes.data(), b.bytes.data(), a.bytes.size()) == 0;
+}
+
+// The projected-cookie slots of one view. third and collision leave the stream
+// unchanged; a third distinct image is the caller's decision.
+// A third distinct cookie is drawn with the first one only in native-only
+// interactive play; hybrid and replays refuse it.
+constexpr bool substituteThirdCookie(bool interactive, bool nativeOnly) noexcept { return interactive && nativeOnly; }
+
+enum class CookieSlot : uint32_t { first, second, third, collision };
+
+// idx is the shadow volume's ordinal, below kMaxVolumes. aliasMemo holds the
+// one proven alias of the first cookie for the view.
+inline CookieSlot placeCookie(Stream& stream, const std::shared_ptr<const level_model_surface::Image>& image,
+                              uint32_t idx, std::shared_ptr<const level_model_surface::Image>* aliasMemo) noexcept {
+    if (stream.cookie == nullptr)
+        stream.cookie = image;
+    if (stream.cookie == image || (aliasMemo != nullptr && *aliasMemo == image))
+        return CookieSlot::first;
+    if (sameImageContent(*stream.cookie, *image)) {
+        if (aliasMemo != nullptr)
+            *aliasMemo = image;
+        return CookieSlot::first;
+    }
+    if (stream.cookie->hash == image->hash)
+        return CookieSlot::collision;
+    if (stream.cookie2 == nullptr)
+        stream.cookie2 = image;
+    else if (stream.cookie2 != image && !sameImageContent(*stream.cookie2, *image))
+        return stream.cookie2->hash == image->hash ? CookieSlot::collision : CookieSlot::third;
+    stream.cookie2Mask.set(idx);
+    return CookieSlot::second;
 }
 
 namespace detail {
@@ -429,7 +513,14 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
     }
     if (s.volumes.size() != prefix)
         return fail("volume_count", s.volumes.size() < prefix ? s.volumes.size() : prefix);
-    if (prefix > kMaxVolumes)
+    Batches batches;
+    for (size_t i = 0, faces = 1; i < prefix; ++i) {
+        faces = s.volumes[i].sameLight ? faces + 1 : 1;
+        if (s.volumes[i].sameLight && (i == 0 || faces > 6 || lights.lights[i].kind != level_lighting::Kind::OmniFace ||
+                lights.lights[i - 1].kind != level_lighting::Kind::OmniFace))
+            return fail("light_group", i);
+    }
+    if (prefix > kMaxTotalVolumes || !planBatches(s.volumes, batches))
         return fail("too_many_volumes", prefix);
     // First shared cookie for a shadowed Spot, none for OmniFace only; an
     // optional second distinct cookie covers exactly one more Spot identity.
@@ -476,7 +567,7 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
         if (s.cookie2Mask.any())
             return fail("cookie2_mask_without_cookie2", kNoIndex);
     } else {
-        for (size_t i = 0; i < kMaxVolumes; ++i) {
+        for (size_t i = 0; i < kMaxTotalVolumes; ++i) {
             if (!s.cookie2Mask.test(i))
                 continue;
             if (i >= prefix)
@@ -514,7 +605,12 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
             return fail("lmap_relation", i);
         if (!level_shadow::validateDraws(v.graph, cat, imageCount, inspect))
             return fail("draws_invalid", i);
+        // The draw cap is per batch.
+        for (uint32_t k = 1; k < batches.count; ++k)
+            if (i == batches.first(k))
+                total = 0;
         total += static_cast<uint64_t>(v.graph.statics.size()) + v.graph.treeBatches + v.graph.dynamic;
+        level_peaks::note(level_peaks::List::local_total, static_cast<size_t>(total), kMaxTotalDraws);
         if (total > kMaxTotalDraws)
             return fail("total_draws_exceeded", i);
     }

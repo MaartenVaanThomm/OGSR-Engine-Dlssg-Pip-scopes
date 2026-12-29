@@ -5,6 +5,13 @@
 
 namespace level_preview
 {
+// Sampled per level: a level load starts the counts again.
+inline Reports& rows()
+{
+    static Reports reports;
+    return reports;
+}
+
 // Immediate render thread only. The caller still advances the source
 // traversal and leaves no geometry or bindings for the omitted draw.
 inline bool omit(Issue issue, const char* family, const char* reason,
@@ -12,7 +19,7 @@ inline bool omit(Issue issue, const char* family, const char* reason,
 {
     if (!canOmit(level_interactive::enabled(), issue))
         return false;
-    static Reports reports;
+    Reports& reports = rows();
     if (!reason) reason = "unknown";
     if (!vs) vs = "-";
     if (!ps) ps = "-";

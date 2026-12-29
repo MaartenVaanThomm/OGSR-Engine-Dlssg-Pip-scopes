@@ -1425,6 +1425,91 @@ TEST(LevelShadow, ValidateTrees)
     }
 }
 
+Stream MakeNoWindStream(const Catalog& cat)
+{
+    Stream s = MakeValidStream(cat);
+    s.wind.none = true;
+    s.wind.image = UINT32_MAX;
+    return s;
+}
+
+// The three wind states of M4 A2: a real image, none needed, and missing.
+TEST(LevelShadow, ValidateNoWindNeeded)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    CHECK(ValidateOk(MakeNoWindStream(cat), cat)); // one trunk batch
+    CHECK(level_shadow::validatePublished(MakeNoWindStream(cat), cat, kImageCount));
+    { // No tree at all.
+        Stream s = MakeNoWindStream(cat);
+        s.cascades[0].trees.clear();
+        s.cascades[0].treeBatches = 0;
+        s.cascades[0].treeInstances = 0;
+        s.cascades[0].statics[1].ordinal = 1; // close the gap the tree left
+        CHECK(ValidateOk(s, cat));
+    }
+    { // A branch crown samples the waves image.
+        Stream s = MakeNoWindStream(cat);
+        s.cascades[1].treeBatches = 1;
+        s.cascades[1].treeInstances = 1;
+        s.cascades[1].trees.push_back(MakeTree(cat, 8, 1, TreeMode::Branch, kCutoutImage, kCutoutRef, 2, 1));
+        CHECK(!ValidateOk(s, cat));
+        s.wind = TestWind();
+        CHECK(ValidateOk(s, cat)); // the same draws after a level with wind
+    }
+    { // Missing: no image and not declared as none.
+        Stream s = MakeNoWindStream(cat);
+        s.wind.none = false;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // Malformed: none with an image, or with a bad word.
+        Stream s = MakeNoWindStream(cat);
+        s.wind.image = kWindImage;
+        CHECK(!ValidateOk(s, cat));
+        s = MakeNoWindStream(cat);
+        s.wind.setup[2] = nan;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // A disabled stream carries no wind state.
+        Stream s{};
+        s.wind.none = true;
+        CHECK(!ValidateOk(s, cat));
+    }
+}
+
+TEST(LevelShadow, ValidateEmptySunCascades)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    for (uint32_t empty = 0; empty < 3; ++empty) {
+        Stream s = MakeValidStream(cat);
+        s.emptyCascades = true;
+        level_shadow::Cascade& c = s.cascades[empty];
+        c.statics.clear();
+        c.trees.clear();
+        c.treeBatches = 0;
+        c.treeInstances = 0;
+        CHECK(ValidateOk(s, cat));
+        CHECK(level_shadow::validatePublished(s, cat, kImageCount));
+        s.emptyCascades = false; // hybrid keeps the sun-only rule
+        CHECK(!ValidateOk(s, cat));
+        CHECK(!level_shadow::validatePublished(s, cat, kImageCount));
+    }
+    Stream all = MakeValidStream(cat);
+    all.emptyCascades = true;
+    for (level_shadow::Cascade& c : all.cascades) {
+        c.statics.clear();
+        c.trees.clear();
+        c.treeBatches = 0;
+        c.treeInstances = 0;
+    }
+    CHECK(ValidateOk(all, cat));
+    // Its transform is still checked.
+    all.cascades[2].transform[0] = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!ValidateOk(all, cat));
+}
+
 Stream MakePublishedModelStream(const Catalog& cat)
 {
     Stream s = MakeValidStream(cat);
@@ -1570,7 +1655,7 @@ TEST(LevelShadow, ValidateDrawsEmptyGraph)
     Catalog cat;
     CHECK(MakeCatalog(cat));
     // A zeroed cascade is finite with all counts zero: the shared graph
-    // check accepts it, while the sun path still demands a static.
+    // check accepts it, and so does the sun path.
     CHECK(ValidateDrawsOk(Cascade{}, cat));
     Stream s = MakeValidStream(cat);
     s.cascades[1].statics.clear();
@@ -1615,10 +1700,12 @@ TEST(LevelShadow, ValidateDrawsTreesOnly)
     c.trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 0, 1));
     c.trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 1, 1));
     CHECK(ValidateDrawsOk(c, cat));
-    // The sun path still rejects a cascade with no statics.
+    // The sun path accepts it only when the producer allows empty cascades.
     Stream s = MakeValidStream(cat);
     s.cascades[0] = c;
     CHECK(!ValidateOk(s, cat));
+    s.emptyCascades = true;
+    CHECK(ValidateOk(s, cat));
 }
 
 TEST(LevelShadow, ValidateDrawsModelsOnly)
@@ -1635,6 +1722,8 @@ TEST(LevelShadow, ValidateDrawsModelsOnly)
     Stream s = MakeValidStream(cat);
     s.cascades[0] = c;
     CHECK(!ValidateOk(s, cat));
+    s.emptyCascades = true;
+    CHECK(ValidateOk(s, cat));
 }
 
 TEST(LevelShadow, ValidateDrawsMixedDense)
@@ -1716,3 +1805,20 @@ TEST(LevelShadow, ValidateDrawsRejectsMalformed)
     }
 }
 } // namespace
+
+// M4 A2: local and wet graphs refuse a branch crown on a level with no wind.
+TEST(LevelShadowM4, BranchWithoutWindIsRefusedOnlyWithNoneSet)
+{
+    level_shadow::Cascade c{};
+    level_shadow::Wind wind{};
+    wind.none = true;
+    CHECK(!level_shadow::branchWithoutWind(c, wind));
+    c.trees.push_back({});
+    c.trees.back().kind = level_shadow::TreeMode::Trunk;
+    CHECK(!level_shadow::branchWithoutWind(c, wind));
+    c.trees.push_back({});
+    c.trees.back().kind = level_shadow::TreeMode::Branch;
+    CHECK(level_shadow::branchWithoutWind(c, wind));
+    wind.none = false;
+    CHECK(!level_shadow::branchWithoutWind(c, wind));
+}

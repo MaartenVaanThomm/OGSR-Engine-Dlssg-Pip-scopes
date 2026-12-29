@@ -42,7 +42,12 @@ cbuffer ObjectVelocityConstants : register(b0)
     row_major float4x4 previous;
     row_major float4x4 prevVp;
     uint id;
+#ifdef HUD_VELOCITY
+    float2 hudJitter; // raster jitter in current HUD clips, NDC
+    uint pad;
+#else
     uint3 pad;
+#endif
     float4 pip_eyecup_c;
     float4 pip_eyecup_a;
     float4 pip_eyecup_s;
@@ -157,6 +162,9 @@ float2 PSMain(VSOutput input) : SV_Target0
         return float2(0.0f, 0.0f);
     float2 curNdc = input.curClip.xy / input.curClip.w;
     float2 prevNdc = input.prevClip.xy / input.prevClip.w;
+#ifdef HUD_VELOCITY
+    curNdc -= hudJitter;
+#endif
     return curNdc - prevNdc;
 }
 )";

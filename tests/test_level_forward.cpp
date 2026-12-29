@@ -1027,3 +1027,53 @@ TEST(LevelForward, MaterialsSkyRotation)
     CHECK(level_forward::validateMaterials(rotated, cat, tex, false));
 }
 
+
+// Water pass names (Claude Sonnet 5.6).
+TEST(LevelForwardPassKind, WaterVariantsUseWaterKind)
+{
+    for (const char* name : {"water_regular", "water_studen", "water_ryaska"})
+    {
+        level_forward::Kind kind{};
+        CHECK(level_forward::passKind(name, name, kind));
+        CHECK(kind == level_forward::Kind::Water);
+    }
+    level_forward::Kind kind{};
+    CHECK(!level_forward::passKind("water_studen", "water_regular", kind));
+    CHECK(!level_forward::passKind("water_soft", "water_soft", kind));
+    CHECK(!level_forward::passKind(nullptr, "vert", kind));
+}
+
+// Military's water_ryaska: the script binds water_ryaska1, the level names
+// water_ryska, so the draw's image is not the material's slot 0.
+TEST(LevelForward, WaterDrawsThePassBaseImage)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+
+    Draw water{};
+    CHECK(level_forward::select(cat, tex, 0, kWaterFull, kOtherImage, 0.5f, Kind::Water, water));
+    CHECK_EQ(water.geometry.image, kOtherImage);
+    Stream s = MakeStream({water});
+    CHECK(level_forward::validate(s, cat, tex));
+    s.draws[0].geometry.image = static_cast<uint32_t>(tex.names.size());
+    CHECK(!level_forward::validate(s, cat, tex));
+
+    Draw sentinel = Sentinel();
+    CHECK(!level_forward::select(cat, tex, 0, kVtx, kOtherImage, 0.5f, Kind::Vertex, sentinel));
+    CHECK(!level_forward::select(cat, tex, 0, kWaterFull, static_cast<uint32_t>(tex.names.size()), 0.5f,
+        Kind::Water, sentinel));
+    CHECK(!level_forward::select(cat, tex, 0, kEmptyMaterial, kOtherImage, 0.5f, Kind::Water, sentinel));
+    CHECK(SameDraw(sentinel, Sentinel()));
+}
+
+TEST(LevelForwardPassKind, OnlyWaterTakesItsBaseFromThePass)
+{
+    CHECK(level_forward::baseFromPass("water_ryaska", "water_ryaska"));
+    CHECK(level_forward::baseFromPass("water_studen", "water_studen"));
+    CHECK(level_forward::baseFromPass("water_regular", "water_regular"));
+    CHECK(!level_forward::baseFromPass("vert", "vert"));
+    CHECK(!level_forward::baseFromPass("water_soft", "water_soft"));
+    CHECK(!level_forward::baseFromPass(nullptr, nullptr));
+}

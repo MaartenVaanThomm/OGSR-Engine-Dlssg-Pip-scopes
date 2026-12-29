@@ -56,6 +56,7 @@
 
 #include "level_catalog.h"
 #include "level_shadow.h"
+#include "level_vs_signature.h"
 
 namespace level_shadow_layout {
 
@@ -177,6 +178,92 @@ inline bool isProvenPendingSingleton(const level_catalog::Catalog& cat, uint32_t
         static_cast<uint64_t>(ref.iCount) * 2ull > ib->byteSize)
         return false;
     return true;
+}
+
+// Second non-submission proof (lead 395/396), from data alone: the declaration
+// R4 binds for the leaf lacks an input its vertex shader reads, so
+// CreateInputLayout cannot succeed and the draw issues no geometry. R4 shadow
+// phases pass use_fast_geo, so the fast set is bound whenever the visual has
+// one (no hull/domain stages here), else the normal set.
+// Author: Claude Sonnet 5.6 (Claude Code).
+
+// Semantic name of a declaration usage, as ConvertVertexDeclaration spells it.
+inline const char* declSemantic(uint8_t usage) noexcept {
+    switch (usage) {
+    case level_geometry::Position: return "POSITION";
+    case level_geometry::BlendWeight: return "BLENDWEIGHT";
+    case level_geometry::BlendIndices: return "BLENDINDICES";
+    case level_geometry::Normal: return "NORMAL";
+    case level_geometry::PointSize: return "PSIZE";
+    case level_geometry::TexCoord: return "TEXCOORD";
+    case level_geometry::Tangent: return "TANGENT";
+    case level_geometry::Binormal: return "BINORMAL";
+    case level_geometry::PositionT: return "POSITIONT";
+    case level_geometry::Color: return "COLOR";
+    default: return nullptr;
+    }
+}
+
+inline bool sameSemantic(const char* a, const char* b) noexcept {
+    for (;; ++a, ++b) {
+        const char x = (*a >= 'a' && *a <= 'z') ? static_cast<char>(*a - 32) : *a;
+        const char y = (*b >= 'a' && *b <= 'z') ? static_cast<char>(*b - 32) : *b;
+        if (x != y)
+            return false;
+        if (x == 0)
+            return true;
+    }
+}
+
+// blob is the vertex shader's input signature. True only when it parses and
+// some element has no element of the same semantic and index in the
+// declaration. Anything unreadable is false, so an unproven leaf stays a fault.
+inline bool declarationLacksInput(const void* blob, size_t size,
+                                  const level_geometry::VertexLayout& layout) noexcept {
+    if (layout.truncated || layout.elementCount == 0 ||
+        layout.elementCount > sizeof(layout.elements) / sizeof(layout.elements[0]))
+        return false;
+    for (uint32_t i = 0; i < layout.elementCount; ++i) {
+        if (declSemantic(layout.elements[i].usage) == nullptr)
+            return false;
+    }
+    bool lacks = false;
+    const bool read = level_vs_signature::forEachInput(blob, size, [&](const char* semantic, uint32_t index) {
+        bool found = false;
+        for (uint32_t e = 0; e < layout.elementCount && !found; ++e)
+            found = layout.elements[e].usageIndex == index &&
+                    sameSemantic(declSemantic(layout.elements[e].usage), semantic);
+        lacks = lacks || !found;
+    });
+    return read && lacks;
+}
+
+// Binding words as for isProvenPendingSingleton. Static and progressive
+// leaves only; a leaf proven here is counted, never submitted.
+inline bool isProvenNotIssued(const level_catalog::Catalog& cat, uint32_t visual, uint32_t bindingType,
+                              uint32_t bindingShader, uint32_t bindingGeneration,
+                              const level_geometry::GeometryRef& bindingNormal,
+                              const level_geometry::GeometryRef& bindingAlternate, uint32_t liveGeneration,
+                              uint32_t actualType, uint32_t actualShader, const void* signature,
+                              size_t signatureSize, bool hs, bool ds) noexcept {
+    if (hs || ds || liveGeneration == 0 || bindingGeneration != liveGeneration || !cat.ready)
+        return false;
+    const level_catalog::VisualEntry* entry = cat.findVisual(visual);
+    if (entry == nullptr || entry->levelIndex != visual)
+        return false;
+    if (entry->type != level_shadow::kStaticTypeFull && entry->type != level_shadow::kStaticTypeProgressive)
+        return false;
+    if (bindingType != entry->type || entry->shaderId != bindingShader || actualType != bindingType ||
+        actualShader != bindingShader || cat.getShader(bindingShader) == nullptr)
+        return false;
+    if (!refsEqual(entry->normal.ref, bindingNormal) || !refsEqual(entry->alternate.ref, bindingAlternate))
+        return false;
+    const bool fast = entry->alternate.ref.valid;
+    const level_geometry::GeometryRef& bound = fast ? entry->alternate.ref : entry->normal.ref;
+    if (!bound.valid)
+        return false;
+    const level_catalog::VertexBufferMeta* vb = cat.getVertexBuffer(fast, bound.vbId);
+    return vb != nullptr && declarationLacksInput(signature, signatureSize, vb->layout);
 }
 
 } // namespace level_shadow_layout

@@ -23,6 +23,7 @@
 #define D3D11_NO_HELPERS // the CD3D11_* helpers need the C++ interfaces
 
 #include <windows.h>
+#include "../../Include/r5_diag_gate.h"
 #include <shellapi.h>
 #include <bcrypt.h>
 #include <intrin.h>
@@ -70,7 +71,7 @@ const Flags& flags()
     static const Flags f = [] {
         Flags out;
         int argc = 0;
-        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        LPWSTR* const argv = r5_diag_gate::argv(&argc);
         if (!argv)
             return out;
         for (int i = 1; i < argc; ++i)
