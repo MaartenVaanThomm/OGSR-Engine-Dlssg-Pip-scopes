@@ -206,6 +206,6 @@ bool ai_player_sound(int type, float& distance)
 // Only under the ground, on the big maps every hill and tree would be a wall
 float ai_player_sound_walls(const Fvector& ear, const Fvector& sound)
 {
-    const char* weather = GamePersistent().Environment().CurrentWeatherName.c_str();
+    const char* weather = GamePersistent().Environment().GetWeather().c_str();
     return ai_stealth::on(g_ai_walls) && weather && !strncmp(weather, "indoor", 6) ? ai_stealth::walls(ear, sound) : 1.f;
 }
