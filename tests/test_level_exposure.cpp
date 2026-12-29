@@ -1,3 +1,7 @@
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include "mini_test.h"
 
 #include "../ogsr_engine/Include/level_exposure.h"
@@ -5,6 +9,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <vector>
 
 // CPU tests for the N8 M1 1D exposure history, R4 scale ordering:
 // arithmetic-mean reduction, SRGBToLinear (pow 2.2), MiddleGray
@@ -286,7 +291,7 @@ TEST(LevelExposure, RejectedRetiredFoldCannotConsumeStartupReset) {
     CHECK_NEAR(history.adapted(), r4Target(0.2), 1e-5);
 }
 
-TEST(LevelExposure, RetiredDeviceTimingRequiresFiniteConsecutiveInput) {
+TEST(LevelExposure, RetiredDeviceTimingUsesFiniteDeltasAcrossGaps) {
     using namespace level_exposure;
     RetiredHistory history;
     float scale = 0.f;
@@ -307,11 +312,173 @@ TEST(LevelExposure, RetiredDeviceTimingRequiresFiniteConsecutiveInput) {
     CHECK_EQ(timing.dt, 0.f);
     CHECK(timing.usedDeviceDt);
     CHECK(history.fold(++frame, 1, 2.f, true, {0.01f}, scale, timing, error));
-    CHECK_EQ(timing.dt, 2.f / 60.f);
-    CHECK(!timing.usedDeviceDt);
+    CHECK_EQ(timing.dt, 0.01f);
+    CHECK(timing.usedDeviceDt);
     CHECK(history.fold(frame + 1, 2, 2.f, true, {0.01f}, scale, timing, error));
-    CHECK_EQ(timing.dt, 1.f / 60.f);
+    CHECK_EQ(timing.dt, 0.f);
     CHECK(!timing.usedDeviceDt);
 }
 
+TEST(LevelExposure, LongMenuGapsDoNotOvershoot) {
+    using namespace level_exposure;
+    for (uint32_t gap : {3600u, 72000u}) {
+        for (bool device : {true, false}) {
+            RetiredHistory history;
+            FoldTiming timing;
+            std::string error;
+            float scale = 0.f;
+            const float dark = std::pow((1.f / 3.f - 0.30007f) / 0.7f, 1.f / 2.2f);
+            CHECK(history.fold(1, 1, dark, true, {}, scale, timing, error));
+            CHECK(history.fold(2, 1, dark, true, {0.1f}, scale, timing, error)); // weight 0.01
+            CHECK_NEAR(scale, 3.f, 1e-5);
+            const float target = targetScale(0.28653f, {});
+            CHECK_NEAR(target, 2.9f, 0.001);
+            for (uint32_t i = 0; i < 32; ++i) {
+                const float prior = scale;
+                const LiveInputs input = device || i != 0 ? LiveInputs{0.01f} : LiveInputs{};
+                CHECK(history.fold(2 + gap + i, 1, 0.28653f, true, input, scale, timing, error));
+                CHECK(std::isfinite(scale) && target <= scale && scale < prior);
+                CHECK_EQ(timing.dt, device || i != 0 ? 0.01f : 0.1f);
+                CHECK_EQ(timing.usedDeviceDt, device || i != 0);
+            }
+        }
+    }
+}
+
+TEST(LevelExposure, NewGenerationDoesNotInheritGapWeight) {
+    using namespace level_exposure;
+    RetiredHistory history, fresh;
+    FoldTiming timing;
+    float scale = 0.f, reference = 0.f;
+    std::string error;
+    CHECK(history.fold(9, 1, 0.1f, true, {0.01f, StartupPhase::preplay}, scale, timing, error));
+    for (auto* h : {&history, &fresh}) {
+        CHECK(h->fold(72009, 2, 1.f, true, {0.01f, StartupPhase::shadowed}, scale, timing, error));
+        CHECK_EQ(timing.dt, 0.f);
+        CHECK(!timing.usedDeviceDt && !timing.startupReset);
+        CHECK(h->fold(72010, 2, 0.5f, true, {0.01f}, reference, timing, error));
+    }
+    CHECK_EQ(history.adapted(), fresh.adapted());
+}
+
+TEST(LevelExposure, NonFiniteFoldLeavesLastGoodSampleAndRecovers) {
+    using namespace level_exposure;
+    RetiredHistory history;
+    FoldTiming timing;
+    float scale = 0.f;
+    std::string error;
+    CHECK(history.fold(1, 1, 1.f, true, {}, scale, timing, error));
+    const float prior = scale;
+    LiveInputs bad{0.01f};
+    bad.params.adaptation = std::numeric_limits<float>::infinity();
+    CHECK(!history.fold(2, 1, 0.5f, true, bad, scale, timing, error));
+    CHECK_EQ(scale, prior);
+    CHECK_EQ(history.adapted(), prior);
+    bad.params = {};
+    bad.params.middleGray = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!history.fold(3, 2, 0.5f, true, bad, scale, timing, error));
+    CHECK_EQ(history.generation(), 1u);
+    CHECK_EQ(history.adapted(), prior);
+    CHECK(history.fold(4, 1, 0.5f, true, {}, scale, timing, error));
+    CHECK_NEAR(timing.dt, 3.f / 60.f, 1e-7f);
+    CHECK(std::isfinite(scale) && scale > prior);
+}
+
+TEST(LevelExposure, ConsecutiveDeviceFoldsKeepOriginalBits) {
+    using namespace level_exposure;
+    RetiredHistory history;
+    FoldTiming timing;
+    std::string error;
+    float scale = 0.f, expected = 0.f, weight = 0.f;
+    for (uint32_t i = 0; i < 512; ++i) {
+        const float measured = float(i % 23) * 0.075f;
+        const float dt = float(i % 11) * 0.01f;
+        const float target = targetScale(measured, {});
+        weight = 0.9f * weight + 0.1f * dt * 1.f;
+        if (!i) expected = target;
+        else expected += (target - expected) * weight;
+        CHECK(history.fold(i, 1, measured, true, {dt}, scale, timing, error));
+        CHECK_EQ(std::memcmp(&scale, &expected, sizeof(float)), 0);
+    }
+}
+
 } // namespace
+
+// Lead item 202. Author: Claude Sonnet 5.6.
+TEST(LevelExposure, R4ParamsDefaultsMatchAndTonemapOffZeroesAmount) {
+    const Params stock = level_exposure::r4Params(true, 1.f, 0.7f, 1.f, 0.0001f);
+    const Params plain;
+    CHECK_EQ(stock.middleGray, plain.middleGray);
+    CHECK_EQ(stock.lowLum, plain.lowLum);
+    CHECK_EQ(stock.adaptation, plain.adaptation);
+    CHECK_EQ(stock.amount, plain.amount);
+    CHECK_EQ(level_exposure::r4Params(false, 1.f, 0.7f, 1.f, 0.0001f).amount, 0.f);
+}
+
+TEST(LevelExposure, ChangedSettingsKeepTheAdaptedHistory) {
+    level_exposure::RetiredHistory history;
+    level_exposure::LiveInputs input;
+    input.startup = level_exposure::StartupPhase::ordinary;
+    level_exposure::FoldTiming timing;
+    std::string error;
+    float scale = 0.f;
+    for (uint32_t frame = 1; frame <= 3; ++frame)
+        CHECK(history.fold(frame, 1, 0.6f, true, input, scale, timing, error));
+    const float before = history.adapted();
+    input.params = level_exposure::r4Params(true, 2.f, 0.7f, 1.f, 0.0001f);
+    CHECK(history.fold(4, 1, 0.6f, true, input, scale, timing, error));
+    CHECK(history.adapted() > before);
+    CHECK(history.adapted() < level_exposure::targetScale(0.6f, input.params) - 0.01f); // eased, no snap
+}
+
+
+// Lead item 265 (replaces the tonemap default-identity game pair): at default
+// options the exposure constants are bit-equal to those before lead item 202
+// point 6. The defaults are read from the console source, so a changed default
+// fails here. Author: Claude Sonnet 5.6.
+namespace {
+std::string consoleSource() {
+    std::ifstream file(std::filesystem::path(__FILE__).parent_path() / ".." / "ogsr_engine" / "Layers" / "xrRender" / "xrRender_console.cpp",
+        std::ios::binary);
+    std::ostringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+float consoleDefault(const std::string& source, const std::string& name) {
+    const size_t at = source.find("float " + name + " = ");
+    return at == std::string::npos ? -1.f : std::stof(source.substr(at + name.size() + 9));
+}
+} // namespace
+
+TEST(LevelExposure, DefaultOptionsGiveTheConstantsOfBeforeItem202BitForBit) {
+    const std::string source = consoleSource();
+    const size_t flags = source.find("ps_r2_ls_flags = {");
+    CHECK(flags != std::string::npos);
+    const bool tonemap = source.substr(flags, source.find("};", flags) - flags).find("R2FLAG_TONEMAP ") != std::string::npos;
+    CHECK(tonemap);
+
+    // Before item 202 nothing set the parameters: the history ran on these.
+    const float before[4] = {1.f, 0.0001f, 1.f, 0.7f}; // middleGray, lowLum, adaptation, amount
+    const level_exposure::Params now = level_exposure::r4Params(tonemap, consoleDefault(source, "ps_r2_tonemap_middlegray"),
+        consoleDefault(source, "ps_r2_tonemap_amount"), consoleDefault(source, "ps_r2_tonemap_adaptation"),
+        consoleDefault(source, "ps_r2_tonemap_low_lum"));
+    static_assert(sizeof(now) == sizeof(before));
+    CHECK(std::memcmp(&now, before, sizeof(before)) == 0);
+
+    // The scale each frame is bit-equal too, with the parameters set or left alone.
+    level_exposure::RetiredHistory old, set;
+    level_exposure::LiveInputs unset, given;
+    unset.startup = given.startup = level_exposure::StartupPhase::ordinary;
+    given.params = now;
+    level_exposure::FoldTiming timing;
+    std::string error;
+    const float measured[] = {0.6f, 0.05f, 2.5f, 0.0f, 0.31f};
+    uint32_t frame = 1;
+    for (const float value : measured) {
+        float a = 0.f, b = 0.f;
+        CHECK(old.fold(frame, 1, value, true, unset, a, timing, error));
+        CHECK(set.fold(frame, 1, value, true, given, b, timing, error));
+        CHECK(std::memcmp(&a, &b, sizeof(a)) == 0);
+        ++frame;
+    }
+}

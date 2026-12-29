@@ -31,6 +31,12 @@ struct Params {
     float amount = 0.7f;
 };
 
+// R4's reading of the console values: r2_tonemap off means amount 0
+// (r4_rendertarget_phase_luminance.cpp:161-164).
+inline Params r4Params(bool tonemap, float middleGray, float amount, float adaptation, float lowLum) {
+    return {middleGray, lowLum, adaptation, tonemap ? amount : 0.f};
+}
+
 // Floor applied to every sample before the log, matching the R4 low_lum default.
 constexpr float kMinLuminance = 0.0001f;
 
@@ -126,15 +132,21 @@ public:
             error = "exposure_invalid_input";
             return false;
         }
-        if (restartAdaptation) reset(generation);
+        float weight = restartAdaptation ? 0.f : adaptFactor_;
+        float next = adapted_;
         const float target = targetScale(measured, params_);
-        adaptFactor_ = 0.9f * adaptFactor_ + 0.1f * dtSeconds * params_.adaptation;
-        if (!hasValue_) {
-            adapted_ = target;
-            hasValue_ = true;
-        } else {
-            adapted_ += (target - adapted_) * adaptFactor_;
+        weight = 0.9f * weight + 0.1f * dtSeconds * params_.adaptation;
+        if (!hasValue_ || restartAdaptation)
+            next = target;
+        else
+            next += (target - next) * weight;
+        if (!std::isfinite(weight) || !std::isfinite(next)) {
+            error = "exposure_invalid_input";
+            return false;
         }
+        adaptFactor_ = weight;
+        adapted_ = next;
+        hasValue_ = true;
         outScale = scaled ? adapted_ : 1.f; // unity recorded when unscaled
         return true;
     }
@@ -163,6 +175,7 @@ inline constexpr bool liveOptionEnabled(wchar_t overrideValue) noexcept {
 struct LiveInputs {
     std::optional<float> deviceDt{};
     StartupPhase startup = StartupPhase::disabled;
+    Params params{}; // current tonemap settings; changing them keeps the history
 
     bool enabled() const { return deviceDt.has_value() || startup != StartupPhase::disabled; }
 };
@@ -172,6 +185,18 @@ struct FoldTiming {
     bool usedDeviceDt = false;
     bool startupReset = false;
 };
+
+// Newest valid fold of this exposure generation that is not after latestFrame;
+// null when there is none (the frame then uses unity).
+template <typename Folds>
+inline auto latestFold(const Folds& folds, uint32_t generation, uint32_t latestFrame) -> decltype(folds.data()) {
+    decltype(folds.data()) best = nullptr;
+    for (const auto& fold : folds) {
+        if (!fold.valid || fold.generation != generation || fold.frame > latestFrame) continue;
+        if (best == nullptr || fold.frame > best->frame) best = &fold;
+    }
+    return best;
+}
 
 // One state for the main reduction stream, advanced only by successful retired folds.
 class RetiredHistory {
@@ -185,25 +210,34 @@ public:
             error = "exposure_stale_generation";
             return false;
         }
-        if (generation != history_.generation()) {
-            history_.reset(generation);
-            startup_ = StartupPhase::disabled;
-        }
-        const bool newerFrame = frame > lastFrame_;
-        const bool consecutive = history_.hasValue() && newerFrame && frame - lastFrame_ == 1;
+        // Commit the generation and timing only when the sample is usable.
+        History next = history_;
+        const bool newGeneration = generation != history_.generation();
+        if (newGeneration)
+            next.reset(generation);
+        const bool newerFrame = next.hasValue() && frame > lastFrame_;
+        const bool consecutive = newerFrame && frame - lastFrame_ == 1;
         FoldTiming effective{};
-        if (lastFrame_ != 0 && newerFrame)
-            effective.dt = static_cast<float>(frame - lastFrame_) / 60.f;
-        if (consecutive && input.deviceDt && std::isfinite(*input.deviceDt) && *input.deviceDt >= 0.f) {
-            effective.dt = *input.deviceDt;
-            effective.usedDeviceDt = true;
+        if (newerFrame) {
+            // A menu gap is not elapsed adaptation time. Device.fTimeDelta is
+            // already bounded by device.cpp; limit the estimate to one step too.
+            if (input.deviceDt && std::isfinite(*input.deviceDt) && *input.deviceDt >= 0.f) {
+                effective.dt = *input.deviceDt;
+                effective.usedDeviceDt = true;
+            } else {
+                const float estimate = static_cast<float>(frame - lastFrame_) / 60.f;
+                effective.dt = estimate > 0.1f ? 0.1f : estimate;
+            }
         }
         effective.startupReset = consecutive && startup_ == StartupPhase::preplay &&
             input.startup == StartupPhase::shadowed;
 
-        if (!history_.update(measured, effective.dt, generation, scaled, scale, error,
-                effective.startupReset))
+        next.setParams(input.params);
+        if (!next.update(measured, effective.dt, generation, scaled, scale, error, effective.startupReset))
             return false;
+        history_ = next;
+        if (newGeneration)
+            startup_ = StartupPhase::disabled;
         lastFrame_ = frame;
         // Only the first accepted shadowed frame in this generation can restart adaptation.
         if (startup_ != StartupPhase::shadowed)
