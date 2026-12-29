@@ -402,6 +402,15 @@ float4 PSMain(VSOutput input) : SV_Target0
     return float4(color, base.a * input.fog * input.fog);
 #endif
 }
+
+#if TRANSPARENT_FAMILY == 8
+void PSHeat(VSOutput input, out float4 scene : SV_Target0, out float4 heat : SV_Target1)
+{
+    scene = PSMain(input);
+    scene.a *= 1.0f - actorParams.y;
+    heat = float4(0,0,actorParams.x,1);
+}
+#endif
 )";
 
 struct Constants

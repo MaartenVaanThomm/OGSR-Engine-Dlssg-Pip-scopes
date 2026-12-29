@@ -372,6 +372,23 @@ public:
         return S_OK;
     }
 
+    D3D12_CPU_DESCRIPTOR_HANDLE thermalRtv{};
+    HRESULT prepareHeat() {
+        if (hot_[2][2]) return S_OK;
+        Microsoft::WRL::ComPtr<ID3DBlob> ps;
+        HRESULT hr = compileStage("PSHeat", "ps_5_0", ps);
+        if (FAILED(hr)) return hr;
+        const D3D12_CULL_MODE modes[] = {D3D12_CULL_MODE_NONE,D3D12_CULL_MODE_BACK,D3D12_CULL_MODE_FRONT};
+        for (UINT b=0;b<3;++b)
+            for (UINT c=0;c<3;++c) {
+                if (hot_[b][c]) continue;
+                hr = createPso(device_,vs_.Get(),ps.Get(),b ? D3D12_BLEND_SRC_ALPHA : D3D12_BLEND_ONE,
+                    b==2 ? D3D12_BLEND_INV_SRC_ALPHA : D3D12_BLEND_ONE,modes[c],hot_[b][c],true);
+                if (FAILED(hr)) return hr;
+            }
+        return S_OK;
+    }
+
     // Stages ALL stream phases into one up-front map with disjoint immutable
     // vertex ranges, then issues Phase 1 (Additive) unchanged and Phase 2
     // (Sorted) draws in stream order into Scene. Phase 3 metadata stays
@@ -631,6 +648,11 @@ public:
             ib.BufferLocation = quadIb_->GetGPUVirtualAddress();
             ib.SizeInBytes = static_cast<UINT>(kQuadIndexBytes);
             ib.Format = DXGI_FORMAT_R16_UINT;
+            if (thermalRtv.ptr) {
+                hr = prepareHeat();
+                if (FAILED(hr)) return hr;
+            }
+            auto& scenePsos = thermalRtv.ptr ? hot_ : psos_;
             bindSceneState(list, heap, constantUpload.gpu, positionData,
                 vb, ib, sceneRtv, cameraDsv, viewport, scissor, nullptr);
 
@@ -642,16 +664,16 @@ public:
                 {
                     if (staged.row.blend == static_cast<std::uint32_t>(
                             level_particles::Blend::Add))
-                        pso = psos_[0][staged.cull].Get();
+                        pso = scenePsos[0][staged.cull].Get();
                     else if (staged.row.blend == static_cast<std::uint32_t>(
                             level_particles::Blend::AlphaAdd))
-                        pso = psos_[1][staged.cull].Get();
+                        pso = scenePsos[1][staged.cull].Get();
                 }
                 else if (staged.phase == level_particles::Phase::Sorted)
                 {
                     if (staged.row.blend == static_cast<std::uint32_t>(
                             level_particles::Blend::Alpha))
-                        pso = psos_[2][staged.cull].Get();
+                        pso = scenePsos[2][staged.cull].Get();
                 }
                 if (pso == nullptr)
                     return R5_UNEXPECTED;
@@ -790,6 +812,7 @@ public:
             ib.BufferLocation = quadIb_->GetGPUVirtualAddress();
             ib.SizeInBytes = static_cast<UINT>(kQuadIndexBytes);
             ib.Format = DXGI_FORMAT_R16_UINT;
+            thermalRtv = {}; // distortion writes only the separate mask
             bindSceneState(list, heap, target.pendingConstants_,
                 positionData, vb, ib, distortionRtv, cameraDsv, viewport,
                 scissor, psoDistort_[0].Get());
@@ -926,6 +949,8 @@ public:
 
     void reset() noexcept
     {
+        thermalRtv = {};
+        for (auto& blend : hot_) for (auto& pso : blend) pso.Reset();
         for (auto& blend : psos_)
             for (auto& pso : blend)
                 pso.Reset();
@@ -1097,7 +1122,8 @@ private:
             D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         list->IASetVertexBuffers(0, 1, &vb);
         list->IASetIndexBuffer(&ib);
-        list->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+        const D3D12_CPU_DESCRIPTOR_HANDLE targets[] = {rtv,thermalRtv};
+        list->OMSetRenderTargets(thermalRtv.ptr ? 2 : 1, targets, FALSE, &dsv);
         if (pso != nullptr)
             list->SetPipelineState(pso);
     }
@@ -1397,7 +1423,7 @@ private:
 
     HRESULT createPso(ID3D12Device* device, ID3DBlob* vs, ID3DBlob* ps,
         D3D12_BLEND srcBlend, D3D12_BLEND destBlend, D3D12_CULL_MODE cull,
-        Microsoft::WRL::ComPtr<ID3D12PipelineState>& out)
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& out, bool thermal = false)
     {
         static const D3D12_INPUT_ELEMENT_DESC input[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
@@ -1455,7 +1481,8 @@ private:
             D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED;
         desc.PrimitiveTopologyType =
             D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-        desc.NumRenderTargets = 1;
+        desc.NumRenderTargets = thermal ? 2 : 1;
+        if (thermal) desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
         desc.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
@@ -1535,6 +1562,7 @@ private:
     }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> hot_[3][3];
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[3][3]; // [blend][cull]
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDistort_[3]; // [cull]
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoEncode_;

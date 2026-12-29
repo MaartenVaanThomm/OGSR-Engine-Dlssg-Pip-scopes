@@ -28,10 +28,22 @@ Raster VSMain(Vertex input)
     return output;
 }
 
+void PSPrime(Raster input)
+{
+    if (input.maskUv != 0 && input.uv.x <= 1.5f && length(input.uv - 0.5f) > 0.48f)
+        discard;
+}
+
 float PSMain(Raster input) : SV_Depth
 {
     if (input.maskUv != 0 && length(input.uv - 0.5f) > 0.48f)
         discard;
+    return worldDepth.Load(int3(int2(input.position.xy), 0));
+}
+
+float PSThermalRestore(Raster input) : SV_Depth
+{
+    PSPrime(input);
     return worldDepth.Load(int3(int2(input.position.xy), 0));
 }
 )hlsl";

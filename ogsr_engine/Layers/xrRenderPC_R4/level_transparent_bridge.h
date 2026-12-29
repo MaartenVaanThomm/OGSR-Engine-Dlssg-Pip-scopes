@@ -563,6 +563,10 @@ inline bool considerModelDraw(level_transparent::Draw& draw, const Item& item, c
     draw.ordinal = ordinal;
     draw.family = family;
     draw.fadeScale = std::string_view(vsn).starts_with("model_distort4ghost_") ? 1.3f : 0.f;
+    if (HW.nativeOnly && item.pObject && draw.family == level_transparent::Family::DistortColour && stages[0] && stages[0]->m_is_hot) {
+        draw.thermalHeat = item.pObject->GetHotness();
+        draw.thermalTransparency = item.pObject->GetTransparency();
+    }
     draw.inverseFade = std::string_view(vsn) == "model_distort_inv_0";
     draw.distance2 = distance2;
     draw.lod = lod;

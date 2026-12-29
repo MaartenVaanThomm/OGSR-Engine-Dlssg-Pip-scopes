@@ -256,16 +256,36 @@ void runAll(ID3D12Device* device)
     });
     run("reticle_r4", [&] { return std::make_unique<R4Reticle>()->ensureShared(device); });
     run("scope_depth", [&] { return std::make_unique<ScopeDepthPass>()->ensurePipeline(device); });
+    run("thermal", [&] {
+        ThermalResolve resolve;
+        HRESULT hr = resolve.prepare(device);
+        for (auto mode : {ScopeDepthPass::Mode::ThermalPrime, ScopeDepthPass::Mode::ThermalRestore})
+            if (SUCCEEDED(hr))
+                hr = ScopeDepthPass(mode).ensurePipeline(device);
+        return hr;
+    });
     run("deferred", [&] { return std::make_unique<DeferredPass>()->ensure(device); });
     run("weather", [&] { return std::make_unique<WeatherPass>()->ensure(device); });
     run("distortion", [&] { return std::make_unique<DistortionPass>()->prepare(device); });
     run("forward", [&] { return std::make_unique<ForwardPass>()->prepare(device); });
     run("water", [&] { return std::make_unique<WaterPipeline>()->prepare(device); });
-    run("particles", [&] { return std::make_unique<ParticlePass>()->prepare(device); });
+    run("particles", [&] {
+        auto pass = std::make_unique<ParticlePass>();
+        HRESULT hr = pass->prepare(device);
+        return FAILED(hr) ? hr : pass->prepareHeat();
+    });
     run("wallmark", [&] { return std::make_unique<WallmarkPass>()->prepare(device); });
     run("dynamic_wallmark", [&] { return std::make_unique<DynamicWallmarkPass>()->ensure(device, 16, 0.0f); });
     run("emissive", [&] { return std::make_unique<EmissivePipeline>()->prepare(device); });
-    run("transparent", [&] { return std::make_unique<TransparentPipeline>()->prepare(device); });
+    run("transparent", [&] {
+        auto pass = std::make_unique<TransparentPipeline>();
+        HRESULT hr = pass->prepare(device);
+        ID3D12PipelineState* state = nullptr;
+        for (UINT skin : {0u, 1u})
+            if (SUCCEEDED(hr))
+                hr = pass->heatPso(skin, state);
+        return hr;
+    });
     run("meadow", [&] { return std::make_unique<MeadowPipeline>()->prepare(device); });
     run("shadow", [&] {
         auto pass = std::make_unique<ShadowPipeline>();

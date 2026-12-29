@@ -82,6 +82,7 @@
 #include "r5_native_arena.h"
 #include "r5_native_deferred.h"
 #include "r5_native_reticle.h"
+#include "r5_native_thermal.h"
 #include "r5_native_scope_depth.h"
 #include "r5_native_post_blur.h"
 #include "r5_native_post_shafts.h"
@@ -1189,6 +1190,7 @@ public:
         {
             for (const Target& target : slot.targets)
             {
+                count += target.thermal.image.Get() != nullptr;
                 if (target.id)
                     ++count;
                 if (target.color)
@@ -1394,6 +1396,7 @@ private:
 
     struct Target
     {
+        ThermalTarget thermal;
         Microsoft::WRL::ComPtr<ID3D12Resource> id;
         Microsoft::WRL::ComPtr<ID3D12Resource> color;
         Microsoft::WRL::ComPtr<ID3D12Resource> depth;
@@ -2040,6 +2043,7 @@ private:
         main.gradeMainAces = false;
         main.lensExposure = main.lensGradeExposure = 0.f;
         main.scopeDepthRestored = false;
+        main.thermal.valid = false;
         main.prePpCaptured = false;
         main.postPpSkip = nullptr;
         main.postPpNoise.uploadRecorded = false;
@@ -2204,6 +2208,7 @@ private:
         failedCall_ = "recordPostBlur", hr = recordPostBlur(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
+        previousDisplayBlur_.Reset();
         lastBlurSlot_ = slotIndex;
         failedCall_ = "recordPostBloomBuild", hr = recordPostBloomBuild(device, list, slot, slotIndex);
         if (FAILED(hr))
@@ -3781,11 +3786,30 @@ private:
         // Negative control for the exposure check: the lens at exposure 1.
         static const bool exposureOne = exactToken(L"-level_lens_exposure_one");
         const float lensExposure = !lensInDisplay() ? 0.f : exposureOne ? 1.f : main.gradeExposureScale;
+        D3D12_RESOURCE_BARRIER thermalBarriers[2]{};
+        if (main.thermal.valid)
+        {
+            auto* position = main.light.texture(LightTargets::Plane::Position);
+            auto* heat = main.thermal.image.Get();
+            thermalBarriers[0] = transition(position, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            thermalBarriers[1] = transition(heat, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            list->ResourceBarrier(2, thermalBarriers);
+            reticle_.thermalInputs({position, heat, main.thermal.blur.Get()});
+        }
         const HRESULT recorded = reticle_.record(device, list, slotIndex, colorFormat(),
             mainView->width, mainView->height,
             mainView->reticle, main.color.Get(), mainColorRtv,
             pipScope, pipWidth, pipHeight, pipSampling, lensPacket,
             lensExposure, scopeGrade(*mainView));
+        if (main.thermal.valid)
+        {
+            reticle_.thermalInputs({});
+            for (auto& barrier : thermalBarriers)
+                std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+            list->ResourceBarrier(2, thermalBarriers);
+        }
         if (SUCCEEDED(recorded) && reticle_.lensDisplay(slotIndex))
             main.lensExposure = lensExposure;
         return recorded;
@@ -4213,6 +4237,7 @@ private:
             if (FAILED(hr))
                 return hr;
             blur2 = postBlur_.bloomBlur2(slotIndex);
+            previousDisplayBlur_ = blur2.resource;
         }
 
         auto* const glass = r5_audit::nativeOnlyRequested() && mapBeforeBlur &&
@@ -7330,16 +7355,31 @@ private:
 
         // R4 copies world depth after LOD/detail geometry and before the
         // compressed main HUD draws. The companion PiP view has its own DSV.
+        auto& heat = target.thermal;
+        heat.valid = false;
+        heat.blur.Reset();
+        const auto& optics = view.reticle;
+        const bool thermal = !view.pip && optics.active && optics.r4.valid &&
+            r5_reticle::r4ReticleEnabled() && r5_audit::nativeOnlyRequested() &&
+            r5_reticle::lensLayersEnabled() && r5_reticle::r4AcesOrderEnabled() &&
+            r5_reticle::lensTraceMode() == 0 && scopeGrade(view) &&
+            previousDisplayBlur_ && previousDisplayBlur_->GetDesc().Width == view.width / 2 &&
+            previousDisplayBlur_->GetDesc().Height == view.height / 2 &&
+            std::any_of(optics.draws.begin(), optics.draws.end(), [&](const auto& draw) {
+                return level_reticle::usesThermalPixelShader(draw, optics.exports);
+            });
+        if (!thermal)
+            heat = {};
         std::vector<level_scope_depth::Vertex> scopeDepthVertices;
         if (!view.pip && gradePresentEnabled() && !legacyN7Mode() &&
             !postTraceTestEnabled() && ScopeDepthPass::enabled() &&
-            level_reticle::hasEligibleGenericDraws(view.reticle))
+            (thermal || level_reticle::hasEligibleGenericDraws(view.reticle)))
         {
             try
             {
                 std::string reticleError;
                 if (!level_reticle::validateStream(view.reticle, reticleError) ||
-                    !level_scope_depth::buildVertices(view.reticle, scopeDepthVertices))
+                    !level_scope_depth::buildVertices(view.reticle, scopeDepthVertices, thermal))
                     return E_INVALIDARG;
             }
             catch (const std::bad_alloc&)
@@ -7352,6 +7392,22 @@ private:
                     device, list, target.depth.Get(), target.scopeWorldDepth);
                 if (FAILED(hr))
                     return hr;
+                if (thermal)
+                {
+                    // R4 element 0 precedes the hands. Keep the world IDs and Position
+                    // behind glass by rejecting HUD fragments there until the restore.
+                    auto hud = viewport;
+                    hud.MinDepth = 0.f;
+                    hud.MaxDepth = 0.02f;
+                    const HRESULT prime = thermalGlass_.record(device, list, *arena,
+                        target.scopeWorldDepth.Get(), dsv, hud, scissor, scopeDepthVertices);
+                    if (FAILED(prime))
+                        return prime;
+                    list->RSSetViewports(1, &viewport);
+                    const HRESULT prepare = gbufferSurface_.prepare(device, list, true);
+                    if (FAILED(prepare))
+                        return prepare;
+                }
                 list->OMSetRenderTargets(3, geometryRtvs, FALSE, &dsv);
             }
         }
@@ -7414,7 +7470,8 @@ private:
         {
             // DOF keeps its post-HUD snapshot. Only the live DSV receives
             // the world depth under the glass, before deferred consumers.
-            const HRESULT hr = scopeDepth_.record(device, list, *arena, target.scopeWorldDepth.Get(),
+            auto& restore = thermal ? thermalRestore_ : scopeDepth_;
+            const HRESULT hr = restore.record(device, list, *arena, target.scopeWorldDepth.Get(),
                 dsv, viewport, scissor, scopeDepthVertices);
             if (FAILED(hr))
                 return hr;
@@ -7884,6 +7941,15 @@ private:
         {
             return (*static_cast<std::function<HRESULT(std::uint32_t)>*>(context))(batch);
         }};
+        D3D12_CPU_DESCRIPTOR_HANDLE heatRtv{};
+        if (thermal && target.scopeDepthRestored) {
+            heat.blur = previousDisplayBlur_;
+            HRESULT result = thermalResolve_.record(device, list, arena, view, target.id.Get(), heat);
+            if (FAILED(result)) return result;
+            heatRtv = heat.rtv->GetCPUDescriptorHandleForHeapStart();
+        }
+        if (particlePass) particlePass->thermalRtv = heatRtv;
+        if (transparentPass) transparentPass->thermalRtv = heatRtv;
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
@@ -10700,6 +10766,7 @@ private:
 
     void resetTarget(Target& target)
     {
+        target.thermal = {};
         resetReadback(target.idReadback);
         resetReadback(target.colorReadback);
         resetReadback(target.depthReadback);
@@ -10804,6 +10871,10 @@ private:
     void resetTargets()
     {
         scopeDepth_.reset();
+        thermalGlass_.reset();
+        thermalRestore_.reset();
+        thermalResolve_ = {};
+        previousDisplayBlur_.Reset();
         postBlur_.reset();
         postBloom_.reset();
         postDof_.reset();
@@ -10927,6 +10998,10 @@ private:
     // Batch 3: true DX12 generic 3DSS reticle + glass composition pass.
     r5_reticle::ReticlePass<kNativeFrameSlots> reticle_;
     ScopeDepthPass scopeDepth_;
+    ScopeDepthPass thermalGlass_{ScopeDepthPass::Mode::ThermalPrime};
+    ScopeDepthPass thermalRestore_{ScopeDepthPass::Mode::ThermalRestore};
+    ThermalResolve thermalResolve_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> previousDisplayBlur_;
     BlurPass postBlur_;
     BloomPass postBloom_;
     DofPass postDof_;

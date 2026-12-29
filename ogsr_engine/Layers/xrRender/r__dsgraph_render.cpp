@@ -909,7 +909,7 @@ void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigi
         const level_rigid::Draw& draw = level_rigid_bridge::state().stream.draws.back();
         error = level_model_harvest::buildBinding(
             pass, skeleton, lt, false, static_cast<u32>(draw.vb.size()), harvestLod,
-            &Device.mProject.m[0][0], binding, level_model_harvest::DrawLane::RigidWorld);
+            &Device.mProject.m[0][0], binding, level_model_harvest::DrawLane::RigidWorld, item.pObject);
         if (error)
         {
             auto& state = level_rigid_bridge::state();
@@ -942,7 +942,7 @@ void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigi
     }
     error = level_model_harvest::buildBinding(
         pass, skeleton, lt, false, static_cast<u32>(draw.geometry->vb.size()), harvestLod,
-        &Device.mProject.m[0][0], binding);
+        &Device.mProject.m[0][0], binding, level_model_harvest::DrawLane::Default, item.pObject);
     if (error)
     {
         auto& state = level_skin_bridge::state();
@@ -2044,7 +2044,7 @@ void levelModelConsiderHands(const R_dsgraph::mapSorted_T::value_type& item)
     level_model_surface::Binding binding{};
     const char* error = level_model_harvest::buildBinding(
         pass, skeleton, lt, true, static_cast<u32>(draw.geometry->vb.size()),
-        calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);
+        calcLOD(item.first), &Device.mProject_hud.m[0][0], binding, level_model_harvest::DrawLane::Default, item.second.pObject);
     if (error)
     {
         auto& state = level_hands_bridge::state();

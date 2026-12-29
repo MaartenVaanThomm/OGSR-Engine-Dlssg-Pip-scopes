@@ -42,6 +42,10 @@ public:
     };
     using TextureSource = std::function<Texture(const level_reticle::TextureIdentity&)>;
 
+    struct Thermal {
+        ID3D12Resource *position = nullptr, *heat = nullptr, *blur = nullptr;
+        bool ready() const { return position && heat && blur; }
+    } thermal;
     struct Frame {
         ID3D12Device* device = nullptr;
         ID3D12GraphicsCommandList* list = nullptr;
@@ -126,7 +130,8 @@ public:
             why = "pipeline_failed";
         else if (!(exposure > 0.f))
             why = "no_display_exposure";
-        else if (stream.exports.param3.x >= 2.f && stream.exports.markNumber.x < 2.f)
+        else if (stream.exports.param3.x >= 2.f && stream.exports.markNumber.x < 2.f &&
+                 (!level_reticle::usesThermalPixelShader(draw, stream.exports) || !thermal.ready()))
             why = "thermal_needs_unbound_gbuffer";
         else {
             for (const Resource& r : s->textures) {
@@ -269,12 +274,18 @@ public:
                     view(pip ? slot.pipDisplay.Get() : slot.sceneDisplay.Get(), kFp16, 1, at);
                 } else if (r.name == "s_main_scene") {
                     view(slot.sceneDisplay.Get(), kFp16, 1, at);
+                } else if (r.name == "s_position" && thermal.ready()) {
+                    view(thermal.position, kFp16, 1, at);
+                } else if (r.name == "s_heat" && thermal.ready()) {
+                    view(thermal.heat, DXGI_FORMAT_R8G8B8A8_UNORM, 1, at);
+                } else if (r.name == "s_blur_2" && thermal.ready()) {
+                    view(thermal.blur, thermal.blur->GetDesc().Format, 1, at);
                 } else if (const level_reticle::TextureIdentity* id = fileTexture(d, r.name)) {
                     const Texture tex = textures(*id);
                     if (!tex.resource)
                         return E_FAIL;
                     view(tex.resource, tex.format, tex.mips, at);
-                } // else a thermal input or the cube, logged as missing at build time
+                } // Unbound inputs keep the null SRV.
             }
 
             f.list->SetGraphicsRootSignature(s->root.Get());
@@ -432,7 +443,8 @@ private:
         if (n == "s_prev_frame") return "pip_scope_or_scene_display";
         if (n == "s_main_scene") return "scene_display";
         if (isFile(n)) return "r4_pass_texture";
-        if (n == "s_position" || n == "s_heat" || n == "s_blur_2" || n == "s_reflection") return "MISSING_thermal_or_cube";
+        if (n == "s_position" || n == "s_heat" || n == "s_blur_2") return "thermal_main";
+        if (n == "s_reflection") return "MISSING_cube";
         return nullptr;
     }
 

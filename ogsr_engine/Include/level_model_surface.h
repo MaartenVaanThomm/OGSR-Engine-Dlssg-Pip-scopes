@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 // N7 M1 deferred-only animated surface bindings v1 (B). Portable,
 // standalone standard C++20 header (standard library + level_model_assets.h
 // only): classification of the exact deferred animated PS variant names,
@@ -114,6 +115,22 @@ struct Binding {
     void setParticleHeat(bool hotBase, float ownerHeat, float ownerTransparency) noexcept {
         hotness = hotBase ? ownerHeat : 0.f;
         transparency = hotBase ? ownerTransparency : 0.f;
+    }
+};
+
+// Starts and counts use the deferred ID order (8, C, E, F).
+struct HeatTable
+{
+    std::array<std::uint32_t, 8> ranges{};
+    std::vector<std::array<float, 2>> values;
+
+    void append(unsigned lane, const std::vector<Binding>& bindings)
+    {
+        ranges[lane] = static_cast<std::uint32_t>(values.size());
+        ranges[lane + 4] = static_cast<std::uint32_t>(bindings.size());
+        for (const auto& b : bindings)
+            values.push_back(b.hotness > 0.f ? std::array<float, 2>{b.hotness, b.transparency} :
+                std::array<float, 2>{});
     }
 };
 

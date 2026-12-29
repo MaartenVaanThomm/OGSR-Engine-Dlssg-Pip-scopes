@@ -225,6 +225,8 @@ public:
     // this instance. Idempotent.
     void reset() noexcept
     {
+        for (auto& pipeline : heat_)
+            pipeline.Reset();
         for (auto& row : psos_)
             for (auto& pso : row)
                 pso.Reset();
@@ -249,6 +251,26 @@ public:
         return psos_[family][influences != 0u ? 1u : 0u].Get();
     }
 
+    HRESULT heatPso(UINT influences, ID3D12PipelineState*& result) {
+        const UINT index = influences != 0 ? 1 : 0;
+        auto& pipeline = heat_[index];
+        if (!pipeline) {
+            Microsoft::WRL::ComPtr<ID3DBlob> vs, ps;
+            const D3D_SHADER_MACRO defs[] = {
+                {level_transparent_shader::familyDefine,"8"},
+                {level_transparent_shader::influencesDefine,influences ? "1" : "0"},
+                {nullptr,nullptr}};
+            HRESULT hr = compileStage(level_transparent_shader::source,level_transparent_shader::vsEntry,
+                level_transparent_shader::vsProfile,defs,2,&vs);
+            if (FAILED(hr)) return hr;
+            hr = compileStage(level_transparent_shader::source,"PSHeat",level_transparent_shader::psProfile,defs,2,&ps);
+            if (FAILED(hr)) return hr;
+            hr = createPso(device_,vs.Get(),ps.Get(),8,influences ? 1 : 0,&pipeline,true);
+            if (FAILED(hr)) return hr;
+        }
+        result = pipeline.Get();
+        return S_OK;
+    }
 private:
     static constexpr UINT kReflectedB0Bytes = 416;
     static constexpr UINT kReflectedPaletteBytes = 6144;
@@ -817,7 +839,7 @@ private:
 
     HRESULT createPso(ID3D12Device* device, ID3DBlob* vs, ID3DBlob* ps,
         UINT family, UINT influences,
-        Microsoft::WRL::ComPtr<ID3D12PipelineState>* out)
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>* out, bool thermal = false)
     {
         if (device == nullptr || vs == nullptr || ps == nullptr ||
             out == nullptr || !allowed(family, influences))
@@ -831,6 +853,10 @@ private:
         hr = fillDesc(desc, root_.Get(), vs, ps, layout, elements, family);
         if (FAILED(hr))
             return hr;
+        if (thermal) {
+            desc.NumRenderTargets = 2;
+            desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        }
         hr = r5_shader::graphicsPipeline(device, &desc,
             IID_PPV_ARGS(out->ReleaseAndGetAddressOf()));
         if (FAILED(hr) || !*out)
@@ -840,6 +866,7 @@ private:
 
     ID3D12Device* device_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> heat_[2];
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[16][2];
 };
 

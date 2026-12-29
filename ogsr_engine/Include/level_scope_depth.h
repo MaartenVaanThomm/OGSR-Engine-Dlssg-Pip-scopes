@@ -64,12 +64,12 @@ inline std::array<Vertex, 3> glassTriangle(const level_reticle::Vertex* in,
 }
 
 // The caller supplies a validated, zoomed stream harvested from the HUD.
-inline bool buildVertices(const level_reticle::Stream& stream, std::vector<Vertex>& out)
+inline bool buildVertices(const level_reticle::Stream& stream, std::vector<Vertex>& out, bool thermal = false)
 {
     out.clear();
     for (const auto& draw : stream.draws)
     {
-        if (!level_reticle::isGenericDraw(draw) || draw.vertices.empty())
+        if ((!thermal && !level_reticle::isGenericDraw(draw)) || draw.vertices.empty())
             continue;
         const auto& params = draw.params;
         if (!level_reticle::isFiniteVec4(params.pipParams) ||
@@ -82,9 +82,14 @@ inline bool buildVertices(const level_reticle::Stream& stream, std::vector<Verte
         for (std::size_t i = 0; i < input.size(); i += 3)
         {
             const auto* triangle = input.data() + i;
-            if (isMarked(triangle))
+            const bool marked = isMarked(triangle);
+            if (marked && (!thermal || params.pipParams.x > level_reticle::kFlagThreshold))
                 continue;
-            const auto glass = glassTriangle(triangle, params);
+            // 3dss_base.gs passes a visible marked triangle through without expansion.
+            auto glass = glassTriangle(triangle, params);
+            if (marked)
+                for (std::size_t j = 0; j < glass.size(); ++j)
+                    glass[j] = {triangle[j].hpos, triangle[j].tc0, glass[j].maskUv};
             for (const Vertex& v : glass)
             {
                 if (!level_reticle::isFiniteVec4(v.clip) || !level_reticle::isFiniteVec2(v.uv))

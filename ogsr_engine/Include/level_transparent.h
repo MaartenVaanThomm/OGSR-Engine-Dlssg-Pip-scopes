@@ -140,6 +140,7 @@ struct Draw {
     std::uint32_t lightImage = UINT32_MAX;
     // model_distort rim fade multiplier: 1.3 for model_distort4ghost.vs, 0 = one.
     float fadeScale = 0.f;
+    float thermalHeat = 0.f, thermalTransparency = 0.f;
     bool inverseFade = false; // model_distort_inv_0, colour only
 };
 

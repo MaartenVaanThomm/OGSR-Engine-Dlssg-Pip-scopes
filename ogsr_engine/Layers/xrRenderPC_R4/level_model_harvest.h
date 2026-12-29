@@ -211,6 +211,8 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
             return logFail(psName, "model_image_missing");
     }
     const CTexture* base = found[0];
+    if (HW.nativeOnly && owner && !level_model_surface::hudParticle(mode))
+        binding.setParticleHeat(base->m_is_hot, owner->GetHotness(), owner->GetTransparency());
     if (level_model_surface::hudParticle(mode)) {
         if (!owner)
             return logFail(psName, "equipment_particle_owner_missing");

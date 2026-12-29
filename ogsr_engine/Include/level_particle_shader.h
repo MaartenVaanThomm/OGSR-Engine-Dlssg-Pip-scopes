@@ -110,6 +110,12 @@ float4 PSDistort(VSOutput input) : SV_Target0
     return float4(sampled.rgb,
         sampled.a * average * input.fog * input.fog);
 }
+
+void PSHeat(VSOutput input, out float4 scene : SV_Target0, out float4 heat : SV_Target1)
+{
+    scene = PSMain(input);
+    heat = scene.a > 0.2f ? float4(0, (scene.r + scene.g + scene.b) / 3.0f, 0, 1) : 0;
+}
 )";
 
 } // namespace level_particle_shader

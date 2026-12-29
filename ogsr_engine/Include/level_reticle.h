@@ -683,6 +683,17 @@ inline bool usesR4PixelShader(const Draw& d) {
          d.psName == "3dss_reticle" && d.sBase.name == "crosshair\\crosshair_elcan");
 }
 
+inline bool requiresThermal(const ShaderExports& ex) {
+    return ex.valid && isFiniteShaderExports(ex) &&
+           ex.param3.x >= 2.f && ex.param3.x < 4.f && ex.markNumber.x < 2.f;
+}
+
+inline bool usesThermalPixelShader(const Draw& d, const ShaderExports& ex) {
+    return d.gsVariant == Variant::Standard && d.psVariant == PsVariant::Generic &&
+           d.psName == "3dss_reticle" && requiresThermal(ex) &&
+           (d.sBase.name == "crosshair\\crosshair_pn23" || d.sBase.name == "crosshair\\crosshair_gauss");
+}
+
 inline bool isGenericDraw(const Draw& d) {
     return d.gsVariant == Variant::Standard && d.psVariant == PsVariant::Generic;
 }

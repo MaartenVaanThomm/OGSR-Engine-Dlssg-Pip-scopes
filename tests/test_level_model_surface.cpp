@@ -670,3 +670,23 @@ TEST(LevelModelSurface, ScreenModes) {
     b.parallax = kNaN;
     CHECK(!validateBinding(b, false, 4, true));
 }
+
+TEST(LevelModelSurface, ThermalTablePreservesIdOffsetsIncludingColdAndEmptyLanes)
+{
+    using namespace level_model_surface;
+    Binding warm{}, cold{};
+    warm.setParticleHeat(true, .75f, .25f);
+    cold.setParticleHeat(false, 1.f, 1.f);
+    HeatTable table;
+    table.append(0, {cold});
+    table.append(1, {warm, cold});
+    table.append(2, {});
+    table.append(3, {warm});
+    const std::array<std::uint32_t, 8> expected{0, 1, 3, 3, 1, 2, 0, 1};
+    CHECK(table.ranges == expected);
+    CHECK_EQ(table.values.size(), 4u);
+    CHECK(table.values[0][0] == 0.f && table.values[0][1] == 0.f);
+    CHECK(table.values[1][0] == .75f && table.values[1][1] == .25f);
+    CHECK(table.values[2] == table.values[0]);
+    CHECK(table.values[3] == table.values[1]);
+}

@@ -143,7 +143,8 @@ inline bool r4AcesOrderEnabled() {
 }
 
 inline bool isR4Draw(const level_reticle::Stream& stream, const level_reticle::Draw& d) {
-    return stream.r4.valid && level_reticle::usesR4PixelShader(d) && r4ReticleEnabled();
+    return stream.r4.valid && r4ReticleEnabled() &&
+           (level_reticle::usesR4PixelShader(d) || level_reticle::usesThermalPixelShader(d, stream.exports));
 }
 
 // For recordLens: pass the same resolved PiP scope availability used by recordReticle.
@@ -284,6 +285,8 @@ namespace r5_reticle {
 template <std::size_t Slots>
 class ReticlePass {
 public:
+    void thermalInputs(R4Reticle::Thermal inputs) { r4_.thermal = inputs; }
+
     static constexpr std::size_t kMaxDraws = level_reticle::kMaxReticleDraws;
     static constexpr UINT kSrvsPerDraw = 4u;
     static constexpr UINT kTotalSrvs = static_cast<UINT>(Slots * kMaxDraws * kSrvsPerDraw);
@@ -445,7 +448,9 @@ public:
         for (const level_reticle::Draw& d : stream.draws) {
             bool fallback = false;
             if (isR4Draw(stream, d) && !d.vertices.empty() && (d.vertices.size() % 3u) == 0u) {
-                const char* blocked = targetFormat != kLensLayerFormat ? "target_format" :
+                const bool thermal = level_reticle::usesThermalPixelShader(d, stream.exports);
+                const char* blocked = thermal && (!grade || !lensLayersEnabled() || !r4AcesOrderEnabled()) ? "no_display_layers" :
+                    targetFormat != kLensLayerFormat ? "target_format" :
                     r4Draws.size() >= R4Reticle::kMaxDraws ? "draw_limit" : nullptr;
                 if (r4_.usable(device, stream, d, displayExposure, blocked)) {
                     r4Draws.push_back(&d);

@@ -138,6 +138,7 @@ inline ID3D12Resource* pdaScreen = nullptr;
 class TransparentPass
 {
 public:
+    D3D12_CPU_DESCRIPTOR_HANDLE thermalRtv{};
     // Appended words per sampled draw: phase plus the nine evidence fields.
     static constexpr std::uint32_t kReceiptWords = 10;
     // Sorted phase then glass (distort) phase, matching the evidence routes.
@@ -575,6 +576,10 @@ private:
             constants.material[2] = stream.affects;
             constants.material[3] = d.fadeScale;
             std::memcpy(constants.actorParams, stream.actorParams, sizeof(constants.actorParams));
+            if (thermalRtv.ptr && d.family == level_transparent::Family::DistortColour) {
+                constants.actorParams[0] = d.thermalHeat;
+                constants.actorParams[1] = d.thermalTransparency;
+            }
             std::memcpy(constants.affectParams, stream.affectParams, sizeof(constants.affectParams));
             std::memcpy(constants.hudParams, stream.hudParams, sizeof(constants.hudParams));
             std::memcpy(constants.hudDrops, stream.hudDrops, sizeof(constants.hudDrops));
@@ -1159,6 +1164,15 @@ private:
             const Target::Staged& s = target.staged_[cursor + k];
             ID3D12PipelineState* pso =
                 pipeline_.pso(s.family, s.influences);
+            if (thermalRtv.ptr) {
+                const bool hard = s.family == static_cast<UINT>(level_transparent::Family::DistortColour);
+                if (hard) {
+                    const HRESULT result = pipeline_.heatPso(s.influences, pso);
+                    if (FAILED(result)) return result;
+                }
+                const D3D12_CPU_DESCRIPTOR_HANDLE targets[] = {rtv, thermalRtv};
+                list->OMSetRenderTargets(hard ? 2 : 1, targets, FALSE, &dsv);
+            }
             if (pso == nullptr)
                 return R5_UNEXPECTED;
             list->SetPipelineState(pso);

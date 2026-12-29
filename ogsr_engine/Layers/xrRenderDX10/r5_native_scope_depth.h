@@ -18,6 +18,8 @@ namespace r5::native
 class ScopeDepthPass
 {
 public:
+    enum class Mode { Restore, ThermalPrime, ThermalRestore };
+    explicit ScopeDepthPass(Mode mode = Mode::Restore) : mode_(mode) {}
     using Texture = Microsoft::WRL::ComPtr<ID3D12Resource>;
 
     static bool enabled()
@@ -114,6 +116,7 @@ public:
     }
 
 private:
+    Mode mode_;
     HRESULT ensurePipeline(ID3D12Device* device)
     {
         if (pso_)
@@ -147,7 +150,8 @@ private:
         if (FAILED(hr))
             return hr;
         hr = r5_shader::compile(source, sizeof(source) - 1, "level_scope_depth_shader.h", nullptr, nullptr,
-            "PSMain", "ps_5_0", flags, 0, ps.GetAddressOf(), nullptr);
+            mode_ == Mode::ThermalPrime ? "PSPrime" :
+                mode_ == Mode::ThermalRestore ? "PSThermalRestore" : "PSMain", "ps_5_0", flags, 0, ps.GetAddressOf(), nullptr);
         if (FAILED(hr))
             return hr;
 
@@ -173,7 +177,7 @@ private:
         desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
         // R4 marks the glass on E0 depth pass and fail, then writes E1
         // with depth testing disabled. D32 replays the glass coverage once.
-        desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+        desc.DepthStencilState.DepthFunc = mode_ == Mode::ThermalPrime ? D3D12_COMPARISON_FUNC_LESS_EQUAL : D3D12_COMPARISON_FUNC_ALWAYS;
         desc.DepthStencilState.FrontFace = desc.DepthStencilState.BackFace = {
             D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP,
             D3D12_COMPARISON_FUNC_ALWAYS};

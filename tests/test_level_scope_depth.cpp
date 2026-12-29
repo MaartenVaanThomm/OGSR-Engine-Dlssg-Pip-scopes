@@ -91,6 +91,59 @@ TEST(LevelScopeDepth, UnityAndDegenerateUvKeepClipPositions)
     CHECK_EQ(vertices[2].maskUv, 1u);
 }
 
+TEST(LevelScopeDepth, ThermalSelectionRequiresNamedSightAndActiveMode)
+{
+    level_reticle::ShaderExports ex{};
+    ex.valid = true;
+    level_reticle::Draw draw{};
+    draw.psVariant = level_reticle::PsVariant::Generic;
+    draw.psName = "3dss_reticle";
+    for (const auto* name : {"crosshair\\crosshair_pn23", "crosshair\\crosshair_gauss"})
+    {
+        draw.sBase.name = name;
+        ex.param3.x = 1.f;
+        CHECK(!level_reticle::usesThermalPixelShader(draw, ex));
+        ex.param3.x = 2.f;
+        CHECK(level_reticle::usesThermalPixelShader(draw, ex));
+        ex.param3.x = 3.f;
+        CHECK(level_reticle::usesThermalPixelShader(draw, ex));
+        ex.markNumber.x = 2.f;
+        CHECK(!level_reticle::usesThermalPixelShader(draw, ex));
+        ex.markNumber.x = 0.f;
+    }
+    draw.sBase.name = "crosshair\\crosshair_susat";
+    CHECK(!level_reticle::usesThermalPixelShader(draw, ex));
+    draw.sBase.name = "crosshair\\crosshair_gauss";
+    ex.valid = false;
+    CHECK(!level_reticle::usesThermalPixelShader(draw, ex));
+}
+
+TEST(LevelScopeDepth, ThermalHousingKeepsOriginalClipOnlyWithBodyOff)
+{
+    auto input = inputTriangle();
+    input.back().tc0.x = 1.5001f;
+    level_reticle::Stream stream{};
+    auto& draw = stream.draws.emplace_back();
+    draw.psVariant = level_reticle::PsVariant::Generic;
+    draw.params.pipParams = {0.f, 2.f, 0.f, 2.f};
+    draw.inputVertices.assign(input.begin(), input.end());
+    draw.vertices.resize(3);
+    std::vector<level_scope_depth::Vertex> out;
+    CHECK(level_scope_depth::buildVertices(stream, out));
+    CHECK(out.empty());
+    CHECK(level_scope_depth::buildVertices(stream, out, true));
+    CHECK_EQ(out.size(), 3u);
+    for (std::size_t i = 0; i < out.size(); ++i)
+    {
+        CHECK_EQ(out[i].clip.z, input[i].hpos.z);
+        CHECK_EQ(out[i].uv.x, input[i].tc0.x);
+        CHECK_EQ(out[i].maskUv, 1u);
+    }
+    draw.params.pipParams.x = 1.f;
+    CHECK(level_scope_depth::buildVertices(stream, out, true));
+    CHECK(out.empty());
+}
+
 TEST(LevelScopeDepth, ShaderCompilesAndWritesOnlyDepth)
 {
     using level_scope_depth_shader::source;
