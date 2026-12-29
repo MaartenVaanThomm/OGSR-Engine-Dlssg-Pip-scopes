@@ -1546,6 +1546,26 @@ public:
     }
 };
 
+// Both the console and cfg_load use Execute. These draws bind legacy line shaders.
+template <class Base>
+class CCC_LegacyDebug : public Base
+{
+public:
+    using Base::Base;
+    void Execute(LPCSTR args) override
+    {
+        if (!r5_audit::nativeOnlyRequested())
+            return Base::Execute(args);
+
+        if (!this->EQ(args, "0") && !this->EQ(args, "off"))
+            Msg("! %s is unavailable in native mode", this->Name());
+        Base::Execute("0");
+    }
+};
+
+using CCC_LegacyMask = CCC_LegacyDebug<CCC_Mask>;
+using CCC_LegacyInteger = CCC_LegacyDebug<CCC_Integer>;
+
 void CCC_RegisterCommands()
 {
     ImmersionReplay::RegisterCommands();
@@ -1721,7 +1741,7 @@ void CCC_RegisterCommands()
     CMD1(CCC_LuaHelp, "lua_help");
 
     CMD3(CCC_Mask, "g_zones_dbg", &psActorFlags, AF_ZONES_DBG);
-    CMD3(CCC_Mask, "g_vertex_dbg", &psActorFlags, AF_VERTEX_DBG);
+    CMD3(CCC_LegacyMask, "g_vertex_dbg", &psActorFlags, AF_VERTEX_DBG);
     CMD3(CCC_Mask, "keypress_on_start", &psActorFlags, AF_KEYPRESS_ON_START);
     CMD3(CCC_Mask, "g_effects_on_demorecord", &psActorFlags, AF_EFFECTS_ON_DEMORECORD);
     CMD3(CCC_Mask, "g_lock_reload", &psActorFlags, AF_LOCK_RELOAD);
@@ -1810,8 +1830,8 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "dbg_dump_physics_step", &g_bDebugDumpPhysicsStep, 0, 1);
 #endif
 
-    CMD4(CCC_Integer, "show_wnd_rect", &g_show_wnd_rect, 0, 1);
-    CMD4(CCC_Integer, "show_wnd_rect_all", &g_show_wnd_rect2, 0, 1);
+    CMD4(CCC_LegacyInteger, "show_wnd_rect", &g_show_wnd_rect, 0, 1);
+    CMD4(CCC_LegacyInteger, "show_wnd_rect_all", &g_show_wnd_rect2, 0, 1);
     CMD4(CCC_Integer, "show_wnd_rect_names", &g_show_wnd_rect_text, 0, 1);
 
     *g_last_saved_game = 0;
