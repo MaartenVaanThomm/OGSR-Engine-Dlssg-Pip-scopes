@@ -181,7 +181,7 @@ GPT-6.3 Astra (Codex). The Tech Lead accepted the F12 and debug command gaps. Th
 | UI debug outlines (`show_wnd_rect`, `show_wnd_rect_all`) | The game writes one `NOT DRAWN window_rectangles` line and draws no outlines. These debug commands may remain unsupported after N7. |
 | Save preview | Interactive Vulkan writes no picture for a save. It logs `NOT DRAWN save_thumbnail`. Saving, overwriting and loading must work with no picture. A successful overwrite must clear the old picture from disk and the menu. A failed save must keep it. |
 
-**Required for N8** — Implement F12 screenshot capture in Vulkan and verify that it writes a readable picture while play continues. Track save previews separately.
+**Required for N8** — Implement both F12 screenshots and save preview pictures in Vulkan. Check that F12 writes a readable picture while play continues and that the menu shows the correct picture for each saved game.
 
 ### Save path at `35538a708`
 
