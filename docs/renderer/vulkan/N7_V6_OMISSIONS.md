@@ -173,13 +173,21 @@ R4 can look up the held weapon's shadow through the wrong face of a six-face lig
 
 ## Screenshots and UI diagnostics (29 December 2026)
 
-GPT-6.3 Astra (Codex). Accepted as N7 gaps by the Tech Lead. Pending game proof on the new candidate.
+GPT-6.3 Astra (Codex). The Tech Lead accepted the F12 and debug command gaps. The save picture has a separate condition. All three still need checks in play.
 
 | Action | Interactive Vulkan behavior |
 |---|---|
-| Normal screenshot (F12 by default) | Logs `NOT DRAWN screenshot` and continues without creating an image. Screenshot capture is deferred to N8. |
-| UI debug outlines (`show_wnd_rect`, `show_wnd_rect_all`) | Logs `NOT DRAWN window_rectangles` and switches off the outlines before the D3D shader bind. Commands registered in `ogsr_engine/xrGame/console_commands.cpp:1798–1799`. |
-| Save preview | The separate `save_thumbnail` omission remains. A successful save and reload still need proof. An overwritten save must not show the old preview. |
+| Normal screenshot (F12 by default) | F12 writes one `NOT DRAWN screenshot` line and creates no image. Play continues. This gap is accepted for N7 only. |
+| UI debug outlines (`show_wnd_rect`, `show_wnd_rect_all`) | The game writes one `NOT DRAWN window_rectangles` line and draws no outlines. These debug commands may remain unsupported after N7. |
+| Save preview | Interactive Vulkan writes no picture for a save. It logs `NOT DRAWN save_thumbnail`. Saving, overwriting and loading must work with no picture. A successful overwrite must clear the old picture from disk and the menu. A failed save must keep it. |
+
+**Required for N8** — Implement F12 screenshot capture in Vulkan and verify that it writes a readable picture while play continues. Track save previews separately.
+
+### Save path at `35538a708`
+
+In `xrGame/console_commands.cpp:568–602`, both quicksave and named save send `M_SAVE_GAME` before requesting a picture. The server dispatches the packet through `xrGame/xrServer.cpp:436` and `xrGame/game_sv_single.cpp:215`. In `xrGame/alife_storage_manager.cpp`, lines 35–85 write and close the save and lines 129–180 open and validate it on load. Neither uses the picture.
+
+The menu schedules the picture separately in `xrGame/MainMenu.cpp:468–487` and requests it on a later frame at lines 441–445. With the interactive V6 launch flags, `Layers/xrRenderPC_R4/vk_loading_renderer.h:212` calls `vk_flat::queueSave`. The branch at `Layers/xrRenderPC_R4/vk_flat_bridge.inl:1053–1059` logs the omission and returns success without reading back an image. A missing picture cannot block the save through this path. This revision can still leave an older picture on disk. The restart check must establish that an overwritten slot loads the new state and never shows the old picture.
 
 ## Level unload during a tutorial video (28 December 2026)
 
