@@ -18,7 +18,7 @@ Console commands, all off or as in the original game by default. They are saved 
 | `g_ai_mutant_plants` | 0/1 | | `g_ai_bush`, `g_ai_body` and `g_ai_grass` also for mutants. Default 0 |
 | `g_ai_vision_log` | 0/1 | 0 | a line in the log each time an enemy starts or stops seeing the player |
 
-Stalkers see each other by the same rules. The plants do not hide mutants, stalkers see them as in the original. The actor's own sight and hearing are not touched.
+Stalkers see each other by the same rules. The actor's own sight and hearing are not touched.
 
 What they do with it, what they hear and remember is in [AI_STEALTH.md](AI_STEALTH.md).
 
@@ -33,12 +33,3 @@ A ray from the eye to a random point of the body is multiplied by the transparen
 The original keeps the first point that it finds, so one hole between the leaves is enough. `g_ai_body` tests that point and 8 random ones and remembers the share of the last traces with a weight of 0.6 per trace, 200 to 500 ms each. Points behind something solid do not count: a head above a wall is seen as in the original. The share also slows the noticing down.
 
 Grass has no collision. `CDetailManager::transparency` walks up to 20 m from the body to the eye and adds the average grass of each 2 m slot (`level.details`), with the sizes and the density of the console variables that draw it. The outline of a plant is a cone fitted to 27 kinds of grass of a level.
-
-`plants_hide(target)` leaves mutants out of all three settings. Most of them are no higher than the grass, so with the rules for people stalkers stood by while mutants chased the player. Share of places on Zaton where a stalker sees a mutant 25 m away with nothing solid between them, `g_ai_bush 0.35`, `g_ai_body 0.25`, `g_ai_grass 1`:
-
-| Height | Original and now | With the rules for people |
-|---|---|---|
-| 0.35 m (tushkano) | 84 % | 13 % |
-| 0.7 m (dog) | 82 % | 21 % |
-| 1.0 m (flesh, boar, snork) | 80 % | 48 % |
-| 1.8 m (bloodsucker) | 80 % | 72 % |

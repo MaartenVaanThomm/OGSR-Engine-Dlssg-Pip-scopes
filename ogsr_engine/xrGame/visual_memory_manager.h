@@ -97,7 +97,7 @@ public:
     virtual void reinit();
     virtual void reload(LPCSTR section);
     virtual void update(float time_delta);
-    virtual float feel_vision_mtl_transp(CObject* O, u32 element, const CObject* target = nullptr);
+    virtual float feel_vision_mtl_transp(CObject* O, u32 element);
     void remove_links(CObject* object);
 
 public:
@@ -127,7 +127,7 @@ public:
 public:
     IC float visibility_threshold() const;
     IC float transparency_threshold() const;
-    bool plants_hide(const CObject* target = nullptr) const;
+    bool plants_hide() const { return g_ai_vision && m_object && (m_stalker || g_ai_mutant_plants); }
 
 public:
     IC bool enabled() const;

@@ -46,7 +46,7 @@ public:
     virtual bool shedule_Needed();
 
 public:
-    virtual float feel_vision_mtl_transp(CObject* object, u32 element, const CObject* target = nullptr);
+    virtual float feel_vision_mtl_transp(CObject* object, u32 element);
 
 public:
     virtual BOOL feel_vision_isRelevant(CObject* object) = 0;
