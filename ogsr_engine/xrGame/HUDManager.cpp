@@ -330,8 +330,7 @@ void CHUDManager::RenderUI()
     {
         HitMarker.Render();
 
-        if (psHUD_Flags.is(HUD_CROSSHAIR | HUD_CROSSHAIR_RT | HUD_CROSSHAIR_RT2))
-            m_pHUDTarget->Render();
+        m_pHUDTarget->Render();
     }
 
     if (pUI)

@@ -28,7 +28,8 @@ float CActor::GetWeaponAccuracy() const
 {
     CWeapon* W = smart_cast<CWeapon*>(inventory().ActiveItem());
 
-    if (m_bZoomAimingMode && W && !GetWeaponParam(W, IsRotatingToZoom(), false))
+    const bool canted = W && W->IsCanted();
+    if (!canted && m_bZoomAimingMode && W && !GetWeaponParam(W, IsRotatingToZoom(), false))
         return m_fDispAim;
 
     float dispersion = m_fDispBase * GetWeaponParam(W, Get_PDM_Base(), 1.0f);
@@ -40,7 +41,7 @@ float CActor::GetWeaponAccuracy() const
         dispersion *= (1.f + (state.fAVelocity / VEL_A_MAX) * m_fDispVelFactor * GetWeaponParam(W, Get_PDM_Vel_F(), 1.0f));
         //		Msg("--- base=[%f] angular disp=[%f]",m_fDispBase, dispersion);
         // linear movement factor
-        bool bAccelerated = isActorAccelerated(mstate_real, IsZoomAimingMode());
+        bool bAccelerated = isActorAccelerated(mstate_real, !canted && IsZoomAimingMode());
         if (bAccelerated)
             dispersion *= (1.f +
                            (state.fVelocity / VEL_MAX) * m_fDispVelFactor * GetWeaponParam(W, Get_PDM_Vel_F(), 1.0f) *
@@ -57,7 +58,7 @@ float CActor::GetWeaponAccuracy() const
         }
     }
 
-    return dispersion;
+    return canted ? pipads::CantDispersion(dispersion,m_fDispAim) : dispersion;
 }
 
 void CActor::g_fireParams(CHudItem* pHudItem, Fvector& fire_pos, Fvector& fire_dir, const bool for_cursor)
@@ -82,6 +83,15 @@ void CActor::g_fireParams(CHudItem* pHudItem, Fvector& fire_pos, Fvector& fire_d
     else if (auto weapon = smart_cast<CWeapon*>(pHudItem);
              weapon && !smart_cast<CWeaponKnife*>(pHudItem) && !smart_cast<CMissile*>(pHudItem) && !smart_cast<CWeaponBinoculars*>(pHudItem))
     {
+        // The canted mesh is a presentation transform. Project the same ray as FireTrace,
+        // including a burst whose opening rounds retain the first direction.
+        if (weapon->IsCanted())
+        {
+            if (for_cursor)
+                if (auto* magazine = smart_cast<CWeaponMagazined*>(weapon))
+                    magazine->ApplyBurstRay(fire_pos, fire_dir);
+            return;
+        }
         if (psHUD_Flags.test(HUD_CROSSHAIR_HARD) && !(weapon->IsZoomed() && !weapon->IsRotatingToZoom()))
         {
             // B1: the ballistic ray ignores the ImmersionMotion sway (screen-centre with hard crosshair)

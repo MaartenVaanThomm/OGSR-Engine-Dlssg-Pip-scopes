@@ -93,6 +93,8 @@ inline float ComputeMassFactor(const CHudItem* item)
 int g_iron_ads_classic{1};
 int g_hip_classic{1};
 int g_unarmed_classic{1};
+int g_safe_remember{1};
+int g_canted_dot{1};
 int g_pip_ads_mode{2};
 int g_pip_ads_classic{1};
 int g_pip_ads_blackout{2};
@@ -124,6 +126,7 @@ struct Runtime
 {
     Rig rig{};
     ClassicRig classic{};
+    HipFilter hipYaw{}, hipPitch{};
     FocusState focus{};
     Input input{};
     u32 frame{u32(-1)}, tick{};
@@ -433,6 +436,16 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         // Mouse deltas already include the game's PiP sensitivity. Never filter control.
         in.horizontal = clampr((r.events ? r.dx : u)/dt,-12.f,12.f);
         in.vertical = clampr((r.events ? r.dy : v)/dt,-10.f,10.f);
+        if (classic && handling.hip > 0.f && !weapon->IsCanted() && !weapon->lowReady.Active())
+        {
+            r.sample.hipYawHold = r.hipYaw.Step(r.dx,dt);
+            r.sample.hipPitchHold = r.hipPitch.Step(r.dy,dt);
+        }
+        else
+        {
+            r.hipYaw = r.hipPitch = {};
+            r.sample.hipYawHold = r.sample.hipPitchHold = 0.f;
+        }
         in.reference = r.mode == 2;
         in.inertia = ReadImmersionFloat(g_pip_ads_inertia,1.f,0.f,1.5f);
         in.guided = (classic || in.reference) && g_pip_ads_stock && in.inertia > 0.f;
@@ -701,6 +714,9 @@ void CImmersionMotion::Reset()
         s.yaw.Reset();
         s.pitch.Reset();
         s.roll.Reset();
+        s.hipYaw.Reset();
+        s.hipPitch.Reset();
+        s.hipRoll.Reset();
         s.x.Reset();
         s.y.Reset();
         s.z.Reset();
@@ -1063,7 +1079,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     // Detect zoom factor and whether an active 3D True PiP scope is mounted.
     float zoom_f = actor->IsZoomAimingMode() ? 1.f : 0.f;
     bool is_pip_scope = false;
-    if (const auto* wpn = smart_cast<const CWeapon*>(item))
+    const auto* wpn = smart_cast<const CWeapon*>(item);
+    if (wpn)
     {
         // Follow the same interpolated zoom factor as the HUD for continuous transitions.
         zoom_f = wpn->HasPipVisual() ? wpn->PipVisual().size : wpn->GetZRotatingFactor();
@@ -1080,6 +1097,10 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 
     // Step weapon springs strictly ONCE per render frame (S4: state is per HUD slot, so the
     // detector and the rifle no longer reset each other)
+    pipads::Sample ads{};
+    const bool present = slot == 0 && pipads::Read(item,ads);
+    const float hip = present && ads.classic && wpn ?
+        ads.handling.hip*(1.f-wpn->cant.Blend())*(1.f-wpn->lowReady.phase) : 0.f;
     if (Device.dwFrame != S.last_frame)
     {
         S.last_frame = Device.dwFrame;
@@ -1095,6 +1116,9 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             S.yaw.Reset();
             S.pitch.Reset();
             S.roll.Reset();
+            S.hipYaw.Reset();
+            S.hipPitch.Reset();
+            S.hipRoll.Reset();
             S.x.Reset();
             S.y.Reset();
             S.z.Reset();
@@ -1187,6 +1211,27 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         const float zeta_roll = clampr(0.58f * w_damp * ads_damp_boost, 0.40f, 1.35f);
         const float zeta_pos = clampr(0.68f * w_damp * ads_damp_boost, 0.45f, 1.35f);
 
+        // scope-axis-v2 turn channels only. Keep the existing gait, landing and
+        // weapon translation paths separate, including their legacy switch.
+        if (hip > 0.f)
+        {
+            const float speed = std::sqrt(m_yaw_vel_ema*m_yaw_vel_ema + m_pitch_vel_ema*m_pitch_vel_ema);
+            const float gain = .35f+.65f*SmoothStep01(1.5f,6.f,speed);
+            const float turnOmega = 16.5f*w_stiff*inv_sqrt_mass;
+            const float turnDamping = clampr(.62f*w_damp,.30f,1.35f);
+            S.hipYaw.Step(gain*SoftClamp(Channel::WpnYaw,m_yaw_vel_ema*.036f*amp,max_yaw,false),
+                turnOmega,turnDamping,cdt);
+            S.hipPitch.Step(gain*SoftClamp(Channel::WpnPitch,m_pitch_vel_ema*.030f*amp,max_pitch,false),
+                turnOmega,turnDamping,cdt);
+            S.hipRoll.Step(-SoftClamp(Channel::WpnRoll,m_yaw_vel_ema*.088f*roll_amp,max_roll,false),
+                10.8f*w_stiff*inv_sqrt_mass,clampr(.58f*w_damp,.30f,1.35f),cdt);
+        }
+        else
+        {
+            S.hipYaw.Reset();
+            S.hipPitch.Reset();
+            S.hipRoll.Reset();
+        }
         S.yaw.Step(tgt_yaw, omega_rot, zeta_rot, cdt);
         S.pitch.Step(tgt_pitch, omega_rot, zeta_rot, cdt);
         S.roll.Step(tgt_roll, omega_roll, zeta_roll, cdt);
@@ -1222,12 +1267,11 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float lim_z_dn = 0.038f + ((is_pip_scope ? 0.0075f : 0.014f) - 0.038f) * z;
     const float lim_z_up = 0.032f + ((is_pip_scope ? 0.0065f : 0.012f) - 0.032f) * z;
 
-    pipads::Sample ads{};
-    const float legacy = slot == 0 && pipads::Read(item,ads) ?
+    const float legacy = present ?
         1.f-(ads.classic ? ads.handling.Total() : pipads::Ease(zoom_f)) : 1.f;
-    const float out_yaw = legacy * clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
-    const float out_pitch = legacy * clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);
-    const float out_roll = legacy * clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);
+    const float out_yaw = hip * clampr(S.hipYaw.x, -lim_yaw, lim_yaw) + legacy * clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
+    const float out_pitch = hip * clampr(S.hipPitch.x, -lim_pitch, lim_pitch) + legacy * clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);
+    const float out_roll = hip * clampr(S.hipRoll.x, -lim_roll, lim_roll) + legacy * clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);
     const float out_x = legacy * clampr(S.x.x * mult_xy, -lim_x, lim_x);
     const float out_y = legacy * clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up);
     const float out_z = legacy * clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up);

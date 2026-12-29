@@ -830,7 +830,15 @@ void CActor::UpdateCL()
         // Publish the same phase to PiP selection, lens size and hand pose in this frame.
         // The HUD's collision and final passes share a single step.
         if (IsFocused() && cam_Active() == cam_FirstEye() && pWeapon->HudItemData())
+        {
+            if (pWeapon->IsCanted() && (!pWeapon->CanCant() || !g_player_hud ||
+                g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model))
+                pWeapon->cant.End();
+            pWeapon->StepCant(Device.Paused() ? 0.f : Device.fTimeDelta);
             pWeapon->AdvancePipMount();
+        }
+        else
+            pWeapon->cant.Holster();
         if (pWeapon->IsZoomed())
         {
             float full_fire_disp = pWeapon->GetFireDispersion(true);
@@ -849,7 +857,9 @@ void CActor::UpdateCL()
         }
 
         // [PiP okular v4] PiP juz w koncowej fazie przykladania i jeszcze przy opuszczaniu broni
-        if (ps_r_3dss_pip)
+        if (pWeapon->IsCanted())
+            m_bZoomAimingMode = true;
+        else if (ps_r_3dss_pip)
             PipScope_UpdateZoom(pWeapon, Is3dssZoomed, g_3dss_pip_fov);
 
         if (Level().CurrentEntity() && this->ID() == Level().CurrentEntity()->ID())

@@ -83,7 +83,7 @@ void CActor::IR_OnKeyboardPress(int cmd)
                 g_player_hud && g_player_hud->script_anim_part == u8(-1) && !g_player_hud->script_anim_item_model &&
                 g_player_hud->script_anim_offset_factor <= .001f)
             {
-                if (gun->IsZoomed() && !gun->IsPending() &&
+                if ((gun->IsZoomed() || gun->IsCanted()) && !gun->IsPending() &&
                     (gun->GetState() == CHUDState::eIdle || gun->GetState() == CHUDState::eMagEmpty))
                     gun->OnZoomOut();
                 gun->lowReady.Toggle(gun->CanLower());

@@ -511,6 +511,11 @@ void CHudItem::PlayAnimSprintEnd()
 
 bool CHudItem::TryPlayAnimIdle()
 {
+    if (const auto* gun = smart_cast<CWeapon*>(this); gun && (gun->lowReady.requested || gun->IsCanted()))
+    {
+        SprintType = false;
+        return false;
+    }
     if (!IsZoomed() || !smart_cast<CWeapon*>(this))
     {
         if (auto pActor = smart_cast<CActor*>(object().H_Parent()))
@@ -784,6 +789,8 @@ void CHudItem::UpdateCollision(Fmatrix& trans)
 
 void CHudItem::UpdateInertion(Fmatrix& trans)
 {
+    const auto* gun = smart_cast<CWeapon*>(this);
+    const float pitchWeight = gun ? 1.f-gun->cant.Blend() : 1.f;
     if (CImmersionMotion::IsEnabled())
     {
         inert_st_last_dir = trans.k;
@@ -793,7 +800,7 @@ void CHudItem::UpdateInertion(Fmatrix& trans)
         if (HudInertionEnabled() && HudInertionAllowed())
         {
             float pitch = angle_normalize_signed(trans.k.getP());
-            pitch *= GetInertionFactor();
+            pitch *= GetInertionFactor()*pitchWeight;
 
             extern int ps_r_3dss_pip;
             if (auto* wpn = smart_cast<CWeapon*>(this); wpn &&
@@ -857,7 +864,7 @@ void CHudItem::UpdateInertion(Fmatrix& trans)
         // pitch compensation
         float pitch = angle_normalize_signed(xform.k.getP());
 
-        pitch *= GetInertionFactor();
+        pitch *= GetInertionFactor()*pitchWeight;
 
         extern int ps_r_3dss_pip;
         if (ps_r_3dss_pip)
@@ -1256,6 +1263,37 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         //Msg("--[%s] summary_offset: [%f,%f,%f]", __FUNCTION__, summary_offset.x, summary_offset.y, summary_offset.z);
 
         hud_rotation.translate_over(summary_offset);
+        if (const auto* gun = smart_cast<CWeapon*>(this); gun && gun->cant.phase > 0.f)
+        {
+            // Every rifle uses the same camera-space transform relative to its irons.
+            // Using the scope position here would change the pose with every optic.
+            const float w = gun->cant.Blend();
+            const auto& home = hi->m_measures.m_hands_offset;
+            const auto& aim = home[hud_item_measures::m_hands_offset_pos][hud_item_measures::m_hands_offset_type_aim];
+            const auto& rot = home[hud_item_measures::m_hands_offset_rot][hud_item_measures::m_hands_offset_type_aim];
+            Fmatrix target, part;
+            target.rotateX(rot.x);
+            part.rotateY(rot.y);
+            target.mulA_43(part);
+            part.rotateZ(rot.z);
+            target.mulA_43(part);
+            target.translate_over(aim);
+            part.rotateZ(-35.f * PI / 180.f);
+            target.mulA_43(part);
+            target.c.x += .040f;
+            target.c.y -= .045f;
+
+            Fvector pos;
+            pos.lerp(current_difference[0],target.c,w);
+            pos.add(summary_offset);
+            pos.sub(current_difference[0]);
+            Fquaternion start, end, result;
+            start.set(hud_rotation).normalize();
+            end.set(target).normalize();
+            result.slerp(start,end,w).normalize();
+            hud_rotation.rotation(result);
+            hud_rotation.c = pos;
+        }
         trans.mulB_43(hud_rotation);
     }
     //====================================================//

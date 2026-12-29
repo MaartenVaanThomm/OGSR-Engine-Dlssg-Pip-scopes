@@ -40,6 +40,7 @@ xr_vector<_action> actions = {
 
                                                                                                         DEF_ACTION("hide_hud", kHIDEHUD) DEF_ACTION("show_hud", kSHOWHUD)
     DEF_ACTION("safemode", kSAFEMODE)
+    DEF_ACTION("canted_aim", kCANTED_AIM)
 };
 
 xr_vector<_binding> g_key_bindings;
@@ -215,7 +216,8 @@ void initialize_bindings()
         {
             pSettings->r_line(keyboard_section, i, &name, &value);
 
-            if ((name && !_stricmp(name,"safemode")) || (value && !_stricmp(value,"kSAFEMODE"))) continue;
+            if ((name && (!_stricmp(name,"safemode") || !_stricmp(name,"canted_aim"))) ||
+                (value && (!_stricmp(value,"kSAFEMODE") || !_stricmp(value,"kCANTED_AIM")))) continue;
             _action n;
             n.id = (EGameActions)id++;
             n.action_name = name;
@@ -359,7 +361,7 @@ static EGameActions ExplicitAction(int _dik)
 
 bool is_binded(EGameActions _action_id, int _dik)
 {
-    if (_action_id == kSAFEMODE && _dik > 0 && get_action_dik(_action_id) == _dik) return true;
+    if ((_action_id == kSAFEMODE || _action_id == kCANTED_AIM) && _dik > 0 && get_action_dik(_action_id) == _dik) return true;
     if (_action_id == kNOTBINDED)
         return false;
 
@@ -384,6 +386,10 @@ int get_action_dik(EGameActions _action_id)
     if (pbinding->m_keyboard[1])
         return pbinding->m_keyboard[1]->dik;
 
+    if (pbinding->disableFallback) return 0;
+    if (_action_id == kCANTED_AIM && ExplicitAction(DIK_V) == kNOTBINDED &&
+        !bindConsoleCmds.m_bindConsoleCmds.count(DIK_V))
+        return DIK_V;
     if (_action_id == kSAFEMODE)
         for (int key : {DIK_B,DIK_U})
             if (ExplicitAction(key) == kNOTBINDED && !bindConsoleCmds.m_bindConsoleCmds.count(key))
@@ -397,6 +403,9 @@ EGameActions get_binded_action(int dik)
     if (action == kNOTBINDED && (dik == DIK_B || dik == DIK_U) &&
         g_key_bindings.size() > kSAFEMODE && get_action_dik(kSAFEMODE) == dik)
         return kSAFEMODE;
+    if (action == kNOTBINDED && dik == DIK_V &&
+        g_key_bindings.size() > kCANTED_AIM && get_action_dik(kCANTED_AIM) == dik)
+        return kCANTED_AIM;
     return action;
 }
 
@@ -430,7 +439,12 @@ void GetActionAllBinding(LPCSTR _action, char* dst_buff, int dst_buff_sz)
         strcpy_s(sec, pbinding->m_keyboard[1]->key_local_name.c_str());
     }
 
-    if (pbinding->m_keyboard[0] || pbinding->m_keyboard[1])
+    if (!prim[0] && !sec[0] && (action_id == kSAFEMODE || action_id == kCANTED_AIM))
+        if (const int dik = get_action_dik(action_id))
+            if (const auto* key = dik_to_ptr(dik,true))
+                strcpy_s(prim,key->key_local_name.c_str());
+
+    if (prim[0] || sec[0])
     {
         sprintf_s(dst_buff, dst_buff_sz, "%s%s%s", prim[0] ? prim : "", (sec[0] && prim[0]) ? " , " : "", sec[0] ? sec : "");
     }
@@ -486,6 +500,7 @@ public:
         auto& curr_pbinding = g_key_bindings.at(action_id);
 
         curr_pbinding.m_keyboard[m_work_idx] = pkeyboard;
+        curr_pbinding.disableFallback = false;
 
         for (auto& binding : g_key_bindings)
         {
@@ -509,6 +524,8 @@ public:
         for (const auto& pbinding : g_key_bindings)
             if (pbinding.m_keyboard[m_work_idx])
                 F->w_printf("%s %s %s\r\n", cName, pbinding.m_action->action_name, pbinding.m_keyboard[m_work_idx]->key_name);
+            else if (m_work_idx == 0 && pbinding.disableFallback && !pbinding.m_keyboard[1])
+                F->w_printf("unbind %s\r\n", pbinding.m_action->action_name);
     }
 };
 
@@ -523,6 +540,8 @@ public:
         int action_id = action_name_to_id(args);
         _binding* pbinding = &g_key_bindings.at(action_id);
         pbinding->m_keyboard[m_work_idx] = NULL;
+        if ((action_id == kSAFEMODE || action_id == kCANTED_AIM) && !pbinding->m_keyboard[0] && !pbinding->m_keyboard[1])
+            pbinding->disableFallback = true;
 
         CStringTable::ReparseKeyBindings();
     }
@@ -553,6 +572,7 @@ public:
         {
             pbinding.m_keyboard[0] = NULL;
             pbinding.m_keyboard[1] = NULL;
+            pbinding.disableFallback = false;
         }
 
         bindConsoleCmds.clear();

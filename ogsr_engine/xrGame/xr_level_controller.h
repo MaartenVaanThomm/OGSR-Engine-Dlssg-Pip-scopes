@@ -71,6 +71,7 @@ enum EGameActions
     kHIDEHUD,
     kSHOWHUD,
     kSAFEMODE,
+    kCANTED_AIM,
 
     kLASTACTION = u32(-3),
     kNOTBINDED = u32(-2),
@@ -106,6 +107,7 @@ struct _binding
 {
     _action* m_action;
     _keyboard* m_keyboard[2];
+    bool disableFallback{};
 };
 
 extern xr_vector<_binding> g_key_bindings;

@@ -563,6 +563,8 @@ void CWeaponMagazined::DeviceSwitch()
 
 void CWeaponMagazined::OnStateSwitch(u32 S, u32 oldState)
 {
+    if (S != eIdle && S != eFire && S != eFire2 && S != eMagEmpty)
+        cant.End();
     inherited::OnStateSwitch(S, oldState);
     switch (S)
     {
@@ -1640,6 +1642,7 @@ void CWeaponMagazined::OnZoomIn()
 }
 void CWeaponMagazined::OnZoomOut()
 {
+    cant.End();
     if (!m_bZoomMode)
         return;
 

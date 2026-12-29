@@ -123,6 +123,14 @@ public:
     //////////////////////////////////////////////
 public:
     virtual bool SwitchMode();
+    void ApplyBurstRay(Fvector& pos, Fvector& dir) const
+    {
+        if (GetState() == eFire && m_iShotNum > 0 && m_iShotNum < m_iShootEffectorStart)
+        {
+            pos = m_vStartPos;
+            dir = m_vStartDir;
+        }
+    }
     virtual bool SingleShotMode() { return 1 == m_iQueueSize; }
     virtual void SetQueueSize(int size);
     IC int GetQueueSize() const { return m_iQueueSize; };

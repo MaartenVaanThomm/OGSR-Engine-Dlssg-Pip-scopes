@@ -5,6 +5,8 @@
 
 #include "Weapon.h"
 #include "PipAds.h"
+#include "WeaponShotgun.h"
+#include "WeaponRPG7.h"
 #include "../Include/pip_ads_profile.h"
 #include "../Include/pip_dlssg_math.h"
 #include "ParticlesObject.h"
@@ -826,6 +828,7 @@ void CWeapon::shedule_Update(u32 dT)
 void CWeapon::OnH_B_Independent(bool just_before_destroy)
 {
     lowReady = {};
+    cant = {};
     RemoveShotEffector();
 
     inherited::OnH_B_Independent(just_before_destroy);
@@ -856,7 +859,7 @@ void CWeapon::OnH_A_Chield()
 
 void CWeapon::OnActiveItem()
 {
-    lowReady = {};
+    HolsterHandling();
     inherited::OnActiveItem();
     //если мы занружаемся и оружие было в руках
     SetState(eIdle);
@@ -865,13 +868,27 @@ void CWeapon::OnActiveItem()
 
 bool CWeapon::CanLower() const
 {
-    return !IsZoomed() && !IsGrenadeMode() && !IsPending() &&
-        (GetState() == eIdle || GetState() == eMagEmpty);
+    const auto state = GetState();
+    return !IsZoomed() && !IsCanted() && !IsGrenadeMode() &&
+        (state == eSprintStart || state == eSprintEnd ||
+            ((lowReady.requested || !IsPending()) && (state == eIdle || state == eMagEmpty)));
+}
+
+void CWeapon::HolsterHandling()
+{
+    lowReady.Holster(g_safe_remember != 0);
+    cant.Holster();
+}
+
+bool CWeapon::CanCant() const
+{
+    return BaseSlot() == SECOND_WEAPON_SLOT && IsZoomEnabled() && pipads::Firearm(this) &&
+        !smart_cast<const CWeaponShotgun*>(this) && !smart_cast<const CWeaponRPG7*>(this);
 }
 
 void CWeapon::OnHiddenItem()
 {
-    lowReady = {};
+    HolsterHandling();
     inherited::OnHiddenItem();
     SetState(eHidden);
     SetNextState(eHidden);
@@ -1237,8 +1254,51 @@ bool CWeapon::Action(s32 cmd, u32 flags)
     }
         return true;
 
+    case kCANTED_AIM:
     case kWPN_ZOOM: {
+        const bool start = (flags & CMD_START) != 0;
+        const bool toggle = psActorFlags.is(AF_WPN_AIM_TOGGLE);
+        const bool alternate = cmd == kCANTED_AIM;
+        if (!start && (alternate || cant.active))
+        {
+            cant.Release(alternate,toggle);
+            return true;
+        }
+        if (start && !alternate && cant.active)
+        {
+            if (toggle)
+                cant.End();
+            else
+                cant.direct = false; // RMB takes over a held alternate key
+            return true;
+        }
         const u32 state = GetState();
+        if (start && (alternate || (cant.preferred && !IsZoomed())))
+        {
+            auto* actor = smart_cast<CActor*>(H_Parent());
+            if (CanCant() && actor && actor->cam_Active() == actor->cam_FirstEye() &&
+                HudItemData() && g_player_hud && g_player_hud->script_anim_part == u8(-1) &&
+                !g_player_hud->script_anim_item_model && g_player_hud->script_anim_offset_factor <= .001f &&
+                (state == eFire || state == eFire2 || state == eMagEmpty || (state == eIdle && !IsPending())))
+            {
+                lowReady.requested = false;
+                if (cant.active)
+                {
+                    cant.Normal();
+                    OnZoomIn();
+                }
+                else
+                {
+                    const bool direct = alternate && !IsZoomed();
+                    const bool switching = IsZoomed();
+                    if (switching) OnZoomOut();
+                    cant.Begin(direct);
+                    if (!switching && state == eIdle) PlayAnimIdle();
+                }
+                return true;
+            }
+        }
+        if (alternate) return false;
         const bool bPending = IsPending();
         if (IsZoomEnabled() && (state == eFire || state == eFire2 || state == eMagEmpty || state == eIdle || !bPending))
         {
@@ -1697,6 +1757,7 @@ float CWeapon::CurrentZoomFactor()
 
 void CWeapon::OnZoomIn()
 {
+    cant.End();
     m_bZoomMode = true;
 
     // если в режиме ПГ - не будем давать включать динамический зум
@@ -1721,6 +1782,7 @@ void CWeapon::OnZoomIn()
 
 void CWeapon::OnZoomOut()
 {
+    cant.End();
     m_fZoomFactor = Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system) ? 1.f : g_fov;
 
     if (m_bZoomMode)
@@ -2066,6 +2128,7 @@ u32 CWeapon::Cost() const
 
 void CWeapon::Hide(bool now)
 {
+    HolsterHandling();
     if (now)
     {
         OnStateSwitch(eHidden, GetState());

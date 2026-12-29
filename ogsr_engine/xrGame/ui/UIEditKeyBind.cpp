@@ -170,6 +170,10 @@ void CUIEditKeyBind::SetCurrentValue()
 
     int idx = (m_bPrimary) ? 0 : 1;
     m_keyboard = pbinding->m_keyboard[idx];
+    if (m_bPrimary && !m_keyboard && !pbinding->m_keyboard[1] &&
+        (m_action->id == kSAFEMODE || m_action->id == kCANTED_AIM))
+        if (const int dik = get_action_dik(m_action->id))
+            m_keyboard = dik_to_ptr(dik,true);
 
     if (m_keyboard)
         SetText(m_keyboard->key_local_name.c_str());

@@ -37,9 +37,29 @@ void CUIKeyBinding::FillUpList(CUIXml& xml_doc_ui, LPCSTR path_ui)
 {
     string256 buf;
     CUIXml xml_doc;
-    CStringTable st;
     xml_doc.Init(CONFIG_PATH, UI_PATH, "ui_keybinding.xml");
 
+    const auto addRow = [&](LPCSTR exe, LPCSTR label, bool localized)
+    {
+        auto* row = xr_new<CUIStatic>();
+        CUIXmlInit::InitStatic(xml_doc_ui, strconcat(sizeof(buf), buf, path_ui, ":scroll_view:item_key"), 0, row);
+        if (localized) row->SetTextST(label);
+        else row->SetText(label);
+        m_scroll_wnd->AddWindow(row, true);
+        const int slots = Core.Features.test(xrCore::Feature::remove_alt_keybinding) ? 1 : 2;
+        for (int col = 1; col <= slots; ++col)
+        {
+            auto* field = xr_new<CUIEditKeyBind>(col == 1);
+            field->SetAutoDelete(true);
+            field->Init(m_header[col].GetWndPos().x, 0, m_header[col].GetWidth()-3.f, row->GetWndSize().y);
+            field->Register(exe, "key_binding");
+            row->AttachChild(field);
+        }
+    };
+    bool needSafe = !IsActionExist("safemode",xml_doc);
+    bool needCant = !IsActionExist("canted_aim",xml_doc);
+    const auto lang = CStringTable::GetLanguage();
+    const bool polish = lang.c_str() && !_stricmp(lang.c_str(),"pol");
     int groupsCount = xml_doc.GetNodesNum("", 0, "group");
 
     for (int i = 0; i < groupsCount; i++)
@@ -63,11 +83,6 @@ void CUIKeyBinding::FillUpList(CUIXml& xml_doc_ui, LPCSTR path_ui)
             // first field of list item
             shared_str command_id = xml_doc.ReadAttrib("command", j, "id");
 
-            pItem = xr_new<CUIStatic>();
-            CUIXmlInit::InitStatic(xml_doc_ui, strconcat(sizeof(buf), buf, path_ui, ":scroll_view:item_key"), 0, pItem);
-            pItem->SetTextST(command_id.c_str());
-            m_scroll_wnd->AddWindow(pItem, true);
-
             shared_str exe = xml_doc.ReadAttrib("command", j, "exe");
 
 #ifdef DEBUG
@@ -78,26 +93,15 @@ void CUIKeyBinding::FillUpList(CUIXml& xml_doc_ui, LPCSTR path_ui)
             }
 #endif
 
-            float item_width = m_header[1].GetWidth() - 3.0f;
-            float item_pos = m_header[1].GetWndPos().x;
-            CUIEditKeyBind* pEditKB = xr_new<CUIEditKeyBind>(true);
-            pEditKB->SetAutoDelete(true);
-            pEditKB->Init(item_pos, 0, item_width, pItem->GetWndSize().y);
-            pEditKB->Register(*exe, "key_binding");
-            pItem->AttachChild(pEditKB);
-
-            if (!Core.Features.test(xrCore::Feature::remove_alt_keybinding))
-            {
-                item_width = m_header[2].GetWidth() - 3.0f;
-                item_pos = m_header[2].GetWndPos().x;
-                pEditKB = xr_new<CUIEditKeyBind>(false);
-                pEditKB->SetAutoDelete(true);
-                pEditKB->Init(item_pos, 0, item_width, pItem->GetWndSize().y);
-                pEditKB->Register(*exe, "key_binding");
-                pItem->AttachChild(pEditKB);
-            }
+            addRow(*exe,*command_id,true);
         }
         xml_doc.SetLocalRoot(xml_doc.GetRoot());
+        if (!_stricmp(*grp_name,"kb_grp_weapons") || i+1 == groupsCount)
+        {
+            if (needSafe) addRow("safemode",polish ? "Opuszczanie broni" : "Lower weapon",false);
+            if (needCant) addRow("canted_aim",polish ? "Celowanie boczne" : "Canted aim",false);
+            needSafe = needCant = false;
+        }
     }
 #ifdef DEBUG
     CheckStructure(xml_doc);
@@ -115,7 +119,7 @@ void CUIKeyBinding::CheckStructure(CUIXml& xml_doc)
         LPCSTR action_name = actions[i].action_name;
         if (action_name)
         {
-            if (IsActionExist(action_name, xml_doc))
+            if (!_stricmp(action_name,"safemode") || !_stricmp(action_name,"canted_aim") || IsActionExist(action_name, xml_doc))
                 continue;
             else
             {
@@ -140,6 +144,8 @@ void CUIKeyBinding::CheckStructure(CUIXml& xml_doc)
             break;
     }
 }
+
+#endif
 
 bool CUIKeyBinding::IsActionExist(LPCSTR action, CUIXml& xml_doc)
 {
@@ -169,4 +175,3 @@ bool CUIKeyBinding::IsActionExist(LPCSTR action, CUIXml& xml_doc)
     }
     return ret;
 }
-#endif

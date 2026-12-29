@@ -1355,6 +1355,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             const float amount = pipads::PoseAmount(progress) +
                 (classic ? sample.handling.hip*clampr(g_immersion_wpn_scale,0.f,1.5f) : 0.f);
             auto pose = sample.pose;
+            if (classic) pose.stockRoll *= 1.f-sample.handling.hip;
             if (sample.handling.iron > 0.f)
             {
                 // In full iron ADS, share the gait and rotate around the sight line.
@@ -1396,6 +1397,11 @@ void player_hud::update(const Fmatrix& cam_trans)
                 inv.invert(axes);
                 const auto frame = pipads::ClassicFrame(pose,amount,sample.rollScale,sample.headRoll);
                 delta = pipads::InHud(axes,inv,frame);
+                if (sample.handling.hip > 0.f && (sample.hipYawHold != 0.f || sample.hipPitchHold != 0.f))
+                {
+                    const pipmount::Layer hold{0.f,0.f,0.f,sample.hipYawHold,sample.hipPitchHold,0.f};
+                    delta.mulA_43(pipads::MountGesture(cam_trans,hold,sample.handling.hip));
+                }
                 delta.c.add(sample.common);
                 if (sample.handling.Ordinary() > 0.f)
                 {
@@ -1476,7 +1482,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             carried.add(correction);
             const Fvector error{carried.dotproduct(Device.vCameraRight),carried.dotproduct(Device.vCameraTop),
                                 carried.dotproduct(Device.vCameraDirection)};
-            if (adsEnabled && progress > .0001f)
+            if (adsEnabled && !gun->IsCanted() && progress > .0001f)
             {
                 shader_exports.set_custom_params("pip_ads_eye",Fvector4{error.x,error.y,error.z,
                     g_pip_ads_optics ? progress : -progress});
@@ -1588,8 +1594,10 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
         if (gun && gun->lowReady.Active())
         {
-            if (!scriptFree || gun->IsHidden() || gun->IsHiding() || gun->IsShowing())
-                gun->lowReady = {};
+            if (gun->IsHidden() || gun->IsHiding() || gun->IsShowing())
+                gun->lowReady.Holster(g_safe_remember != 0);
+            else if (!scriptFree)
+                gun->lowReady.phase = 0.f;
             else
             {
                 const float w = gun->lowReady.Step(gun->CanLower(),Device.Paused() ? 0.f : Device.fTimeDelta,

@@ -11,6 +11,7 @@
 #include "..\xr_3da\Environment.h"
 #include "..\xr_3da\CustomHUD.h"
 #include "Actor.h"
+#include "PipAds.h"
 #include "level.h"
 #include "game_cl_base.h"
 #include "..\xr_3da\IGame_Persistent.h"
@@ -134,6 +135,11 @@ void CHUDTarget::Render()
     }
 
     CInventoryItem* active_item = Actor->inventory().ActiveItem();
+    const auto* gun = smart_cast<CWeapon*>(active_item);
+    const bool canted = gun && gun->IsCanted() && Actor->cam_Active() == Actor->cam_FirstEye();
+    const bool forceDot = canted && g_canted_dot;
+    if (!forceDot && !psHUD_Flags.is(HUD_CROSSHAIR | HUD_CROSSHAIR_RT | HUD_CROSSHAIR_RT2))
+        return;
     if (smart_cast<CPda*>(active_item))
     {
         need_to_show_cursor = false;
@@ -141,7 +147,7 @@ void CHUDTarget::Render()
 
     CInventoryOwner* our_inv_owner = smart_cast<CInventoryOwner*>(Level().CurrentEntity());
 
-    if (const auto Wpn = smart_cast<CWeapon*>(active_item); Wpn && (Wpn->IsLaserOn() || Wpn->GetState() == CHUDState::EHudStates::eReload))
+    if (gun && ((!forceDot && gun->IsLaserOn()) || gun->GetState() == CHUDState::EHudStates::eReload))
     {
         need_to_show_cursor = false;
     }
@@ -170,6 +176,13 @@ void CHUDTarget::Render()
     if (!(p2.x*projection._14 + p2.y*projection._24 + p2.z*projection._34 + projection._44 > .001f)) return;
     projection.transform(pt, p2);
     pt.y = -pt.y;
+    if (canted)
+    {
+        fuzzyShowInfo = 0.f;
+        HUDCrosshair.cross_color = C;
+        HUDCrosshair.DrawDot(Fvector2{(pt.x+1.f)*.5f*float(Device.dwWidth), (pt.y+1.f)*.5f*float(Device.dwHeight)});
+        return;
+    }
 
     CGameFont* F = HUD().Font().pFontGraffiti19Russian;
 

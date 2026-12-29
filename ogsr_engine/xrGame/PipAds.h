@@ -9,6 +9,8 @@ class CWeapon;
 extern int g_iron_ads_classic;
 extern int g_hip_classic;
 extern int g_unarmed_classic;
+extern int g_safe_remember;
+extern int g_canted_dot;
 extern int g_pip_ads_mode;
 extern int g_pip_ads_classic;
 extern int g_pip_ads_blackout;
@@ -63,6 +65,7 @@ struct Sample
     float quietMs{-1.f};
     bool trace{}, classic{};
     float headRoll{};
+    float hipYawHold{}, hipPitchHold{};
     Fvector common{}; // shared head and arm translation in HUD space
 };
 bool Read(const CHudItem* item, Sample& out);

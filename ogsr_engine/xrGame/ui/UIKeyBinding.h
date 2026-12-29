@@ -15,8 +15,8 @@ public:
     void InitFromXml(CUIXml& xml_doc, LPCSTR path);
 #ifdef DEBUG
     void CheckStructure(CUIXml& xml_doc);
-    bool IsActionExist(LPCSTR action, CUIXml& xml_doc);
 #endif
+    bool IsActionExist(LPCSTR action, CUIXml& xml_doc);
 protected:
     void FillUpList(CUIXml& xml_doc, LPCSTR path);
 

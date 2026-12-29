@@ -21,6 +21,7 @@ private:
     float radius_speed_perc;
 
     ui_shader hShader;
+    void FinishWithDot(const Fvector2& center);
 
 public:
     u32 cross_color;
@@ -29,6 +30,7 @@ public:
     ~CHUDCrosshair();
 
     void OnRender(const Fvector2& center, const Fvector2& scr_size);
+    void DrawDot(const Fvector2& center);
     void SetDispersion(float disp);
 
     void Load();

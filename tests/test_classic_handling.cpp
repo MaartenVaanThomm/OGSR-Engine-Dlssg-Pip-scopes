@@ -131,3 +131,79 @@ TEST(ClassicHandling, LoweringIsReversibleAndConsumesRaisePress)
     for (int i=0; i<10; ++i) pose.Step(false,.05f,.25f);
     CHECK(!pose.Active());
 }
+
+TEST(ClassicHandling, LowReadyIsPerItemAndOptional)
+{
+    pipads::LowReady first, second;
+    first.Toggle(true);
+    first.Step(true,.05f,.3f);
+    first.Holster(true);
+    first.Holster(true);
+    CHECK(first.requested);
+    CHECK(!second.requested);
+    CHECK_EQ(first.phase,0.f);
+    CHECK(first.Step(true,.01f,.3f) > 0.f);
+    first.Holster(false);
+    CHECK(!first.Active());
+    CHECK(!first.RaiseForFire());
+}
+
+TEST(ClassicHandling, CantKeepsOnlyThePreferredModeBetweenUses)
+{
+    pipads::Cant rifle, other;
+    rifle.Begin(true);
+    rifle.Step(.125f,.25f);
+    CHECK_NEAR(rifle.Blend(),.5f,.0001f);
+    rifle.Release(false,false);
+    CHECK(rifle.active);
+    rifle.Release(true,false);
+    CHECK(!rifle.active && rifle.preferred);
+    rifle.Begin(false);
+    rifle.Release(true,false);
+    CHECK(rifle.active);
+    rifle.Step(.5f,.25f);
+    CHECK_EQ(rifle.Blend(),1.f);
+    rifle.Release(false,false);
+    CHECK(!rifle.active && rifle.preferred);
+    rifle.Begin(true);
+    rifle.Release(true,true);
+    CHECK(rifle.active);
+    rifle.Holster();
+    CHECK_EQ(rifle.Blend(),0.f);
+    CHECK(rifle.preferred && !rifle.active && !rifle.direct);
+    CHECK(!other.preferred);
+    rifle.Begin(false);
+    rifle.Normal();
+    CHECK(!rifle.active && !rifle.preferred);
+}
+
+TEST(ClassicHandling, CantUsesSixtyPercentIncludingTheSharedBase)
+{
+    CHECK_NEAR(pipads::CantDispersion(10.f,1.f),4.6f,1.e-6f);
+    for (float base : {0.f,.3f,1.f})
+    {
+        const float total = base + pipads::CantDispersion(10.f-base,1.f-base);
+        CHECK_NEAR(total,4.6f,1.e-6f);
+        CHECK_EQ(pipads::CantDispersion(base,base),base);
+    }
+}
+
+TEST(ClassicHandling, HipFilterAttenuatesSpikesWithoutPermanentDrift)
+{
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::HipFilter x, y;
+        const float impulse = 2.f*dt;
+        const float held = x.Step(impulse,dt);
+        CHECK(held > .1f*impulse && held < .65f*impulse);
+        CHECK_NEAR(y.Step(-impulse,dt),-held,1.e-6f);
+        for (int i=0; i<fps; ++i) x.Step(impulse,dt);
+        CHECK(x.held < .4f*held);
+        for (int i=0; i<fps; ++i) x.Step(0.f,dt);
+        CHECK_NEAR(x.held,0.f,1.e-6f);
+        CHECK(x.Step(.8f,dt) <= .025f);
+        CHECK_EQ(x.Step(.8f,.2f),0.f);
+        CHECK_EQ(x.previous,0.f);
+    }
+}

@@ -53,6 +53,23 @@ void CHUDCrosshair::SetDispersion(float disp)
 }
 
 extern ENGINE_API BOOL g_bRendering;
+void CHUDCrosshair::DrawDot(const Fvector2& center)
+{
+    VERIFY(g_bRendering);
+    UIRender->StartPrimitive(2, IUIRender::ptLineList, UI()->m_currentPointType);
+    FinishWithDot(center);
+}
+
+void CHUDCrosshair::FinishWithDot(const Fvector2& center)
+{
+    UIRender->PushPoint(center.x - 0.5f, center.y, 0, cross_color, 0, 0);
+    UIRender->PushPoint(center.x + 0.5f, center.y, 0, cross_color, 0, 0);
+
+    // render
+    UIRender->SetShader(*hShader);
+    UIRender->FlushPrimitive();
+}
+
 void CHUDCrosshair::OnRender(const Fvector2& center, const Fvector2& scr_size)
 {
     VERIFY(g_bRendering);
@@ -85,12 +102,7 @@ void CHUDCrosshair::OnRender(const Fvector2& center, const Fvector2& scr_size)
     UIRender->PushPoint(center.x - x_max, center.y, 0, cross_color, 0, 0);
 
     // point
-    UIRender->PushPoint(center.x - 0.5f, center.y, 0, cross_color, 0, 0);
-    UIRender->PushPoint(center.x + 0.5f, center.y, 0, cross_color, 0, 0);
-
-    // render
-    UIRender->SetShader(*hShader);
-    UIRender->FlushPrimitive();
+    FinishWithDot(center);
 
     if (!fsimilar(target_radius, radius))
     {

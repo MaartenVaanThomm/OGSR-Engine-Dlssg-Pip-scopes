@@ -4,6 +4,36 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Celowanie boczne, pamięć pozycji i obrót z biodra po [buildzie 529](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/69d30d49206bf09d08106495e658925e16ae2ece)
+
+Autor zmian, testów i opisu — GPT-6 (Codex).
+
+### Sterowanie
+
+W sekcji broni w menu sterowania są dwie akcje. **Opuszczanie broni** (`safemode`) korzysta domyślnie z wolnego B lub U. **Celowanie boczne** (`canted_aim`) korzysta z wolnego V. Wcześniejsze przypisania mają pierwszeństwo. Jeżeli V obsługuje apteczkę, przenieś ją na wybrany wolny klawisz, a następnie przypisz V do celowania bocznego. Możesz też po zwolnieniu V użyć `bind canted_aim kV` i `cfg_save`. Usunięcie przypisania w menu wyłącza automatyczny wybór dla tej akcji.
+
+- Z biodra klawisz celowania bocznego włącza canted. W trybie przytrzymania puść go, aby opuścić broń do biodra. W trybie przełączanym zakończ celowanie zwykłym klawiszem ADS.
+- Podczas ADS naciśnij klawisz celowania bocznego, aby przełączyć się między canted i zwykłym celowaniem. Przytrzymując PPM, możesz przełączać tryb bez puszczania PPM.
+- Kolejne ADS przywołuje ostatni wybór dla tego egzemplarza. W zwykłym trybie o użyciu przyrządów lub optyki decyduje aktualne wyposażenie. Gra nie zdejmuje lunety. Pamięć pozycji i wyboru działa do odłożenia przedmiotu poza ekwipunek lub ponownego wczytania gry. Format zapisów pozostaje bez zmian.
+- Sprint zachowuje opuszczoną broń. Po jej schowaniu i wyjęciu wraca ta sama pozycja safe lub biodro. Pierwsze kliknięcie strzału w safe nadal służy wyłącznie do podniesienia broni.
+
+| Komenda | Domyślnie | Działanie |
+| --- | --- | --- |
+| `g_safe_remember` | 1 | Przy 0 schowanie broni kasuje safe. Sprint zachowuje safe w obu ustawieniach. |
+| `g_canted_dot` | 1 | Przy 1 wyświetla samą kropkę nawet przy wyłączonym `hud_crosshair`. Przy 0 obowiązuje widoczność zwykłego celownika. Nie wymusza kropki z biodra. |
+
+Rejestracja i wartości domyślne są w `ogsr_engine/xrGame/console_commands.cpp:1885–1886` oraz `ogsr_engine/xrGame/ImmersionMotion.cpp:96–97`. Akcje i wiersze menu są w `ogsr_engine/xrGame/xr_level_controller.cpp:42–43,364–409` i `ogsr_engine/xrGame/ui/UIKeyBinding.cpp:42–104`.
+
+### Pozycja, kropka i ruch
+
+Karabiny mają jeden przechył o 35° w prawo oraz wspólne przesunięcie 4 cm w prawo i 4,5 cm w dół od pozycji przyrządów mechanicznych po obrocie. Położenie przyrządów pochodzi z modelu broni. Canted nie włącza powiększenia ani PiP. Wyłączone są pistolety, strzelby, wyrzutnie i tryb granatnika. Zobacz `ogsr_engine/xrGame/HudItem.cpp:1266–1297` i `ogsr_engine/xrGame/Weapon.cpp:883–887,1257–1301`.
+
+Kropka wskazuje rzut kierunku przed losowaniem rozrzutu, z uwzględnieniem ustalonego kierunku początkowych pocisków serii. Rozrzut pokonuje 60% drogi od biodra do ADS. Dla 10 i 1 daje to 4,6. Składniki zależne od naboju i stanu broni pozostają wspólne. Odrzut pozostał bez zmian. Zobacz `ogsr_engine/xrGame/Actor_Weapon.cpp:31–61,86–100` i `ogsr_engine/xrGame/HUDTarget.cpp:136–185`.
+
+W trybie `g_hip_classic 1` wyprzedzenie lufy i przechył korzystają ze sprężyn obrotu z [scope-axis-v2](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/c6662d4544c86fc1130bac24f312b664dd2f7c5c/ogsr_engine/xrGame/ImmersionMotion.cpp#L665-L780). Dodatkowy filtr działa tylko na pokazany model z biodra. Tłumi krótkie skoki myszy i wygasa ze stałą czasową 9 ms. Wejście kamery oraz kierunek strzału pozostają bez opóźnienia od tego filtra. Zobacz `ogsr_engine/xrGame/ImmersionMotion.cpp:439–448,1214–1235` i `ogsr_engine/xrGame/player_hud.cpp:1398–1406`.
+
+Testy w `tests/test_classic_handling.cpp` obejmują zmianę trybu, pamięć pozycji, rozrzut i odpowiedź filtra. W grze warto porównać dwa karabiny z lunetą i bez, przejść z safe do sprintu i z powrotem, schować broń, sprawdzić oba ustawienia kropki oraz porównać szybki zwrot z powolną korektą.
+
 ## Obsługa broni i kamera Classic po [buildzie 525](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/97a6608e9f4f19ec6821a2c3a041d1a080c8af35)
 
 Autor zmian i testów — GPT-6 (Codex).
@@ -30,9 +60,9 @@ bind safemode kB
 cfg_save
 ```
 
-Podczas celowania naciśnięcie klawisza opuszczania kończy ADS. Ponowne naciśnięcie podnosi broń. Pierwsze kliknięcie strzału przy opuszczonej broni tylko ją podnosi. Kolejne po zakończeniu ruchu oddaje strzał. ADS i przeładowanie od razu rozpoczynają swoją akcję. Przy zmianie broni pozycja się zeruje. Obsługa wejścia jest w `ogsr_engine/xrGame/xr_level_controller.cpp:346–400` i `ogsr_engine/xrGame/ActorInput.cpp:76–103,220–225`.
+Podczas celowania naciśnięcie klawisza opuszczania kończy ADS. Ponowne naciśnięcie podnosi broń. Pierwsze kliknięcie strzału przy opuszczonej broni tylko ją podnosi. Kolejne po zakończeniu ruchu oddaje strzał. ADS i przeładowanie od razu rozpoczynają swoją akcję. Od wersji z celowaniem bocznym o zachowaniu pozycji przy zmianie broni decyduje `g_safe_remember`. Obsługa wejścia jest w `ogsr_engine/xrGame/xr_level_controller.cpp:349–409` i `ogsr_engine/xrGame/ActorInput.cpp:76–103,220–225`.
 
-Model korzysta z `lowered_hud_offset_pos` i `lowered_hud_offset_rot`, z pierwszeństwem wariantu `_16x9` na szerokim ekranie. Przy brakującym wpisie używa odpowiednio pozycji lub obrotu z konfiguracji Grozy. Szybkość opuszczania określa `weapon_lower_speed`. Przy braku wpisu przyjęto 0,2 dla pierwszego slotu broni i 0,3 dla reszty, według ustawień pistoletów i wartości ogólnej w GAMMA. To parametry odpowiedzi, a nie czas całego ruchu. Model obraca się po najkrótszym łuku. Są to założenia do porównania w grze, podobnie jak zastosowanie modelu pracy rąk z PiP. Kod jest w `ogsr_engine/xrGame/Weapon.cpp:355–356` i `ogsr_engine/xrGame/player_hud.cpp:390–397,1589–1626`.
+Model korzysta z `lowered_hud_offset_pos` i `lowered_hud_offset_rot`, z pierwszeństwem wariantu `_16x9` na szerokim ekranie. Przy brakującym wpisie używa odpowiednio pozycji lub obrotu z konfiguracji Grozy. Szybkość opuszczania określa `weapon_lower_speed`. Przy braku wpisu przyjęto 0,2 dla pierwszego slotu broni i 0,3 dla reszty, według ustawień pistoletów i wartości ogólnej w GAMMA. To parametry odpowiedzi, a nie czas całego ruchu. Model obraca się po najkrótszym łuku. Są to założenia do porównania w grze, podobnie jak zastosowanie modelu pracy rąk z PiP. Kod jest w `ogsr_engine/xrGame/Weapon.cpp:357–358` i `ogsr_engine/xrGame/player_hud.cpp:390–397,1595–1634`.
 
 ### Sprawdzenie w grze
 

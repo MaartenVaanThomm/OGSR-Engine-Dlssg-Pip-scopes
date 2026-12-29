@@ -105,6 +105,11 @@ public:
     pipads::LowReady lowReady{};
     float lowReadyTime{.3f};
     bool CanLower() const;
+    pipads::Cant cant{};
+    bool CanCant() const;
+    bool IsCanted() const { return cant.active; }
+    void StepCant(float dt) { cant.Step(dt,m_fZoomRotateTime); }
+    void HolsterHandling();
     void signal_HideComplete();
 
     //////////////////////////////////////////////////////////////////////////
