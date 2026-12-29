@@ -2146,11 +2146,13 @@ void swapchainMode(const Module& module, const fs::path& out, const fs::path& ba
     {
         const scene::Frame frame(level, options(-1));
         submit(api, frame.frame, vk_frame::Status::Rejected, "view_extent", "stale extent after resize");
+        check("rejected resize has no new world extent", !logged("R5VK world extent=800x450 "));
     }
     {
         scene::Frame frame(level, options(5));
         frame.view.width = width, frame.view.height = height;
         submit(api, frame.frame, vk_frame::Status::Submitted, "", "resized frame");
+        check("resized world presented at requested extent", logged("R5VK world extent=800x450 generation=101 serial="));
         check("resized capture extent",
             read(out / "swapchain" / "f5" / "main.depth.raw").size() == size_t(width) * height * 4);
     }
@@ -2337,7 +2339,7 @@ void quietMode(const Module& module, const fs::path& out, const fs::path& baseli
     check("quiet: destroy clean", api.destroy());
     check("quiet: frame log off", logged("R5VK frame log off"));
     check("quiet: one first presented line per generation", count("R5VK world first presented ") == 2);
-    for (const char* row : {"R5VK world presented ", "R5VK world recorded ", "R5VK sections recorded ",
+    for (const char* row : {"R5VK world presented ", "R5VK world extent=", "R5VK world recorded ", "R5VK sections recorded ",
              "R5VK deferred lighting recorded ", "R5VK deferred surface prepared ",
              "R5VK deferred surface recorded ", "R5VK deferred models prepared ",
              "R5VK light targets prepared ", "R5VK flat presented ",

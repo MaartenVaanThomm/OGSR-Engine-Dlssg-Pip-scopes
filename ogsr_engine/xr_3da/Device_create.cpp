@@ -185,8 +185,22 @@ public:
     {
         if (const auto* api = vk_game::api)
         {
+            if (vk_startup::options.collect)
+            {
+                // The collector uses a borderless client. Keep its monitor,
+                // z-order and activation state even for a background restart.
+                const u32 w = psCurrentVidMode[0], h = psCurrentVidMode[1];
+                if (!w || !h || w > level_view::kMaxRenderWidth || h > level_view::kMaxRenderHeight ||
+                    !SetWindowPos(window, nullptr, 0, 0, static_cast<int>(w), static_cast<int>(h),
+                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+                {
+                    Msg("! R5VK vid_restart failed to set client to %ux%u", w, h);
+                    return;
+                }
+            }
             api->resize();
-            UpdateVkExtent(window, width, height, halfWidth, halfHeight);
+            if (!UpdateVkExtent(window, width, height, halfWidth, halfHeight))
+                Msg("! R5VK vid_restart client extent unavailable");
         }
     }
 

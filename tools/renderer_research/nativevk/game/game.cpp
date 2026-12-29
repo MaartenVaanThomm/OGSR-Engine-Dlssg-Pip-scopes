@@ -177,6 +177,7 @@ struct Renderer
 
     uint64_t reportedPresents = 0;
     VkExtent2D reportedExtent{};
+    VkExtent2D presentedWorldExtent{};
     bool open = false;
     bool failed = false;
     bool flatEnabled = false;
@@ -1338,7 +1339,17 @@ struct Renderer
         else
             report(vk_frame::Status::Submitted, "");
         if (!dropped)
+        {
             worldPresented(scene.generation, target.serial);
+            // Only a successful world present proves the new swapchain size.
+            if (log && vk_frame_log::on() && (presentedWorldExtent.width != target.extent.width ||
+                presentedWorldExtent.height != target.extent.height))
+            {
+                presentedWorldExtent = target.extent;
+                log("R5VK world extent=%ux%u generation=%u serial=%llu",
+                    target.extent.width, target.extent.height, scene.generation, static_cast<unsigned long long>(target.serial));
+            }
+        }
         else
             worldDropped(scene.generation, target.serial);
         return true;

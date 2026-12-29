@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../Include/vk_game_api.h"
+#include "vk_startup.h"
 
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
@@ -64,6 +65,19 @@ extern void unregister_reshade();
 void CRenderDevice::Reset(bool precache)
 {
     ZoneScoped;
+
+    if (vk_game::live && vk_startup::options.collect)
+    {
+        // vid_restart can run after the actor camera update. Vulkan only
+        // resizes the swapchain. _SetupStates would replace the live projection
+        // with identity, and PreCache would rotate the camera for 20 frames.
+        const u32 oldWidth = dwWidth, oldHeight = dwHeight;
+        m_pRender->Reset(m_hWnd, dwWidth, dwHeight, fWidth_2, fHeight_2);
+        seqDeviceReset.Process(rp_DeviceReset);
+        if (oldWidth != dwWidth || oldHeight != dwHeight)
+            seqResolutionChanged.Process(rp_ScreenResolutionChanged);
+        return;
+    }
 
     if (use_reshade) // отключим решейд если он был
         unregister_reshade();

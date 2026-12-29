@@ -973,13 +973,16 @@ static void followClientSize(CRenderTarget& target)
     if (width == target.GetDisplayWidth() && height == target.GetDisplayHeight())
         return;
     Msg("R5VK resize targets %ux%u -> %ux%u", target.GetDisplayWidth(), target.GetDisplayHeight(), width, height);
+    // A console reset already notified listeners. A window resize has not.
+    const bool deviceChanged = Device.dwWidth != width || Device.dwHeight != height;
     Device.dwWidth = width;
     Device.dwHeight = height;
     Device.fWidth_2 = static_cast<float>(width) / 2.f;
     Device.fHeight_2 = static_cast<float>(height) / 2.f;
     target.SetTemporalRenderSize(width, height, width, height);
     target.reset_target_dimensions();
-    Device.seqResolutionChanged.Process(rp_ScreenResolutionChanged);
+    if (deviceChanged)
+        Device.seqResolutionChanged.Process(rp_ScreenResolutionChanged);
 }
 
 void CRender::Calculate()
