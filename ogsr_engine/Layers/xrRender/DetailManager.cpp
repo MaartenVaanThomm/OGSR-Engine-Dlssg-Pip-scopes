@@ -428,11 +428,11 @@ void CDetailManager::StartCalculationAsync()
         async_started = true;
     }
 
-    // Reference replay only (GPT-6.3 Astra, Codex). UpdateVisibleM uses the
+    // Reference replay and Vulkan collection. UpdateVisibleM uses the
     // saved camera and the previous HOM. Finish that read before actor camera
     // publication can start clearing and rebuilding the HOM for this frame.
     // Leave async_started set until Render or the native harvest consumes it.
-    if (ImmersionReplay::ReferenceActive() && awaiter.valid())
+    if ((HW.noLegacy || ImmersionReplay::ReferenceActive()) && awaiter.valid())
         awaiter.wait();
 
     check_lock.unlock();

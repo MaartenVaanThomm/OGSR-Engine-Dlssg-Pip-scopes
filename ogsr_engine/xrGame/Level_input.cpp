@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/vk_game_api.h"
 #include <dinput.h>
 #include "HUDmanager.h"
 #include "..\xr_3da\XR_IOConsole.h"
@@ -110,7 +111,8 @@ extern bool g_block_all_except_movement;
 
 void CLevel::IR_OnKeyboardPress(int key)
 {
-    if (CImGuiEditor::Get().Editor_KeyPress(key))
+    // Vulkan never renders the editor. Let Shift+F10 reach the game binding.
+    if (!vk_game::selected && CImGuiEditor::Get().Editor_KeyPress(key))
         return;
 
     if (GamePersistent().OnKeyboardPress(key))

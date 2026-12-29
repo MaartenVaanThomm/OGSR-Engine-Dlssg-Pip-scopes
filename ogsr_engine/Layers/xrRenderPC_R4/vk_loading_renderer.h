@@ -200,10 +200,15 @@ protected:
     void SetupDisplayBackbuffer() override {}
     // N6.4: a genuine console save reaches here from CMainMenu::OnFrame before the frame renders.
     // Only the opt-in live + flat run accepts it; the bridge owns the name and writes the thumbnail
-    // from the next game world frame's flat readback. Every other mode and screenshot kind is
-    // unsupported exactly as before.
+    // from the next game world frame's flat readback. Interactive collection
+    // cannot read back normal screenshots. Keep diagnostic runs strict.
     void Screenshot(ScreenshotMode mode, LPCSTR name) override
     {
+        if (mode == SM_NORMAL && vk_startup::options.collect && vk_startup::options.interactive)
+        {
+            Msg("R5VK collect NOT DRAWN screenshot");
+            return;
+        }
         if (mode == SM_FOR_GAMESAVE && vk_game::live && vk_startup::options.flat)
         {
             if (!vk_flat::queueSave(name)) vk_game::failed = true;

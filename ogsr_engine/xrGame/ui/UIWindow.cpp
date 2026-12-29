@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 #include "stdafx.h"
 #include "UIWindow.h"
+#include "../../Include/vk_game_api.h"
 #include "../UICursor.h"
 #include "../MainMenu.h"
 #include "HudManager.h"
@@ -68,6 +69,15 @@ void draw_wnds_rects()
 {
     if (g_wnds_rects.empty())
         return;
+
+    // The flat Vulkan UI has neither the D3D debug shader nor line strips.
+    if (vk_game::selected)
+    {
+        g_wnds_rects.clear();
+        g_show_wnd_rect = g_show_wnd_rect2 = FALSE;
+        Msg("R5VK collect NOT DRAWN window_rectangles");
+        return;
+    }
 
     for (auto& [name, r] : g_wnds_rects)
     {
