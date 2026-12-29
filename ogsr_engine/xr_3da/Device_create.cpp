@@ -15,6 +15,7 @@
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
 #include "../Include/vk_game_api.h"
+#include "../Include/window_mode.h"
 #include "../Include/vk_frame.h"
 #include "vk_startup.h"
 
@@ -190,9 +191,10 @@ public:
                 // The collector uses a borderless client. Keep its monitor,
                 // z-order and activation state even for a background restart.
                 const u32 w = psCurrentVidMode[0], h = psCurrentVidMode[1];
+                const auto& position = window_mode::position();
                 if (!w || !h || w > level_view::kMaxRenderWidth || h > level_view::kMaxRenderHeight ||
-                    !SetWindowPos(window, nullptr, 0, 0, static_cast<int>(w), static_cast<int>(h),
-                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+                    !SetWindowPos(window, nullptr, position.x, position.y, static_cast<int>(w), static_cast<int>(h),
+                        (position.valid ? 0 : SWP_NOMOVE) | SWP_NOZORDER | SWP_NOACTIVATE))
                 {
                     Msg("! R5VK vid_restart failed to set client to %ux%u", w, h);
                     return;
