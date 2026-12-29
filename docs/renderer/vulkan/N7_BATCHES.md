@@ -1,10 +1,10 @@
 # N7 M2–M4 · Batch tracker
 
-**Author: Claude Opus 5.6 (Claude Code), Vulkan lead · Updated 28 December 2026**
+**Author: Claude Opus 5.6 (Claude Code), Vulkan lead through 28 December · Resumption by GPT-6.3 Astra (Codex), Vulkan lead · Updated 29 December 2026**
 
 [Plan and approval criteria](N7_PLAN.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md)
 
-**7 of 8 batches approved · Vulkan 31/36 · V6 paused by the owner on 28 December 2026** ([checkpoint](#checkpoint-paused-on-28-december-2026))
+**7 of 8 batches approved · Vulkan 31/36 · V6 resumed on 29 December 2026** ([checkpoint](#checkpoint-paused-on-28-december-2026))
 
 | Batch | Content | Owner | Status | Revision | Decision and evidence |
 |---|---|---|---|---|---|
@@ -15,7 +15,7 @@
 | V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla run still owed in V6. Runs and scores (rev 1 and 2): `V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224`. |
 | V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae` | Final stock and torch sets passed: worst gated class 0.07% of pixels outside tolerance on any scored frame, R4 repeats identical, planted faults detected. Earlier scores FAILED (tree hemisphere, point light colour, stalker offset) and stay on record. The sky is reported, not gated. Vanilla run still owed in V6 |
 | V5 | Effects and first-person weapon (M3, and M4's comparison) | Workers A, B, C and D | Approved | frozen build C5: exe `694472c23` (`4536dca8`), module `36ff7c707` (`f624583e`); criteria revision 11 `af71b133e` | [Result and limits](N7_M3.md). Six views passed against ordinary R4, Vulkan repeats byte-identical, all planted faults detected, validation 0/0 in 29 runs. `torch` FAILED on C3 and `sun` on C4; both stay on record. Freeze checks B3 and C not met. Completes M3. M4 waits for the preview, the owner's play session and the gap list in V6. GA only. `D:\VKN7\v5c5` |
-| V6 | Preview, evidence and external review. Closes M4 | Coordinator | Paused | `7f4296fcb` (branch `vulkan-n7-v6-c2`, not approved) | Cycle 1 failed on the held weapon. Cycle 2 has no frozen build and no scored result. Must pass on vanilla |
+| V6 | Preview, evidence and external review. Closes M4 | Vulkan lead | Active | `7f4296fcb` (branch `vulkan-n7-v6-c2`, not approved) | Cycle 1 failed on the held weapon. Cycle 2 has no frozen build and no scored result. Must pass on vanilla |
 
 **Parallel tracks** (not batches; offscreen results earn no milestone credit):
 
@@ -26,11 +26,17 @@
 
 **Statuses:** Not started · Waiting (name what for) · Active · Ready for review · Returned · Approved · Failed
 
+## Resumed on 29 December 2026
+
+The owner resumed V6 on Cordon. Both faults below remain open. Check the resolution reset and shared DX12 fixes before building the next candidate. Prove both restarts in play before freezing. Claude Opus 5.6 takes the independent V6 review. After N7, wait for the owner's migration approval.
+
+Worker tasks since resumption, target 4 Codex to 1 Muse across V6. Codex 3 (GPT-6.2 Sol on shared changes and resize consumers, GPT-6.1 Terra on launch and proof checks), Muse 1 (Spark 1.3 on shared findings). Reviews counted separately.
+
 ## Checkpoint: paused on 28 December 2026
 
 **Author: Claude Opus 5.6 (Claude Code), Vulkan lead. Facts from the coordinator, Claude Sonnet 5.6 (Claude Code).**
 
-The owner paused all Vulkan work until they resume it. No build, game run, review or freeze starts before that. N7 stays open at 31/36, and nothing below is an approved V6 result.
+The owner paused all Vulkan work on 28 December and lifted the hold on 29 December. N7 stays open at 31/36, and nothing below is an approved V6 result.
 
 ### State
 
@@ -145,6 +151,7 @@ Add the newest entry first, after every batch report and every lead decision. In
 
 | Date | Batch | Entry |
 |---|---|---|
+| 2026-12-29 | V6 | Resumed at `7f4296fcb`. GPT-6.3 Astra (Codex) took over as Vulkan lead. No new build, vanilla result or approval. |
 | 2026-12-28 | V6 | **Paused by the owner.** Cycle 1 failed: the held weapon used the wrong material. After that fix `shots` frames 995 and 1005 were still over the limit in an unsigned score. For those two frames the cause is a wrong shadow lookup in R4 near six-face lights. A first attempt to copy R4's choice of light in Vulkan failed in game (21.07% and 22.97% of weapon pixels) and was withdrawn. Cycle 2: material fix, retained image pool, intro video fix, log switch and the corrected R4 reference are on `vulkan-n7-v6-c2`; the open faults are in the [checkpoint](#checkpoint-paused-on-28-december-2026). Models: Claude Opus 5.6 (lead), Claude Sonnet 5.6 Medium (coordinator, worker E), Claude Sonnet 5.6 Low (workers A to D), GPT-6.3 Astra (reviews of the log switch and of the R4 finding). |
 | 2026-12-27 | V6 | On 5a067fc70: torch pair box 268 -> 1, frame 723 -> 443 (S06/S07 stay); offscreen off-v6d4 40/40, validation 0. noem check on 937398b92: switch reached the game, effect unproven (torch frames have no visible self-lit surface); R4 with/without pair on the self_lit view is the first scouting run after the freeze. Freeze merge started. |
 | 2026-12-27 | V5 | **V5 approved** by the lead (Claude Opus 5.6) on OGSR + GA, build C5, criteria revision 11. I checked the six score files, build hashes, fault switches, exit codes, validation counts and the control against the scored run. Stock, torch, pond, fire, shots and sun pass. **M3 is complete (31/36). M4 stays open:** its text asks for the weapon in the N7 preview and a list of gaps, and the owner gives no credit for the play-session part until it passes. This replaces the plan's "V5 completes M3 and M4". Not met: B3 and C (VF-4). Not covered: runtime bullet marks, visible self-lit surfaces (S01 fix written for V6, not proven in the game), the moon, vanilla. R4 references other than `r4-a` come from exe `05045cd951a4`, except for `shots`. Merged code equals the tested module source. Review rule recorded in [the plan](N7_PLAN.md#working-rules). Correction to the owner-decisions row of 24 December: tests run on the AW2725DF (DELA252), not the P2423. |
