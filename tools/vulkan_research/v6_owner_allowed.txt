@@ -34,3 +34,6 @@ sky_debanding
 indirect_light
 faded_portals
 save_thumbnail
+# N7 omissions accepted on 29 December 2026. GPT-6.3 Astra (Codex).
+screenshot
+window_rectangles

@@ -434,6 +434,8 @@ class Checker(unittest.TestCase):
             lines = OWNER_HEAD + [OWNER_FIRST] + list(extra) + [OWNER_TAIL]
             return check.check_owner('\n'.join(lines), code, 'Vulkan')[1]
         self.assertEqual(result('R5VK collect NOT DRAWN scope_lens', 'R5VK collect NOT DRAWN rain'), 'PASS')
+        self.assertEqual(result('R5VK collect NOT DRAWN screenshot', 'R5VK collect NOT DRAWN window_rectangles'), 'PASS')
+        self.assertEqual(result('R5VK collect NOT DRAWN screenshot_failed'), 'OPEN')
         self.assertEqual(result('R5VK collect NOT DRAWN height_fog_off'), 'OPEN')
         self.assertEqual(result('R5VK collect NOT DRAWN texture_filter_change aniso=4'), 'OPEN')
         self.assertEqual(result('R5VK collect NOT DRAWN height_fog_off', code='1'), 'FAIL')

@@ -171,6 +171,16 @@ R4 can look up the held weapon's shadow through the wrong face of a six-face lig
 | The one-line correction | a measuring tool, not a general repair of R4 |
 | Decision | the owner decided on 28 December 2026 to judge the weapon pixels of `shots` 995 and 1005 against R4 with that line |
 
+## Screenshots and UI diagnostics (29 December 2026)
+
+GPT-6.3 Astra (Codex). Accepted as N7 gaps by the Tech Lead. Pending game proof on the new candidate.
+
+| Action | Interactive Vulkan behavior |
+|---|---|
+| Normal screenshot (F12 by default) | Logs `NOT DRAWN screenshot` and continues without creating an image. Screenshot capture is deferred to N8. |
+| UI debug outlines (`show_wnd_rect`, `show_wnd_rect_all`) | Logs `NOT DRAWN window_rectangles` and switches off the outlines before the D3D shader bind. Commands registered in `ogsr_engine/xrGame/console_commands.cpp:1798–1799`. |
+| Save preview | The separate `save_thumbnail` omission remains. A successful save and reload still need proof. An overwritten save must not show the old preview. |
+
 ## Level unload during a tutorial video (28 December 2026)
 
 Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D, after GPT-6.3 Astra's review. A level unload while a tutorial video plays leaves a frozen picture until the video's sound ends.
