@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../Include/vk_game_api.h"
+#include "../xrGame/ImmersionReplay.h"
 #include "vk_startup.h"
 
 #include "../Include/xrRender/DrawUtils.h"
@@ -75,7 +76,12 @@ void CRenderDevice::Reset(bool precache)
         m_pRender->Reset(m_hWnd, dwWidth, dwHeight, fWidth_2, fHeight_2);
         seqDeviceReset.Process(rp_DeviceReset);
         if (oldWidth != dwWidth || oldHeight != dwHeight)
+        {
             seqResolutionChanged.Process(rp_ScreenResolutionChanged);
+            if (GetForegroundWindow() == m_hWnd && !ImmersionReplay::ReferenceActive() &&
+                !strstr(Core.Params, "-immersion_") && !strstr(Core.Params, "-bg_window"))
+                pInput->clip_cursor(true);
+        }
         return;
     }
 

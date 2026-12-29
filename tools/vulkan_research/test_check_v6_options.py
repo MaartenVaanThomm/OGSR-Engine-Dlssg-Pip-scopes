@@ -517,6 +517,11 @@ class Checker(unittest.TestCase):
         edit = after('R5VK world first presented generation=1 serial=2', QUIET)
         self.assert_fails(log('B2', edit), 'vid_mode: NOT EXERCISED', part='B2')
 
+    def test_vid_restart_rejects_a_transient_change(self):
+        revert = after(FIRST_RESIZE, (f'{FRAME[0]} serial=22', 0),
+                       ('R5VK world extent=2560x1440 generation=1 serial=22', 0))
+        self.assert_fails(log('B2', revert), 'no presented extent change from 2560x1440 to 1920x1080', part='B2')
+
     def test_vid_restart_refusal_alone_does_not_prove_resize(self):
         def refuse(body):
             start = at(body, 'N7OPT set vid_mode vid_restart') + 1

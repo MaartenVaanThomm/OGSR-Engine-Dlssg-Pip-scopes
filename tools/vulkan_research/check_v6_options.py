@@ -134,8 +134,8 @@ def parse(lines):
         elif not ((m := FIRST_WORLD_FRAME.match(line)) and m.groups() == presented_frame):
             if (m := WORLD_EXTENT.match(line)) and m.groups()[1:] == presented_frame:
                 extent = m[1]
-                if window is not None and presented_extent is not None and extent != presented_extent:
-                    window['extent_changes'].add(extent)
+                if window is not None:
+                    window['last_extent'] = extent
                 presented_extent = extent
             presented_frame = None
         if m := MARK.search(line):
@@ -173,7 +173,7 @@ def parse(lines):
             window = {'what': f'{kind} {rest}'.strip(), 'start': when, 'end': when, 'world': [], 'names': set(active),
                       'drops': set(dropping), 'errors': [], 'values': {}, 'appeared': set(), 'uploaded': False,
                       'menu_ui': False, 'reread': {}, 'filters': [], 'grass': [],
-                      'extent_before': presented_extent, 'extent_changes': set()}
+                      'extent_before': presented_extent, 'last_extent': None}
             entries[name].append(window)
             changes_size = kind == 'set' and (rest == 'vid_restart' or rest.startswith('vid_mode '))
             resizing = resizing or changes_size
@@ -302,7 +302,7 @@ def unexercised(name, windows):
                 before = restart['extent_before']
                 if before is None:
                     why.append(f'vid_mode {extent}: no presented extent before vid_restart')
-                elif before == extent or extent not in restart['extent_changes']:
+                elif before == extent or restart['last_extent'] != extent:
                     why.append(f'vid_mode {extent}: no presented extent change from {before} to {extent} after vid_restart')
     if name == 'parallax_at_load':
         if not any(w['drops'] & ALLOWED_DROPS[name] for w in windows):

@@ -18,6 +18,8 @@
 #include "ui/UICellItem.h"
 #include "ui/UIGameTutorial.h"
 #include "../Include/flat_ui_clients.h"
+#include "../Include/vk_game_api.h"
+#include "../xr_3da/vk_startup.h"
 
 string128 ErrMsgBoxTemplate[] = {"message_box_session_full", "msg_box_error_loading"};
 
@@ -219,7 +221,9 @@ void CMainMenu::Activate(bool bActivate)
         if (m_Flags.test(flNeedVidRestart))
         {
             m_Flags.set(flNeedVidRestart, FALSE);
-            Device.PreCache(20, false, false); // Console->Execute("vid_restart");
+            // Vulkan resizes without restarting the camera, including on menu exit.
+            if (!(vk_game::live && vk_startup::options.collect))
+                Device.PreCache(20, false, false);
         }
     }
 }
