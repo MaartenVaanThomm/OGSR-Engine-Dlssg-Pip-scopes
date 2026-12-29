@@ -11,6 +11,7 @@
 
 #include "vk_frame.h"
 #include "vk_game_api.h"
+#include "window_mode.h"
 
 namespace
 {
@@ -41,6 +42,8 @@ void check(const char* what, bool ok)
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && !std::strcmp(argv[argc - 1], "-bg_window"))
+        --argc;
     if (argc != 2)
     {
         std::printf("usage: n7_module_level <renderer_r5_vk.dll>\n");
@@ -56,8 +59,11 @@ int main(int argc, char** argv)
         return 2;
     }
     // Never shown, so it cannot take focus.
+    const auto& position = window_mode::position();
+    if (window_mode::background() && !position.valid)
+        return 2;
     const HWND window = CreateWindowExA(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, "STATIC", "n7_module_level",
-        WS_POPUP, 0, 0, 640, 360, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
+        WS_POPUP, position.x, position.y, 640, 360, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
     if (!window)
         return 2;
 

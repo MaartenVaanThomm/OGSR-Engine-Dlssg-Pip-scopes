@@ -1,6 +1,6 @@
 // n7_module_frames: the synthetic level of module_frames_scene.h drawn through
-// the module's DLL table. It creates a GPU device and a window that is never
-// shown, so run it under the shared test lock.
+// the module's DLL table. Resize tests show the window without activation.
+// Run under the shared test lock with R5_WINDOW_POS=x,y and -bg_window last.
 //   old <renderer_r5_vk.dll> <outdir>      old calls only (createDeferred and
 //                                          flatFrame), works with a base DLL
 //   compare <dirA> <dirB>                  byte comparison of two old outputs
@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "level_local.h"
+#include "window_mode.h"
 #include "level_texture.h"
 #include "module_frames_sections.h"
 
@@ -170,8 +171,10 @@ struct Module
         if (!api || api->abi != vk_game::version || api->bytes != sizeof(vk_game::Api) ||
             api->frameLayout != vk_frame::layout)
             return false;
-        // Never shown, so it cannot take focus.
-        window = CreateWindowExA(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, "STATIC", "n7_module_frames", WS_POPUP, 0, 0,
+        const auto& position = window_mode::position();
+        if (window_mode::background() && !position.valid)
+            return false;
+        window = CreateWindowExA(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, "STATIC", "n7_module_frames", WS_POPUP, position.x, position.y,
             scene::width, scene::height, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
         return window != nullptr;
     }
@@ -2368,6 +2371,8 @@ bool planesDiffer(const fs::path& a, const fs::path& b)
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && !std::strcmp(argv[argc - 1], "-bg_window"))
+        --argc;
     // -r5_frame_log is for the module, which reads the process command line; it is not a host argument.
     bool frameLog = false;
     if (argc > 1 && !std::strcmp(argv[argc - 1], "-r5_frame_log"))

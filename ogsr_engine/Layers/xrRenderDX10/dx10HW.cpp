@@ -3,6 +3,7 @@
 
 #include "stdafx.h"
 #include "../../Include/vk_game_api.h"
+#include "../../Include/window_mode.h"
 
 #include "../xrRender/HW.h"
 #include "../../xr_3da/XR_IOConsole.h"
@@ -136,6 +137,8 @@ void CHW::CreateSwapChain2(HWND hw)
 
     IDXGIFactory2* pFactory2{};
     m_pAdapter->GetParent(IID_PPV_ARGS(&pFactory2));
+    if (window_mode::background())
+        R_CHK(pFactory2->MakeWindowAssociation(hw, DXGI_MWA_NO_WINDOW_CHANGES | DXGI_MWA_NO_ALT_ENTER));
 
     if (m_dlssgBridge.InitDevice(m_pAdapter, pDevice, d3d_contexts_pool[CHW::IMM_CTX_ID]) &&
         m_dlssgBridge.CreateSwapChain(pFactory2, hw, desc, fullscreen_desc, &m_pSwapChain, &m_ChainDesc))
@@ -356,7 +359,9 @@ void CHW::ResetDevice(HWND m_hWnd)
 
     SelectResolution(desc.Width, desc.Height);
 
-    CHK_DX(m_pSwapChain->ResizeTarget(&desc));
+    // ResizeTarget can activate the window. UpdateWindowProps sets the background extent.
+    if (!window_mode::background())
+        CHK_DX(m_pSwapChain->ResizeTarget(&desc));
     ResizeSwapChainBuffers(desc.Width, desc.Height);
 
     SetFullscreenState(psDeviceFlags.test(rsFullscreen));
@@ -505,12 +510,13 @@ void CHW::UpdateWindowProps(HWND m_hWnd) const
     if (bBordersMode)
         AdjustWindowRect(&m_rcWindowBounds, DWORD(dwWindowStyle), FALSE);
 
+    const auto& position = window_mode::position();
     SetWindowPos(m_hWnd, HWND_NOTOPMOST
-        , m_rcWindowBounds.left
-        , m_rcWindowBounds.top + fYOffset
+        , position.valid ? position.x : m_rcWindowBounds.left
+        , position.valid ? position.y : m_rcWindowBounds.top + fYOffset
         , (m_rcWindowBounds.right - m_rcWindowBounds.left)
         , (m_rcWindowBounds.bottom - m_rcWindowBounds.top)
-        , SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+        , SWP_NOCOPYBITS | SWP_FRAMECHANGED | (window_mode::background() ? SWP_NOACTIVATE : 0));
 }
 
 struct _uniq_mode
@@ -661,7 +667,10 @@ void CHW::ApplyBorderlessFullscreen()
     LONG_PTR dwWindowStyle{};
     SetWindowLongPtr(Device.m_hWnd, GWL_STYLE, dwWindowStyle);
 
-    SetWindowPos(Device.m_hWnd, HWND_NOTOPMOST, mi.rcMonitor.left, mi.rcMonitor.top, desktopWidth, desktopHeight, SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+    const auto& position = window_mode::position();
+    SetWindowPos(Device.m_hWnd, HWND_NOTOPMOST, position.valid ? position.x : mi.rcMonitor.left,
+        position.valid ? position.y : mi.rcMonitor.top, desktopWidth, desktopHeight,
+        SWP_NOCOPYBITS | SWP_FRAMECHANGED | (window_mode::background() ? SWP_NOACTIVATE : 0));
 }
 
 void CHW::ApplyWindowedMode()

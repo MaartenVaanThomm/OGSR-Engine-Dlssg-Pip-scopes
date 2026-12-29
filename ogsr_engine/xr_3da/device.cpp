@@ -7,6 +7,7 @@
 #include "../xrGame/ReferenceRng.h"
 #include "../Include/immersion_sim_clock.h"
 #include "../Include/vk_game_api.h"
+#include "../Include/window_mode.h"
 #include "../Include/vk_walk_telemetry.h"
 #include "vk_startup.h"
 #include "../Layers/xrRenderPC_R4/vk_flat_bridge.h"
@@ -565,8 +566,24 @@ void CRenderDevice::message_loop()
     }
 }
 
-void CRenderDevice::ShowMainWindow() const
+void CRenderDevice::ShowMainWindow()
 {
+    if (window_mode::background())
+    {
+        const auto& position = window_mode::position();
+        if (!position.valid || !SetWindowPos(m_hWnd, HWND_NOTOPMOST, position.x, position.y, 0, 0,
+            SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW))
+        {
+            FATAL("bg_window requires a valid window position");
+            return;
+        }
+        if (!b_is_Active)
+        {
+            b_is_Active = TRUE;
+            seqAppActivate.Process(rp_AppActivate);
+        }
+        return;
+    }
     ShowWindow(m_hWnd, SW_SHOWNORMAL);
     SetForegroundWindow(m_hWnd);
 }
@@ -754,7 +771,7 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
     const BOOL fMinimized = (BOOL)HIWORD(wParam);
     const BOOL bWndActive = (fActive != WA_INACTIVE) && !fMinimized ? TRUE : FALSE;
 
-    const BOOL isGameActive = (!g_loading_events.empty() || (psDeviceFlags.is(rsAlwaysActive)) || bWndActive) ? TRUE : FALSE;
+    const BOOL isGameActive = (window_mode::background() || !g_loading_events.empty() || psDeviceFlags.is(rsAlwaysActive) || bWndActive) ? TRUE : FALSE;
 
     if (g_bLoaded && !strstr(Core.Params, "-bg_window") && (!vk_game::selected || (vk_game::live && !ImmersionReplay::ReferenceActive() && !ImmersionReplay::Recording() && !strstr(Core.Params, "-immersion_"))))
         pInput->clip_cursor(fActive != WA_INACTIVE);
