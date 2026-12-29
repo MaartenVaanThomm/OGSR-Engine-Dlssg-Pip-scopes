@@ -284,6 +284,8 @@ void runAll(ID3D12Device* device)
     run("post_dof", [&] { return std::make_unique<PostDofPass<2>>()->ensurePipeline(device); });
     run("post_blur", [&] { return std::make_unique<PostBlurPass<2>>()->ensurePipeline(device); });
     run("post_shafts", [&] { return std::make_unique<PostShaftsPass<2>>()->ensurePipeline(device); });
+    run("volumetric", [&] { return std::make_unique<VolumetricCombine>()->ensure(device); });
+    run("sun_volume", [&] { return std::make_unique<SunVolumePass>()->ensure(device); });
     run("post_manowar", [&] {
         const HRESULT hr = std::make_unique<PostManowarPass<2>>()->ensurePipeline(device);
         return FAILED(hr) ? hr : PostBloom<2>::prepareManowar(device);

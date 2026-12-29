@@ -182,3 +182,43 @@ TEST(LevelPostShafts, ManowarAddsTheRaysThenSoftLights)
     const auto out = manowarComposite({0.2f, 0.2f, 0.2f}, term);
     CHECK(std::fabs(out[0] - 0.2f) < 1e-5f && out[1] == 1.f);
 }
+
+TEST(LevelPostShafts, JitterBytesReadAsSignedNormals)
+{
+    CHECK(level_post_shafts::snormByte(0) == 0.f);
+    CHECK(level_post_shafts::snormByte(127) == 1.f);
+    CHECK(level_post_shafts::snormByte(64) > 0.f);
+    CHECK(level_post_shafts::snormByte(192) < 0.f);
+    CHECK(level_post_shafts::snormByte(129) == -1.f);
+    CHECK(level_post_shafts::snormByte(128) == -1.f); // -128 clamps
+}
+
+TEST(LevelPostShafts, VolumeCornersMapBackThroughTheCascadeMatrix)
+{
+    // Row vectors: a rotated, scaled and shifted orthographic view-to-clip matrix.
+    const float volume[16] = {0.f, 0.02f, 0.f, 0.f, 0.f, 0.f, 0.005f, 0.f, 0.025f, 0.f, 0.f, 0.f,
+        0.1f, -0.2f, 0.4f, 1.f};
+    float corners[8][4]{};
+    CHECK(level_post_shafts::volumeCorners(volume, corners));
+    for (int corner = 0; corner < 8; ++corner)
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            float clip = volume[12 + axis];
+            for (int row = 0; row < 3; ++row)
+                clip += corners[corner][row] * volume[row * 4 + axis];
+            CHECK(std::fabs(clip - level_post_shafts::kVolumeCorners[corner][axis]) < 1e-4f);
+        }
+}
+
+TEST(LevelPostShafts, VolumeCornersRefuseASingularMatrix)
+{
+    const float volume[16]{};
+    float corners[8][4]{};
+    CHECK(!level_post_shafts::volumeCorners(volume, corners));
+}
+
+TEST(LevelPostShafts, VolumeIndicesStayInsideTheEightCorners)
+{
+    for (const std::uint32_t index : level_post_shafts::kVolumeIndices)
+        CHECK(index < 8);
+}

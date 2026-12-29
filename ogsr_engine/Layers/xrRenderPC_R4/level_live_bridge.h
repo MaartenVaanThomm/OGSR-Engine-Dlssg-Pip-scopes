@@ -842,9 +842,9 @@ inline void logSettingRows(u32 frame)
     limit(ps_r_sun_quality != 0, "local_shadows_ignore_sun_quality");
     limit(flag(R2FLAG_VOLUMETRIC_LIGHTS), "volumetric_lights_not_drawn");
     limit(ps_r_ao_quality != 0, "ambient_occlusion_not_drawn");
-    // Volumetric sun is not drawn yet; ss_manowar is composited by the native-only grade.
-    limit((ps_r_sunshafts_mode & SS_VOLUMETRIC) != 0 ||
-            ((ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR && !HW.nativeOnly),
+    // The volumetric sun and ss_manowar are native-only paths.
+    limit(!HW.nativeOnly &&
+            ((ps_r_sunshafts_mode & SS_VOLUMETRIC) != 0 || (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR),
         "sunshafts_mode_not_drawn");
     limit(flag(R2FLAG_SSFX_SKY_DEBANDING), "ssfx_sky_debanding_not_applied");
     limit(flag(R2FLAG_SSFX_INDIRECT_LIGHT), "ssfx_indirect_light_not_applied");
@@ -3960,6 +3960,26 @@ inline void commit(
                             !heatvision && target->need_to_render_sunshafts(),
                             (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_OGSE,
                             (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR);
+                    }
+                    if (HW.nativeOnly && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_VOLUMETRIC) != 0) {
+                        // R4 accum_direct_volumetric and its far cascade inputs.
+                        auto& volumetric = shafts.volumetric;
+                        volumetric.selected = true;
+                        volumetric.quality = ps_r_sun_shafts;
+                        const light* sun = smart_cast<light*>(renderer.Lights.sun_adapted._get());
+                        if (sun && g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv &&
+                            target->need_to_render_sunshafts()) {
+                            const auto& env = *g_pGamePersistent->Environment().CurrentEnv;
+                            Fvector direction;
+                            Device.mView.transform_dir(direction, sun->direction);
+                            direction.normalize();
+                            volumetric.intensity = env.m_fSunShaftsIntensity;
+                            volumetric.sunColor = {sun->color.r, sun->color.g, sun->color.b};
+                            volumetric.sunDirection = {direction.x, direction.y, direction.z};
+                            volumetric.fogNear = env.fog_near;
+                            volumetric.fogFar = env.fog_far;
+                            volumetric.draw = env.fog_far > env.fog_near;
+                        }
                     }
                     if (shafts.decision == level_post_shafts::Decision::ogse ||
                         shafts.decision == level_post_shafts::Decision::manowar) {

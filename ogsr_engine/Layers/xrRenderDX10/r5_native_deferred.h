@@ -139,8 +139,10 @@
 #include "r5_native_shadow_models.h"
 #include "r5_native_shadow_targets.h"
 #include "r5_native_storm.h"
+#include "r5_native_sun_volume.h"
 #include "r5_native_transparent.h"
 #include "r5_native_transparent_cache.h"
+#include "r5_native_volumetric.h"
 #include "r5_native_wet.h"
 #include "r5_native_puddle.h"
 #include "r5_native_ssr.h"
@@ -784,6 +786,18 @@ public:
                 list->DrawInstanced(3, 1, 0, 0);
             }
 
+            // R4 accum_direct_volumetric: the far cascade is still readable here.
+            if (sunPass_ != nullptr && sunTarget_ != nullptr && sunInputs_ != nullptr && shadow != nullptr)
+            {
+                if (arena == nullptr)
+                    return E_INVALIDARG;
+                const HRESULT sunHr = sunPass_->record(device, list, *arena, *sunTarget_, *sunInputs_, receiver,
+                    stream.projection, targets.srv(2), targets.srv(LightTargets::kShadowSrvStart + 2));
+                if (FAILED(sunHr))
+                    return sunHr;
+                list->SetGraphicsRootSignature(root_.Get());
+            }
+
             if (shadow != nullptr)
             {
                 D3D12_RESOURCE_BARRIER restoreShadow[
@@ -1074,6 +1088,24 @@ public:
                 if (FAILED(particleHr))
                     return particleHr;
             }
+            // R4 phase_combine_volumetric: volumetric light joins the encoded scene before distortion.
+            ID3D12Resource* const sunRays = sunTarget_ != nullptr && sunTarget_->drawn() ? sunTarget_->texture() : nullptr;
+            if (sunRays != nullptr)
+            {
+                if (arena == nullptr || particlePass == nullptr || particleTarget == nullptr)
+                    return E_INVALIDARG;
+                if (!forwardGamma.has_value())
+                {
+                    forwardGamma.emplace();
+                    const HRESULT gammaHr = forwardGamma->begin(*particlePass, list,
+                        *particleTarget, scene, sceneRtv, viewport, scissor);
+                    if (FAILED(gammaHr))
+                        return gammaHr;
+                }
+                const HRESULT volumeHr = volumetric_.record(device, list, *arena, sunRays, nullptr, sceneRtv);
+                if (FAILED(volumeHr))
+                    return volumeHr;
+            }
             forwardGamma.reset(); // decode
             if (forwardPass != nullptr || particlePass != nullptr)
             {
@@ -1231,6 +1263,17 @@ public:
     // null reads black. The caller keeps it alive for the recorded list.
     void setStormBlur(ID3D12Resource* blur) noexcept { stormBlur_ = blur; }
 
+    // The volumetric sun of the next record; any null draws none. Borrowed.
+    void setSunVolume(SunVolumePass* pass, SunVolumeTarget* target,
+        const level_post_shafts::VolumetricInputs* inputs) noexcept
+    {
+        sunPass_ = pass;
+        sunTarget_ = target;
+        sunInputs_ = inputs;
+    }
+    // Lead 569: with the sun mode selected, this pass owns its combine pipeline before the first ray.
+    HRESULT prepareVolumetric(ID3D12Device* device) { return volumetric_.ensure(device); }
+
     // Releases every compiled object and forgets the device. Call only
     // while the queue is idle for this instance. Idempotent.
     // Verified idle only: the passes that carry the level sampler.
@@ -1259,6 +1302,8 @@ public:
         wet_.reset();
         puddle_.reset();
         ssrPass_.reset();
+        volumetric_.reset();
+        setSunVolume(nullptr, nullptr, nullptr);
         ssrOmits_ = 0;
         ssr_ = nullptr;
         stormBlur_ = nullptr;
@@ -2588,6 +2633,10 @@ private:
     WetPass wet_;
     PuddlePass puddle_;
     SsrPass ssrPass_;
+    VolumetricCombine volumetric_;
+    SunVolumePass* sunPass_ = nullptr; // these three borrowed, set before each record
+    SunVolumeTarget* sunTarget_ = nullptr;
+    const level_post_shafts::VolumetricInputs* sunInputs_ = nullptr;
     const level_view::Ssr* ssr_ = nullptr;
     bool ssrPip_ = false;
     uint32_t ssrFrame_ = 0;

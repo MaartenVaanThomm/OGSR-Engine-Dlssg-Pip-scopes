@@ -69,6 +69,57 @@ struct ManowarInputs
     float radius = 0.f, blend = 0.f, step0 = 0.f, step1 = 0.f, sunShaftsIntensity = 0.f;
 };
 
+// R4 accum_direct_volumetric (the volumetric sun). Claude Sonnet 5.6 (W1).
+struct VolumetricInputs
+{
+    bool selected = false; // the mode has the volumetric sun: the target exists from now on
+    bool draw = false;
+    std::uint32_t quality = 0; // r_sun_shafts 1..3: 15, 25 or 30 ray samples
+    float intensity = 0.f;     // the weather's sun shafts intensity
+    std::array<float, 3> sunColor{};
+    std::array<float, 3> sunDirection{}; // view space, normalized
+    float fogNear = 0.f, fogFar = 0.f;
+};
+
+// A byte of a SNORM texture, as the sampler reads it (R4's jitter0).
+constexpr float snormByte(std::uint8_t byte)
+{
+    const int value = byte > 127 ? static_cast<int>(byte) - 256 : static_cast<int>(byte);
+    return value <= -127 ? -1.f : static_cast<float>(value) / 127.f;
+}
+
+// r4_rendertarget_accum_direct.cpp:10-35, the far cascade's volume: the corners of the middle
+// cascade's clip box from z 0.7 to 1, and the twelve triangles of R4's index list.
+constexpr float kVolumeCorners[8][3] = {{-1, -1, 0.7f}, {-1, -1, 1}, {-1, 1, 1}, {-1, 1, 0.7f},
+    {1, 1, 1}, {1, 1, 0.7f}, {1, -1, 1}, {1, -1, 0.7f}};
+constexpr std::uint32_t kVolumeIndices[36] = {3, 2, 1, 3, 1, 0, 7, 6, 5, 5, 6, 4, 3, 5, 2, 4, 2, 5,
+    1, 6, 7, 7, 0, 1, 5, 3, 0, 7, 5, 0, 1, 4, 6, 2, 4, 1};
+
+// The corners in view space, from the receiver's view-to-clip matrix of the middle cascade
+// (row vectors, affine). False when that matrix cannot be inverted.
+inline bool volumeCorners(const float (&volume)[16], float (&out)[8][4])
+{
+    const float a = volume[0], b = volume[1], c = volume[2], d = volume[4], e = volume[5],
+        f = volume[6], g = volume[8], h = volume[9], i = volume[10];
+    const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if (!(det != 0.f) || !(det - det == 0.f))
+        return false;
+    const float r = 1.f / det;
+    const float inverse[3][3] = {{(e * i - f * h) * r, (c * h - b * i) * r, (b * f - c * e) * r},
+        {(f * g - d * i) * r, (a * i - c * g) * r, (c * d - a * f) * r},
+        {(d * h - e * g) * r, (b * g - a * h) * r, (a * e - b * d) * r}};
+    for (std::size_t corner = 0; corner < 8; ++corner)
+    {
+        const float x = kVolumeCorners[corner][0] - volume[12];
+        const float y = kVolumeCorners[corner][1] - volume[13];
+        const float z = kVolumeCorners[corner][2] - volume[14];
+        for (std::size_t axis = 0; axis < 3; ++axis)
+            out[corner][axis] = x * inverse[0][axis] + y * inverse[1][axis] + z * inverse[2][axis];
+        out[corner][3] = 1.f;
+    }
+    return true;
+}
+
 struct Inputs
 {
     Extent display{};
@@ -77,6 +128,7 @@ struct Inputs
     FinalInputs final{};
     ManowarInputs manowar{};
     bool manowarSelected = false; // the mode is ss_manowar: its targets and pipelines exist from now on
+    VolumetricInputs volumetric{};
 };
 
 constexpr std::array<float, 4> renderRes(Extent render)

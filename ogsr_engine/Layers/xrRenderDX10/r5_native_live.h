@@ -86,6 +86,7 @@
 #include "r5_native_post_blur.h"
 #include "r5_native_post_shafts.h"
 #include "r5_native_post_manowar.h"
+#include "r5_native_sun_volume.h"
 #include "r5_native_post_bloom.h"
 #include "r5_native_post_dof.h"
 #include "r5_native_post_pp.h"
@@ -755,6 +756,8 @@ public:
             ++created;
         }
         // ss_manowar (lead 560): its passes, bloom map and grade variants, whatever the mode is now.
+        if (const HRESULT hr = sunVolume_.ensure(device); FAILED(hr))
+            return hr;
         if (const HRESULT hr = manowar_.ensurePipeline(device); FAILED(hr))
             return hr;
         if (const HRESULT hr = PostBloom<kNativeFrameSlots>::prepareManowar(device); FAILED(hr))
@@ -1194,6 +1197,7 @@ public:
                 if (target.lensScratch)
                     ++count;
                 count += target.shaftsTerm.Get() != nullptr;
+                count += target.sunVolume.count();
                 if (target.postScratch[0])
                     ++count;
                 if (target.postScratch[1])
@@ -1459,6 +1463,7 @@ private:
         Microsoft::WRL::ComPtr<ID3D12Resource> shaftsTerm;
         bool shaftsTermActive = false;
         bool shaftsManowar = false; // the term is ss_manowar's two images
+        SunVolumeTarget sunVolume;
         bool scopeDepthRestored = false;
         float gradeCas = 0.f; // set by recordTemporal when the grade owns CAS
         Readback prePpReadback;
@@ -7812,6 +7817,24 @@ private:
                 stormBlur.extent.height == mainView->height / 4 ? stormBlur.resource : nullptr);
         static const bool forwardEncoded = r5_audit::nativeOnlyRequested() && !exactToken(L"-level_forward_linear");
         deferred_.setForwardEncoded(forwardEncoded);
+        // R4's volumetric sun, main view only; O1's combine adds it with the lamp cones.
+        if (const auto& volumetric = view.postShafts.volumetric; volumetric.selected && !view.pip)
+        {
+            failedCall_ = "prepareVolumetric";
+            if (const HRESULT sunHr = deferred_.prepareVolumetric(device); FAILED(sunHr))
+                return sunHr;
+            failedCall_ = "sunVolume.begin";
+            if (const HRESULT sunHr = sunVolume_.ensure(device); FAILED(sunHr))
+                return sunHr;
+            if (const HRESULT sunHr = target.sunVolume.begin(device, view.width, view.height); FAILED(sunHr))
+                return sunHr;
+            deferred_.setSunVolume(&sunVolume_, &target.sunVolume, &volumetric);
+        }
+        else
+        {
+            deferred_.setSunVolume(nullptr, nullptr, nullptr);
+            target.sunVolume.reset(); // the slot has retired
+        }
         deferred_.setSsr(&view.ssr, view.pip, view.frame);
         const bool liveParity = mainParityFor(view);
         static const auto pointRawOverride = mainParityOverride(L"OGSR_N8_POINT_RAW");
@@ -10763,6 +10786,7 @@ private:
         postDof_.reset();
         postShafts_.reset();
         manowar_.reset();
+        sunVolume_.reset();
         for (Slot& slot : slots_)
         {
             resetTarget(slot.targets[0]);
@@ -10885,6 +10909,7 @@ private:
     DofPass postDof_;
     ShaftsPass postShafts_;
     PostManowarPass<kNativeFrameSlots> manowar_;
+    SunVolumePass sunVolume_;
     PostPpPass<kNativeFrameSlots> postPp_;
     FlarePass flare_;
     FlarePass sunDisc_{FlareMode::SunAdditive};
