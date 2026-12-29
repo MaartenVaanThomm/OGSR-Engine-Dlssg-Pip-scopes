@@ -1,5 +1,6 @@
 #include "stdAfx.h"
 #include "../../Include/r5_diag_gate.h"
+#include "../../Include/r5_audit.h"
 
 #include <dinput.h>
 
@@ -245,7 +246,8 @@ bool CImGuiEditor::Editor_KeyPress(int key)
 {
     if (key == DIK_F10)
     {
-        bool shift = GetShift();
+        // Leave F10 to the player binding even when Shift is held.
+        bool shift = !r5_audit::nativeOnlyRequested() && GetShift();
 #if defined(OGSR_PRIVATE_FAULT)
         shift = shift || r5_diag_gate::has("-level_editor_fault");
 #endif
