@@ -87,14 +87,16 @@ void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
         float dist = snd_position.distance_to((*it)->spatial.sphere.P);
         if (dist > max_distance)
             continue;
+        const float heard = of_player ? max_distance * ai_player_sound_walls((*it)->spatial.sphere.P, snd_position) : max_distance;
+        if (dist > heard)
+            continue;
         VERIFY(_valid(dist));
         VERIFY(!fis_zero(p->max_ai_distance), S->handle->file_name());
-        float Power = own_distance ? 1.f - 0.9f * dist / max_distance : (1.f - dist / max_distance) * p->volume;
+        float Power = own_distance ? 1.f - 0.9f * dist / heard : (1.f - dist / heard) * p->volume;
         VERIFY(_valid(Power));
         if (Power > EPS_S)
         {
-            const float occ = of_player && !Sound->has_geometry_som() ? ai_player_sound_walls((*it)->spatial.sphere.P, snd_position) :
-                                                                         Sound->get_occlusion_to((*it)->spatial.sphere.P, snd_position);
+            const float occ = Sound->get_occlusion_to((*it)->spatial.sphere.P, snd_position);
             VERIFY(_valid(occ));
             Power *= occ;
             if (Power > EPS_S)

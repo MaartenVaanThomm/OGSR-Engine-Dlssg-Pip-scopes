@@ -29,7 +29,7 @@ Console commands, all off or as in the original game by default. They are saved 
 | `g_ai_hear` | 0/1 | 0 | own hearing distances of the shots and steps of the player, see below |
 | `g_ai_rain`, `g_ai_storm` | 0 to 1 | 0 | part of the hearing distance taken away by rain and by thunderstorms |
 | `g_ai_rain_shots` | 0 to 1 | 1 | how much of that applies to shots |
-| `g_ai_walls` | 0/1 | 0 | walls muffle the player on levels without `level.som` |
+| `g_ai_walls` | 0/1 | 0 | walls muffle the player in Lab X8 and in the Jupiter underground |
 | `g_ai_bodies` | 0/1 | 0 | no cry after a deadly shot in the head. With the scripts: bodies are found and raise an alarm |
 | `g_ai_drag` | 0/1 | 0 | Shift + use drags a dead human, use again lets him go |
 | `g_ai_witness` | 0/1 | 0 | neutrals turn against the player only when someone saw the attack or the victim survived it for 10 s |
@@ -53,7 +53,9 @@ Whoever is within the first third of the distance of a shot knows its place to a
 
 `ai_player_sound` in `ai_stealth.cpp` changes the distance, `IGame_Level::SoundEvent_Register` calls it. The volume of the HUD sounds does not count then: in the original the factor of the first-person steps makes a run audible from 2 m and a walk from nowhere. Rain counts from `rain_density` 0.1 up, a storm is a weather with `bolt_period` above 0.
 
-A level without geometry for sound occlusion (Lab X8 and the Jupiter underground) lets the player be heard through all walls. `g_ai_walls` counts them with a ray, each leaves 0.3 of the sound.
+Without `level.som` the player is heard through all walls. `g_ai_walls` counts them with a ray where the weather is an `indoor` one (Lab X8 and the Jupiter underground), each leaves 0.3 of the distance: 65 m, 20 m, 6 m. It has to be the distance and not the power of the sound, because `CBaseMonster::feel_sound_new` takes every shot in range as one of power 1 and the threshold of the stalkers is so low that one wall would take 3 m of 65. On the big maps the ray would count hills and trees.
+
+Pairs of places from `level.ai` with the listener in range, in the collision geometry of X8: a clear line in 6 % of them for a rifle and in 26 % for a run. All mutants in range heard the shot without this, 15 % of the pairs do with it.
 
 ## Memory
 

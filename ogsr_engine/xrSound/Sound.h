@@ -310,7 +310,6 @@ public:
     virtual void statistic(CSound_stats* s0, CSound_stats_ext* s1) = 0;
 
     virtual float get_occlusion_to(const Fvector& hear_pt, const Fvector& snd_pt, float dispersion = 0.2f) = 0;
-    virtual bool has_geometry_som() const = 0; // the level has level.som, the walls that muffle sounds
 
     virtual void object_relcase(CObject* obj) = 0;
     virtual const Fvector& listener_position() = 0;

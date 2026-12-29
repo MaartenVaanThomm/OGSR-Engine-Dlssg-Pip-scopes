@@ -68,7 +68,7 @@ static float weather(bool shot)
     return 1.f - rain * (env.bolt_period > 0.f ? _max(g_ai_storm, g_ai_rain) : g_ai_rain) * (shot ? g_ai_rain_shots : 1.f);
 }
 
-// Each wall leaves 0.3 of the sound. For levels that have no level.som
+// Each wall leaves 0.3 of the distance
 static float walls(const Fvector& ear, const Fvector& sound)
 {
     Fvector dir;
@@ -203,4 +203,9 @@ bool ai_player_sound(int type, float& distance)
     return own;
 }
 
-float ai_player_sound_walls(const Fvector& ear, const Fvector& sound) { return ai_stealth::on(g_ai_walls) ? ai_stealth::walls(ear, sound) : 1.f; }
+// Only under the ground, on the big maps every hill and tree would be a wall
+float ai_player_sound_walls(const Fvector& ear, const Fvector& sound)
+{
+    const char* weather = GamePersistent().Environment().CurrentWeatherName.c_str();
+    return ai_stealth::on(g_ai_walls) && weather && !strncmp(weather, "indoor", 6) ? ai_stealth::walls(ear, sound) : 1.f;
+}
