@@ -803,6 +803,12 @@ private:
     bool m_player_headshot{}; // the last hit was one of the player in the head, for g_ai_bodies
 
 public:
+    // an attack of the player that nobody saw, for g_ai_witness (relation_registry_actions.cpp)
+    u32 m_attack_time{};
+    int m_attack_goodwill{}, m_attack_community_goodwill{};
+    void tell_about_attack();
+
+public:
     smart_cover::cover const* get_current_smart_cover();
     smart_cover::loophole const* get_current_loophole();
     bool can_fire_right_now();

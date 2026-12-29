@@ -85,7 +85,7 @@ extern string256 hud_hide_messages;
 int g_sprint_log = 0; // 1: a line in the log each time the sprint ends, with the reason
 extern int g_ai_vision, g_ai_fog, g_ai_mutant_fog, g_ai_mutant_plants, g_ai_vision_log;
 extern float g_ai_fog_calm, g_ai_fog_fight, g_ai_bush, g_ai_body, g_ai_grass, g_ai_fire_memory;
-extern int g_ai_hunt, g_ai_witness, g_ai_quests;
+extern int g_ai_hunt, g_ai_quests;
 extern float g_ai_hear_rifle, g_ai_hear_sniper, g_ai_hear_mg, g_ai_hear_pistol, g_ai_hear_shotgun, g_ai_hear_silenced, g_ai_hear_special, g_ai_hear_run, g_ai_hear_walk, g_ai_hear_crouch, g_ai_hear_low, g_ai_rain, g_ai_storm, g_ai_rain_shots;
 extern int g_bHudAdjustItemIdx;
 extern float g_bHudAdjustDeltaPos;

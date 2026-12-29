@@ -876,6 +876,7 @@ void CAI_Stalker::shedule_Update(u32 DT)
     if (g_Alive())
     {
         animation().play_delayed_callbacks();
+        tell_about_attack();
 
 #ifndef USE_SCHEDULER_IN_AGENT_MANAGER
         agent_manager().update();

@@ -212,7 +212,6 @@ Fvector ChimeraAttackState<Object>::correct_jump_pos(Fvector const& pos)
 template <class Object>
 bool ChimeraAttackState<Object>::select_target_for_attack_jump()
 {
-    CEntityAlive const* const enemy = this->object->EnemyMan.get_enemy();
     Fvector const enemy_pos = this->object->EnemyMan.chase_position();
 
     Fvector const& corrected_enemy_pos = correct_jump_pos(enemy_pos);

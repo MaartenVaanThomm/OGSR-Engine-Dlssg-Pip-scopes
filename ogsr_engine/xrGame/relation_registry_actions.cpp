@@ -12,6 +12,41 @@
 
 #include "memory_manager.h"
 #include "enemy_manager.h"
+#include "visual_memory_manager.h"
+#include "ai_stealth.h"
+
+// g_ai_witness: nobody turns against the player for a neutral whom he hit or killed when no one saw it. Whoever sees the player or stands within 5 m of him is a witness
+static bool has_witness(const CAI_Stalker* victim, const CEntityAlive* player)
+{
+    for (u32 i = 0; i < Level().Objects.o_count(); ++i)
+    {
+        const CAI_Stalker* stalker = smart_cast<const CAI_Stalker*>(Level().Objects.o_get_by_iterator(i));
+        if (stalker && stalker != victim && stalker->g_Alive() && !stalker->is_relation_enemy(victim) &&
+            (stalker->memory().visual().visible_now(player) || stalker->Position().distance_to(player->Position()) < 5.f))
+            return true;
+    }
+    return false;
+}
+
+static void change_group_goodwill(const CAI_Stalker* stalker, u16 player, CHARACTER_GOODWILL goodwill, CHARACTER_GOODWILL community_goodwill)
+{
+    const CGroupHierarchyHolder& group = Level().seniority_holder().team(stalker->g_Team()).squad(stalker->g_Squad()).group(stalker->g_Group());
+    for (const auto* member : group.members())
+        if (member->ID() != stalker->ID())
+            RELATION_REGISTRY().ChangeGoodwill(member->ID(), player, goodwill);
+    if (community_goodwill)
+        RELATION_REGISTRY().ChangeCommunityGoodwill(stalker->Community(), player, community_goodwill);
+}
+
+// Whoever survives the attack for 10 seconds tells the others
+void CAI_Stalker::tell_about_attack()
+{
+    if (!m_attack_time || Device.dwTimeGlobal < m_attack_time + 10000)
+        return;
+    m_attack_time = 0;
+    if (Actor())
+        change_group_goodwill(this, Actor()->ID(), m_attack_goodwill, m_attack_community_goodwill);
+}
 
 struct SAttackGoodwillStorage
 {
@@ -167,7 +202,14 @@ void RELATION_REGISTRY::Action(CEntityAlive* from, CEntityAlive* to, ERelationAc
             //(считается, что такое нападение всегда случайно)
             //  change relation only for pairs actor->stalker, do not use pairs stalker->stalker
             bool stalker_attack_team_mate = stalker && stalker_from;
-            if (delta_goodwill && !stalker_attack_team_mate)
+            if (delta_goodwill && actor && ai_stealth::on(g_ai_witness) && (relation != ALife::eRelationTypeEnemy || stalker->m_attack_time) && !has_witness(stalker, actor))
+            {
+                ChangeGoodwill(stalker->ID(), from->ID(), delta_goodwill);
+                stalker->m_attack_time = Device.dwTimeGlobal;
+                stalker->m_attack_goodwill += delta_goodwill;
+                stalker->m_attack_community_goodwill += (CHARACTER_GOODWILL)(stalker->Sympathy() * (float)(st->community_member_attack_goodwill));
+            }
+            else if (delta_goodwill && !stalker_attack_team_mate)
             {
                 // изменить отношение ко всем членам атакованой группы (если такая есть)
                 // как к тому кого атаковали
@@ -230,7 +272,9 @@ void RELATION_REGISTRY::Action(CEntityAlive* from, CEntityAlive* to, ERelationAc
             //(считается, что такое нападение всегда случайно)
             bool stalker_kills_team_mate = stalker_from && (stalker_from->Community() == stalker->Community());
 
-            if (delta_goodwill && !stalker_kills_team_mate)
+            // enemies count too: the hit before the death makes the victim an enemy
+            const bool secret = actor && ai_stealth::on(g_ai_witness) && (relation != ALife::eRelationTypeEnemy || stalker->m_attack_time) && !has_witness(stalker, actor);
+            if (delta_goodwill && !stalker_kills_team_mate && !secret)
             {
                 // изменить отношение ко всем членам группы (если такая есть)
                 // убитого, кроме него самого

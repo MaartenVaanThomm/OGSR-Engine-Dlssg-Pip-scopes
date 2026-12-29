@@ -84,7 +84,6 @@ bool ATTACK_ON_RUN_STATE::check_control_start_conditions(ControlCom::EControlTyp
 
     if (type == ControlCom::eControlRotationJump)
     {
-        CEntityAlive const* const enemy = this->object->EnemyMan.get_enemy();
         Fvector const enemy_pos = this->object->EnemyMan.chase_position();
         float const self2enemy_mag = enemy_pos.distance_to(this->object->Position());
 
@@ -112,7 +111,6 @@ void ATTACK_ON_RUN_STATE::set_movement_phaze(phaze const new_phaze)
     {
         m_go_far_start_point = this->object->Position();
         m_can_do_rotation_jump = !(rand() % 2);
-        CEntityAlive const* const enemy = this->object->EnemyMan.get_enemy();
         Fvector const enemy_pos = this->object->EnemyMan.chase_position();
         Fvector const self2enemy = enemy_pos - this->object->Position();
         Fvector const self_dir = this->object->Direction();
@@ -129,7 +127,6 @@ void ATTACK_ON_RUN_STATE::calculate_predicted_enemy_pos()
     float const prediction_factor = this->object->get_attack_on_move_prediction_factor();
 
     float const epsilon = 0.0001f;
-    CEntityAlive const* const enemy = this->object->EnemyMan.get_enemy();
     Fvector const enemy_pos = this->object->EnemyMan.chase_position();
     float const self2enemy_mag = magnitude(enemy_pos - this->object->Position());
     float const far_radius = this->object->get_attack_on_move_far_radius();
@@ -251,7 +248,6 @@ void ATTACK_ON_RUN_STATE::update_movement_target()
     float const attack_radius = this->object->get_attack_on_move_attack_radius();
     float const prepare_time = this->object->get_attack_on_move_prepare_time();
 
-    CEntityAlive const* const enemy = this->object->EnemyMan.get_enemy();
     Fvector const enemy_pos = this->object->EnemyMan.chase_position();
     Fvector const self_pos = this->object->Position();
     Fvector const self2enemy = enemy_pos - self_pos;
@@ -387,7 +383,6 @@ TEMPLATE_SIGNATURE
 void ATTACK_ON_RUN_STATE::select_prepare_fallback_target()
 {
     float const far_radius = this->object->get_attack_on_move_far_radius();
-    CEntityAlive const* const enemy = this->object->EnemyMan.get_enemy();
     Fvector const enemy_pos = this->object->EnemyMan.chase_position();
 
     float const move_scan_points = 8;

@@ -6,7 +6,7 @@ class CWeapon;
 
 // What enemies know about the player (docs/AI_STEALTH.md), console commands of the same names. g_ai_stealth 0 turns all of them off
 extern int g_ai_stealth, g_ai_save_fix, g_ai_danger_fix, g_ai_memory_fix, g_ai_hit_memory, g_ai_walls, g_ai_light;
-extern int g_ai_hear, g_ai_mutant_lost, g_ai_mutant_feel, g_ai_mutant_shot, g_ai_bodies, g_ai_drag;
+extern int g_ai_hear, g_ai_witness, g_ai_mutant_lost, g_ai_mutant_feel, g_ai_mutant_shot, g_ai_bodies, g_ai_drag;
 extern float g_ai_hit_error, g_ai_share, g_ai_search_time, g_ai_alarm_time, g_ai_close, g_ai_close_time, g_ai_close_dark, g_ai_notice_fade, g_ai_mutant_dogs;
 
 namespace ai_stealth
