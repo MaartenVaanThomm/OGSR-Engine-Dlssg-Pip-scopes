@@ -1740,7 +1740,7 @@ void CCC_RegisterCommands()
 
     CMD1(CCC_LuaHelp, "lua_help");
 
-    CMD3(CCC_Mask, "g_zones_dbg", &psActorFlags, AF_ZONES_DBG);
+    CMD3(CCC_LegacyMask, "g_zones_dbg", &psActorFlags, AF_ZONES_DBG);
     CMD3(CCC_LegacyMask, "g_vertex_dbg", &psActorFlags, AF_VERTEX_DBG);
     CMD3(CCC_Mask, "keypress_on_start", &psActorFlags, AF_KEYPRESS_ON_START);
     CMD3(CCC_Mask, "g_effects_on_demorecord", &psActorFlags, AF_EFFECTS_ON_DEMORECORD);
@@ -1797,7 +1797,7 @@ void CCC_RegisterCommands()
     CMD3(CCC_Mask, "dbg_draw_ph_ik_limits", &ph_dbg_draw_mask1, phDbgDrawIKLimits);
 #endif
 
-    CMD3(CCC_Mask, "dbg_draw_skeleton", &dbg_net_Draw_Flags, (1 << 11));
+    CMD3(CCC_LegacyMask, "dbg_draw_skeleton", &dbg_net_Draw_Flags, (1 << 11));
 
     CMD4(CCC_Integer, "dbg_string_table_error_msg", &CStringTable::WriteErrorsToLog, 0, 1);
 
