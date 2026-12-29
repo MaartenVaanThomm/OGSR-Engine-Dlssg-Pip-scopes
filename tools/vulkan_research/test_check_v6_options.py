@@ -39,6 +39,8 @@ OWNER_HEAD = ['CommandLine: ["xrEngine.exe" -renderer_r5_vk]', 'R5VK game device
 OWNER_FIRST = 'R5VK world first presented generation=1 serial=1'
 OWNER_TAIL = 'R5VK game teardown begun=9 presented=9 validationErrors=0 validationWarnings=0'
 FRAME = ('R5VK world presented generation=1', 1)
+INITIAL_EXTENT = f'R5VK world extent={VALUES["vid_mode"]} generation=1 serial=1'
+FIRST_RESIZE = 'R5VK world extent=1920x1080 generation=1 serial=2'
 QUIET = ('R5VK other', 1)
 SECTIONS = 'R5VK sections recorded wallmarks=1 emissive=0 equipment=1 grass=%d lods=1'
 MENU = ('R5VK flat presented dev=1 serial=1 menu=1 count=3', 0)
@@ -49,9 +51,13 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
     """A clean run of the part: every action once with its value, a presented frame every second, the level
     restarts, and parallax_at_load's dropped view with the menu over it. edit changes the body."""
     body, grass = [], 14
+    serial = 1
+    if part == 'B2':
+        body += [(f'{FRAME[0]} serial={serial}', 0), (INITIAL_EXTENT, 0)]
     for name, windows in check.expected(part):
         body.append((f'N7OPT entry {name}', 0))
         dropped, commanded = False, ''
+        mode = ''
         for window in windows:
             kind, _, rest = window.partition(' ')
             command, _, value = rest.partition(' ')
@@ -61,6 +67,8 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
                 body.append((f'N7OPT {kind} {name} {rest}'.rstrip(), 0))
             if kind == 'set':
                 commanded = value
+            if command == 'vid_mode':
+                mode = value
             if kind == 'load':
                 body.append(('R5VK level uploaded generation=2', 1))
             if name == 'pnv_modes' and command == 'r_pnv_mode':
@@ -78,10 +86,18 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
                 dropped = not dropped
                 if dropped:
                     body += [failed('terrain_parallax'), MENU]
-            for _ in range(4):
+            for i in range(4):
                 if part == 'G':
                     body.append((SECTIONS % grass, 0))
-                body.append(DROPPED if dropped else FRAME)
+                if part == 'B2' and command == 'vid_restart' and mode and i == 0:
+                    serial += 1
+                    body.append((f'{FRAME[0]} serial={serial}', 1))
+                    if serial == 2:
+                        body.append((f'R5VK world first presented generation=1 serial={serial}', 0))
+                    body.append((f'R5VK world extent={mode} generation=1 serial={serial}', 0))
+                    mode = ''
+                else:
+                    body.append(DROPPED if dropped else FRAME)
             if name == 'parallax_at_load' and kind in ('load', 'loaded'):
                 at_ = 'before_start' if kind == 'load' else 'after_upload'
                 body.append((f'N7OPT reread {name} {at_} r_terrain_parallax_enable {commanded}', 0))
@@ -467,6 +483,47 @@ class Checker(unittest.TestCase):
             j = at(body, 'N7OPT value vid_mode vid_mode 1920x1080')
             return body[:i + 1] + body[j:]
         self.assert_passes(log('B2', no_frames), 'B2')
+
+    def test_vid_restart_requires_a_known_prior_extent(self):
+        self.assert_fails(log('B2', without(INITIAL_EXTENT)), 'no presented extent before vid_restart', part='B2')
+
+    def test_each_vid_restart_needs_a_matching_changed_extent(self):
+        original = log('B2')
+        for marker in (FIRST_RESIZE, 'R5VK world extent=1280x720', 'R5VK world extent=2560x1440 generation=1 serial=4'):
+            with self.subTest(marker=marker):
+                self.assert_fails(log('B2', without(marker)), 'vid_mode: NOT EXERCISED', part='B2')
+        for wrong in ('extent=1600x900', 'generation=2', 'serial=1'):
+            with self.subTest(wrong=wrong):
+                field, _, _ = wrong.partition('=')
+                marker = ' '.join(wrong if word.startswith(f'{field}=') else word for word in FIRST_RESIZE.split())
+                self.assert_fails(original.replace(FIRST_RESIZE, marker), 'vid_mode: NOT EXERCISED', part='B2')
+        same_extent = INITIAL_EXTENT.replace(VALUES['vid_mode'], '1920x1080')
+        self.assert_fails(original.replace(INITIAL_EXTENT, same_extent),
+                          'no presented extent change from 1920x1080 to 1920x1080', part='B2')
+
+    def test_vid_restart_ignores_extent_proof_outside_its_window(self):
+        def move_proof(body, destination):
+            end = at(body, FIRST_RESIZE) + 1
+            proof = body[end - 3:end]
+            body = body[:end - 3] + body[end:]
+            return after(destination, *proof)(body)
+
+        for destination in ('N7OPT set vid_mode vid_mode 1920x1080', 'N7OPT set vid_mode vid_mode 1280x720'):
+            with self.subTest(destination=destination):
+                self.assert_fails(log('B2', lambda body: move_proof(body, destination)),
+                                  'vid_mode: NOT EXERCISED', part='B2')
+
+    def test_vid_restart_rejects_an_extent_detached_from_its_present(self):
+        edit = after('R5VK world first presented generation=1 serial=2', QUIET)
+        self.assert_fails(log('B2', edit), 'vid_mode: NOT EXERCISED', part='B2')
+
+    def test_vid_restart_refusal_alone_does_not_prove_resize(self):
+        def refuse(body):
+            start = at(body, 'N7OPT set vid_mode vid_restart') + 1
+            end = at(body, 'N7OPT set vid_mode vid_mode 1280x720')
+            return body[:start] + [failed('view_extent_mismatch'), DROPPED] + body[end:]
+
+        self.assert_fails(log('B2', refuse), 'vid_mode: NOT EXERCISED', part='B2')
 
     def test_probe_filter_line_twice_or_in_the_wrong_window(self):
         line = f'{check.FILTER}aniso=4 bias=-1, level has 16 -0.5; reload the level'

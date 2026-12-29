@@ -11,6 +11,7 @@ terrain was loaded), showed the UI meanwhile, drew again and kept r_terrain_para
 pnv_modes drew past night and heat vision with their lines; texture_filter logged one line per change, each in
 its own command's window, and aniso 4 / bias -1 once in the log; grass_fraction logged its line; in the grass
 entries every frame of a window's second half records 0 grass batches while rs_detail is off and above 0 otherwise.
+Each B2 vid_mode restart must present the commanded extent, different from the extent before that restart.
 The night-vision key itself is not tested.
 Exit 0 only if: no entry is missing, short or NOT EXERCISED; no validation message (check_validation.py); no
 refused frame except the ones in ALLOWED_DROPS, and view_extent between a size change and the next world frame;
@@ -45,6 +46,11 @@ MENU_UI = re.compile(r'R5VK flat presented .*\bmenu=1 count=[1-9]')
 RESIZE_TOKEN = 'view_extent'
 RESIZED = 'view_extent (resize)'
 WORLD = 'R5VK world presented '
+LOG_PREFIX = r'^(?:\[[^\]]+\]\s*)*'
+FRAME_ID = r'generation=(\d+) serial=(\d+)$'
+WORLD_FRAME = re.compile(LOG_PREFIX + WORLD + FRAME_ID)
+FIRST_WORLD_FRAME = re.compile(LOG_PREFIX + 'R5VK world first presented ' + FRAME_ID)
+WORLD_EXTENT = re.compile(LOG_PREFIX + r'R5VK world extent=([1-9]\d*x[1-9]\d*) ' + FRAME_ID)
 APPEAR = re.compile(r'R5VK collect NOT DRAWN (\S+)$')
 STOP = re.compile(r'R5VK collect DRAWN AGAIN (\S+)$')
 # A dropped view: the collector's refusal, or the module's. The engine writes a row when the token changes, so a
@@ -112,6 +118,7 @@ def parse(lines):
     entry, resizing = '', False
     pending = None  # a restart that has shown neither a world frame nor a refused view yet
     command = ''  # the last command or restart the script logged
+    presented_frame, presented_extent = None, None
 
     def gap(when):
         limit = RECOVERY if recovering else PLAY_GAP
@@ -121,6 +128,16 @@ def parse(lines):
     for line in lines:
         when = stamp(line) or last
         last = when
+        # An extent belongs only to the adjacent successful present, optionally through its first-present row.
+        if m := WORLD_FRAME.match(line):
+            presented_frame = m.groups()
+        elif not ((m := FIRST_WORLD_FRAME.match(line)) and m.groups() == presented_frame):
+            if (m := WORLD_EXTENT.match(line)) and m.groups()[1:] == presented_frame:
+                extent = m[1]
+                if window is not None and presented_extent is not None and extent != presented_extent:
+                    window['extent_changes'].add(extent)
+                presented_extent = extent
+            presented_frame = None
         if m := MARK.search(line):
             kind, name, rest = m.groups()
             if dones and kind != 'done':
@@ -155,7 +172,8 @@ def parse(lines):
                 window['end'] = when
             window = {'what': f'{kind} {rest}'.strip(), 'start': when, 'end': when, 'world': [], 'names': set(active),
                       'drops': set(dropping), 'errors': [], 'values': {}, 'appeared': set(), 'uploaded': False,
-                      'menu_ui': False, 'reread': {}, 'filters': [], 'grass': []}
+                      'menu_ui': False, 'reread': {}, 'filters': [], 'grass': [],
+                      'extent_before': presented_extent, 'extent_changes': set()}
             entries[name].append(window)
             changes_size = kind == 'set' and (rest == 'vid_restart' or rest.startswith('vid_mode '))
             resizing = resizing or changes_size
@@ -277,6 +295,15 @@ def unexercised(name, windows):
     for i, w in enumerate(windows):
         if w['what'] == 'load' and not w['uploaded']:
             why.append(f'restart {i}: no level upload')
+    if name == 'vid_mode':
+        for mode, restart in zip(windows, windows[1:]):
+            if mode['what'].startswith('set vid_mode ') and restart['what'] == 'set vid_restart':
+                extent = mode['what'].split()[-1].lower()
+                before = restart['extent_before']
+                if before is None:
+                    why.append(f'vid_mode {extent}: no presented extent before vid_restart')
+                elif before == extent or extent not in restart['extent_changes']:
+                    why.append(f'vid_mode {extent}: no presented extent change from {before} to {extent} after vid_restart')
     if name == 'parallax_at_load':
         if not any(w['drops'] & ALLOWED_DROPS[name] for w in windows):
             why.append('high terrain never loaded: no terrain_parallax drop')
