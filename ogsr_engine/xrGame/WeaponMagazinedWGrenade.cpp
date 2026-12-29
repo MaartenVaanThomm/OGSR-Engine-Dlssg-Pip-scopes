@@ -711,7 +711,9 @@ void CWeaponMagazinedWGrenade::PlayAnimIdle()
             if (auto pActor = smart_cast<CActor*>(H_Parent()))
             {
                 const u32 State = pActor->get_state();
-                if (State & mcSprint)
+                if (lowReady.requested || IsCanted())
+                    SprintType = false;
+                else if (State & mcSprint)
                 {
                     if (!SprintType)
                     {

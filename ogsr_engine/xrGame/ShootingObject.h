@@ -44,6 +44,7 @@ protected:
 
 public:
     IC BOOL IsWorking() const { return bWorking; }
+    void ApplyConstantDeviation(Fvector& dir) const;
     virtual bool ParentIsActor() const { return false; }
 
 protected:

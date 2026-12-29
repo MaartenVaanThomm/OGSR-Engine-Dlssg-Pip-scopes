@@ -29,7 +29,9 @@ float CActor::GetWeaponAccuracy() const
     CWeapon* W = smart_cast<CWeapon*>(inventory().ActiveItem());
 
     const bool canted = W && W->IsCanted();
-    if (!canted && m_bZoomAimingMode && W && !GetWeaponParam(W, IsRotatingToZoom(), false))
+    // The actor flag also covers canted movement and can outlive a key release by one tick.
+    const bool standardAim = W && W->IsZoomed() && m_bZoomAimingMode;
+    if (standardAim && !GetWeaponParam(W, IsRotatingToZoom(), false))
         return m_fDispAim;
 
     float dispersion = m_fDispBase * GetWeaponParam(W, Get_PDM_Base(), 1.0f);
@@ -41,7 +43,7 @@ float CActor::GetWeaponAccuracy() const
         dispersion *= (1.f + (state.fAVelocity / VEL_A_MAX) * m_fDispVelFactor * GetWeaponParam(W, Get_PDM_Vel_F(), 1.0f));
         //		Msg("--- base=[%f] angular disp=[%f]",m_fDispBase, dispersion);
         // linear movement factor
-        bool bAccelerated = isActorAccelerated(mstate_real, !canted && IsZoomAimingMode());
+        bool bAccelerated = isActorAccelerated(mstate_real, standardAim);
         if (bAccelerated)
             dispersion *= (1.f +
                            (state.fVelocity / VEL_MAX) * m_fDispVelFactor * GetWeaponParam(W, Get_PDM_Vel_F(), 1.0f) *
@@ -88,8 +90,11 @@ void CActor::g_fireParams(CHudItem* pHudItem, Fvector& fire_pos, Fvector& fire_d
         if (weapon->IsCanted())
         {
             if (for_cursor)
+            {
                 if (auto* magazine = smart_cast<CWeaponMagazined*>(weapon))
                     magazine->ApplyBurstRay(fire_pos, fire_dir);
+                weapon->ApplyConstantDeviation(fire_dir);
+            }
             return;
         }
         if (psHUD_Flags.test(HUD_CROSSHAIR_HARD) && !(weapon->IsZoomed() && !weapon->IsRotatingToZoom()))

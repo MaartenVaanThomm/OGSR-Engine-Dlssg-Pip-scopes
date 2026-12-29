@@ -1279,7 +1279,8 @@ bool CWeapon::Action(s32 cmd, u32 flags)
             if (CanCant() && actor && actor->cam_Active() == actor->cam_FirstEye() &&
                 HudItemData() && g_player_hud && g_player_hud->script_anim_part == u8(-1) &&
                 !g_player_hud->script_anim_item_model && g_player_hud->script_anim_offset_factor <= .001f &&
-                (state == eFire || state == eFire2 || state == eMagEmpty || (state == eIdle && !IsPending())))
+                (state == eFire || state == eFire2 || state == eMagEmpty ||
+                    ((state == eIdle || state == eSprintStart || state == eSprintEnd) && !IsPending())))
             {
                 lowReady.requested = false;
                 if (cant.active)
@@ -1289,11 +1290,13 @@ bool CWeapon::Action(s32 cmd, u32 flags)
                 }
                 else
                 {
-                    const bool direct = alternate && !IsZoomed();
                     const bool switching = IsZoomed();
                     if (switching) OnZoomOut();
-                    cant.Begin(direct);
-                    if (!switching && state == eIdle) PlayAnimIdle();
+                    cant.Begin(alternate && !switching);
+                    if (state == eSprintStart || state == eSprintEnd)
+                        SwitchState(eIdle);
+                    else if (!switching && state == eIdle)
+                        PlayAnimIdle();
                 }
                 return true;
             }

@@ -15,7 +15,7 @@ W sekcji broni w menu sterowania są dwie akcje. **Opuszczanie broni** (`safemod
 - Z biodra klawisz celowania bocznego włącza canted. W trybie przytrzymania puść go, aby opuścić broń do biodra. W trybie przełączanym zakończ celowanie zwykłym klawiszem ADS.
 - Podczas ADS naciśnij klawisz celowania bocznego, aby przełączyć się między canted i zwykłym celowaniem. Przytrzymując PPM, możesz przełączać tryb bez puszczania PPM.
 - Kolejne ADS przywołuje ostatni wybór dla tego egzemplarza. W zwykłym trybie o użyciu przyrządów lub optyki decyduje aktualne wyposażenie. Gra nie zdejmuje lunety. Pamięć pozycji i wyboru działa do odłożenia przedmiotu poza ekwipunek lub ponownego wczytania gry. Format zapisów pozostaje bez zmian.
-- Sprint zachowuje opuszczoną broń. Po jej schowaniu i wyjęciu wraca ta sama pozycja safe lub biodro. Pierwsze kliknięcie strzału w safe nadal służy wyłącznie do podniesienia broni.
+- Sprint zachowuje opuszczoną broń także po zamontowaniu granatnika. Po jej schowaniu i wyjęciu wraca ta sama pozycja safe lub biodro. Pierwsze kliknięcie strzału w safe nadal służy wyłącznie do podniesienia broni.
 
 | Komenda | Domyślnie | Działanie |
 | --- | --- | --- |
@@ -26,9 +26,9 @@ Rejestracja i wartości domyślne są w `ogsr_engine/xrGame/console_commands.cpp
 
 ### Pozycja, kropka i ruch
 
-Karabiny mają jeden przechył o 35° w prawo oraz wspólne przesunięcie 4 cm w prawo i 4,5 cm w dół od pozycji przyrządów mechanicznych po obrocie. Położenie przyrządów pochodzi z modelu broni. Canted nie włącza powiększenia ani PiP. Wyłączone są pistolety, strzelby, wyrzutnie i tryb granatnika. Zobacz `ogsr_engine/xrGame/HudItem.cpp:1266–1297` i `ogsr_engine/xrGame/Weapon.cpp:883–887,1257–1301`.
+Karabiny mają jeden przechył o 35° w prawo oraz wspólne przesunięcie 4 cm w prawo i 4,5 cm w dół od pozycji przyrządów mechanicznych po obrocie. Położenie przyrządów pochodzi z modelu broni. Canted nie włącza powiększenia ani PiP. Wyłączone są pistolety, strzelby, wyrzutnie i tryb granatnika. Zobacz `ogsr_engine/xrGame/HudItem.cpp:1266–1297` i `ogsr_engine/xrGame/Weapon.cpp:883–887,1257–1304`.
 
-Kropka wskazuje rzut kierunku przed losowaniem rozrzutu, z uwzględnieniem ustalonego kierunku początkowych pocisków serii. Rozrzut pokonuje 60% drogi od biodra do ADS. Dla 10 i 1 daje to 4,6. Składniki zależne od naboju i stanu broni pozostają wspólne. Odrzut pozostał bez zmian. Zobacz `ogsr_engine/xrGame/Actor_Weapon.cpp:31–61,86–100` i `ogsr_engine/xrGame/HUDTarget.cpp:136–185`.
+Kropka wskazuje rzut kierunku przed losowaniem rozrzutu, z uwzględnieniem ustalonego kierunku początkowych pocisków serii i stałego odchylenia z konfiguracji broni. Rozrzut pokonuje 60% drogi od biodra do ADS. Dla 10 i 1 daje to 4,6. Składniki zależne od naboju i stanu broni pozostają wspólne. Odrzut pozostał bez zmian. Zobacz `ogsr_engine/xrGame/Actor_Weapon.cpp:31–63,88–105`, `ogsr_engine/xrGame/ShootingObject.cpp:412–430` i `ogsr_engine/xrGame/HUDTarget.cpp:136–185`.
 
 W trybie `g_hip_classic 1` wyprzedzenie lufy i przechył korzystają ze sprężyn obrotu z [scope-axis-v2](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/c6662d4544c86fc1130bac24f312b664dd2f7c5c/ogsr_engine/xrGame/ImmersionMotion.cpp#L665-L780). Dodatkowy filtr działa tylko na pokazany model z biodra. Tłumi krótkie skoki myszy i wygasa ze stałą czasową 9 ms. Wejście kamery oraz kierunek strzału pozostają bez opóźnienia od tego filtra. Zobacz `ogsr_engine/xrGame/ImmersionMotion.cpp:439–448,1214–1235` i `ogsr_engine/xrGame/player_hud.cpp:1398–1406`.
 
@@ -60,7 +60,7 @@ bind safemode kB
 cfg_save
 ```
 
-Podczas celowania naciśnięcie klawisza opuszczania kończy ADS. Ponowne naciśnięcie podnosi broń. Pierwsze kliknięcie strzału przy opuszczonej broni tylko ją podnosi. Kolejne po zakończeniu ruchu oddaje strzał. ADS i przeładowanie od razu rozpoczynają swoją akcję. Od wersji z celowaniem bocznym o zachowaniu pozycji przy zmianie broni decyduje `g_safe_remember`. Obsługa wejścia jest w `ogsr_engine/xrGame/xr_level_controller.cpp:349–409` i `ogsr_engine/xrGame/ActorInput.cpp:76–103,220–225`.
+Podczas celowania naciśnięcie klawisza opuszczania kończy ADS. Ponowne naciśnięcie podnosi broń. Pierwsze kliknięcie strzału przy opuszczonej broni tylko ją podnosi. Kolejne po zakończeniu ruchu oddaje strzał. ADS i przeładowanie od razu rozpoczynają swoją akcję. Od wersji z celowaniem bocznym o zachowaniu pozycji przy zmianie broni decyduje `g_safe_remember`. Obsługa wejścia jest w `ogsr_engine/xrGame/xr_level_controller.cpp:349–409` i `ogsr_engine/xrGame/ActorInput.cpp:76–105,222–227`.
 
 Model korzysta z `lowered_hud_offset_pos` i `lowered_hud_offset_rot`, z pierwszeństwem wariantu `_16x9` na szerokim ekranie. Przy brakującym wpisie używa odpowiednio pozycji lub obrotu z konfiguracji Grozy. Szybkość opuszczania określa `weapon_lower_speed`. Przy braku wpisu przyjęto 0,2 dla pierwszego slotu broni i 0,3 dla reszty, według ustawień pistoletów i wartości ogólnej w GAMMA. To parametry odpowiedzi, a nie czas całego ruchu. Model obraca się po najkrótszym łuku. Są to założenia do porównania w grze, podobnie jak zastosowanie modelu pracy rąk z PiP. Kod jest w `ogsr_engine/xrGame/Weapon.cpp:357–358` i `ogsr_engine/xrGame/player_hud.cpp:390–397,1595–1634`.
 

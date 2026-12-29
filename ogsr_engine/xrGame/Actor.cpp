@@ -33,6 +33,7 @@
 #include "actor_anim_defs.h"
 #include "HudItem.h"
 #include "PipAds.h"
+#include "xr_level_controller.h"
 #include "ai_sounds.h"
 #include "ai_space.h"
 #include "trade.h"
@@ -831,9 +832,22 @@ void CActor::UpdateCL()
         // The HUD's collision and final passes share a single step.
         if (IsFocused() && cam_Active() == cam_FirstEye() && pWeapon->HudItemData())
         {
-            if (pWeapon->IsCanted() && (!pWeapon->CanCant() || !g_player_hud ||
-                g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model))
-                pWeapon->cant.End();
+            if (pWeapon->IsCanted())
+            {
+                if (!pWeapon->CanCant() || m_holder || IsTalking() || !g_Alive() || !g_player_hud ||
+                    g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model)
+                    pWeapon->cant.End();
+                else if (pInput && !psActorFlags.is(AF_WPN_AIM_TOGGLE) && !Device.Paused())
+                {
+                    // A menu can consume the release. Respect either key for the owning action.
+                    const auto action = pWeapon->cant.direct ? kCANTED_AIM : kWPN_ZOOM;
+                    const int primary = get_action_dik(action);
+                    const auto* secondary = g_key_bindings.at(action).m_keyboard[1];
+                    if (!(primary > 0 && pInput->iGetAsyncKeyState(primary)) &&
+                        !(secondary && pInput->iGetAsyncKeyState(secondary->dik)))
+                        pWeapon->cant.End();
+                }
+            }
             pWeapon->StepCant(Device.Paused() ? 0.f : Device.fTimeDelta);
             pWeapon->AdvancePipMount();
         }

@@ -87,6 +87,8 @@ void CActor::IR_OnKeyboardPress(int cmd)
                     (gun->GetState() == CHUDState::eIdle || gun->GetState() == CHUDState::eMagEmpty))
                     gun->OnZoomOut();
                 gun->lowReady.Toggle(gun->CanLower());
+                if (gun->GetState() == CHUDState::eIdle && (get_state() & mcSprint))
+                    gun->PlayAnimIdle();
             }
             return;
         }
