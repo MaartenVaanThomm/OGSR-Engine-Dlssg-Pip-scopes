@@ -13,6 +13,7 @@
 #include "xrServer_Objects_ALife_Items.h"
 #include "actor.h"
 #include "firedeps.h"
+#include "../Include/classic_handling.h"
 
 // refs
 class CEntity;
@@ -101,6 +102,8 @@ public:
     //  Animation
     //////////////////////////////////////////////////////////////////////////
 public:
+    pipads::LowReady lowReady{};
+    bool CanLower() const;
     void signal_HideComplete();
 
     //////////////////////////////////////////////////////////////////////////

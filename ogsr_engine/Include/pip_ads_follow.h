@@ -24,6 +24,7 @@ struct FollowView
     // Absolute X-Ray setHPB angles in radians. Shift along the resulting
     // right/up axes in metres. speed is the angular follow rate in 1/s.
     float heading{}, pitch{}, roll{}, x{}, y{}, speed{4.f};
+    float hipX{}, hipY{};
     PupilTravel extra{};
 
     void Reset() { *this = FollowView{}; }
@@ -49,7 +50,7 @@ struct FollowView
         previousP = Wrap(previousP+dp);
     }
 
-    void Update(float aimHeading, float aimPitch, float seconds, float aimRate = 25.f)
+    void Update(float aimHeading, float aimPitch, float seconds, float aimRate = 25.f, float aiming = 1.f)
     {
         if (seconds == 0.f)
             return; // Freeze the complete filter history during pause.
@@ -86,9 +87,12 @@ struct FollowView
 
         // The lean available at the beginning of the step supplies the bank
         // target. Keep the two stages in order through a sudden reversal.
-        bankDegrees = Approach(bankDegrees, 30. * lean, dt * 8.);
+        const double ads = Unit(aiming);
+        const double turn = -8. * std::clamp(u / 3., -1., 1.);
+        bankDegrees = Approach(bankDegrees, ads * 30. * lean + (1.-ads) * turn, dt * 8.);
         const double response = 3. + 7. * Unit((u + v - .5) / 1.5);
-        leanDemand = Approach(leanDemand, std::clamp(-u, -1., 1.), dt * response);
+        const double loose = -.4 * std::clamp((u+v)*.5, -1., 1.);
+        leanDemand = Approach(leanDemand, ads * std::clamp(-u, -1., 1.) + (1.-ads) * loose, dt * response);
         lean = Approach(lean, leanDemand, dt * 12.);
 
         const double drive = Unit(std::abs(u) + std::abs(v) - 1.);
@@ -104,6 +108,11 @@ struct FollowView
         pitch = float(p);
         // Only the independently tracked head supplies the presented roll.
         roll = float(.43 * head.Bank(smoothH));
+
+        // Track the two excursions separately so a change of stance never rescales stored motion.
+        const double looseResponse = -std::expm1(-6.4 * seconds);
+        hipX = float(-.025 * hipSide.Track(Wrap(aimHeading - h) / (19. * rad), looseResponse));
+        hipY = float(.01375 * hipLift.Track(Wrap(aimPitch - p) / (19. * rad), looseResponse));
 
         const double responseXY = -std::expm1(-11.2 * seconds);
         const double dx = Wrap(aimHeading - h) / (3. * rad);
@@ -219,6 +228,6 @@ private:
     double previousH{}, previousP{}, smoothH{}, smoothP{};
     double leanDemand{}, lean{}, bankDegrees{}, headRate{2.};
     Orientation eye{}, head{};
-    Offset side{}, lift{}, pupilSide{}, pupilLift{};
+    Offset side{}, lift{}, pupilSide{}, pupilLift{}, hipSide{}, hipLift{};
 };
 } // namespace pipads

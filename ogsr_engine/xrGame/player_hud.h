@@ -94,6 +94,7 @@ struct hud_item_measures
     Fvector m_shell_point_offset;
     Fvector m_shoot_point_offset{};
 
+    Fvector loweredPosition{}, loweredRotation{};
     Fvector m_hands_attach[2]{}; // pos,rot
 
     void load(const shared_str& sect_name, IKinematics* K);

@@ -14,6 +14,7 @@
 #include "../Include/pip_ads_lens.h"
 
 player_hud* g_player_hud{};
+extern ENGINE_API float psHUD_FOV;
 
 
 // Рассчитать стартовую секунду анимации --#SM+#--
@@ -333,7 +334,7 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
             fd.vShotFD.set(0.f, 0.f, 1.f);
             clean_item.transform_dir(fd.vShotFD);
             if (m_measures.useCopFirePoint)
-                m_parent_hud_item->CorrectDirFromWorldToHud(fd.vShotFD);
+                m_parent_hud_item->CorrectDirFromWorldToHud(fd.vShotFD,pipads::ShotView(m_parent_hud_item));
 
             if (!_valid(fd.vShotPoint) || !_valid(fd.vShotFD))
             {
@@ -385,6 +386,15 @@ void hud_item_measures::load(const shared_str& sect_name, IKinematics* K)
     string64 _prefix;
     xr_sprintf(_prefix, "%s", is_16x9 ? "_16x9" : "");
     string128 val_name, val_name2;
+
+    const auto lowered = [&](LPCSTR key, const Fvector& fallback) -> Fvector {
+        strconcat(sizeof(val_name), val_name, key, _prefix);
+        if (is_16x9 && pSettings->line_exist(sect_name,val_name))
+            return pSettings->r_fvector3(sect_name,val_name);
+        return pSettings->line_exist(sect_name,key) ? pSettings->r_fvector3(sect_name,key) : fallback;
+    };
+    loweredPosition = lowered("lowered_hud_offset_pos",Fvector{.13f,0.f,0.f});
+    loweredRotation = lowered("lowered_hud_offset_rot",Fvector{.1f,-.8f,.1f});
 
     strconcat(sizeof(val_name), val_name, "hands_position", _prefix);
     if (is_16x9 && !pSettings->line_exist(sect_name, val_name))
@@ -1152,10 +1162,10 @@ void player_hud::update(const Fmatrix& cam_trans)
     auto* gun = att ? smart_cast<CWeapon*>(att->m_parent_hud_item) : nullptr;
     pipads::Sample sample{};
     const bool adsEnabled = pipads::Enabled(gun);
-    const bool hasPose = adsEnabled && pipads::Read(att->m_parent_hud_item,sample);
+    const bool hasPose = gun && pipads::Read(att->m_parent_hud_item,sample);
     const bool scriptFree = script_anim_part == u8(-1) && !script_anim_item_model && script_anim_offset_factor <= .001f;
     const bool classic = hasPose && sample.classic && scriptFree;
-    const float movementScale = classic ? 1.f-pipads::Ease(gun->PipVisual().size) : 1.f;
+    const float movementScale = classic ? 1.f-sample.handling.Total() : 1.f;
     if (ps_r_3dss_pip && !fis_zero(g_3dss_pip_z_shift))
     {
         const Fvector& forward = classic ? cam_trans.k : Device.vCameraDirection;
@@ -1334,15 +1344,27 @@ void player_hud::update(const Fmatrix& cam_trans)
         {
             const auto& mount = gun->PipVisual();
             const float progress = mount.size;
-            const float blend = pipads::Ease(progress);
+            const float blend = classic ? sample.handling.Total() : pipads::Ease(progress);
             // The authored mount is part of the neutral pose. Carry the wrists
             // with it before measuring them and before adding dynamic motion.
             const Fmatrix gesture = pipads::MountGesture(cam_trans,mount.pose,
                 g_pip_ads_weight*clampr(g_immersion_wpn_scale,0.f,2.5f));
             m_transform.mulA_43(gesture);
             if (!m_attached_items[1]) m_transform_2.mulA_43(gesture);
-            const float amount = pipads::PoseAmount(progress);
-            const auto& pose = sample.pose;
+            const float amount = pipads::PoseAmount(progress) +
+                sample.handling.hip*clampr(g_immersion_wpn_scale,0.f,1.5f);
+            auto pose = sample.pose;
+            if (sample.handling.iron > 0.f)
+            {
+                // In full iron ADS, share the gait and rotate around the sight line.
+                // Keep the relative motion on shoulders and elbows, off the sight axis.
+                const float loose = 1.f-sample.handling.iron;
+                pose.x *= loose;
+                pose.y *= loose;
+                pose.z *= loose;
+                pose.yaw *= loose;
+                pose.pitch *= loose;
+            }
             IKinematics* right = hasHands && att->m_has_separated_hands ? m_model->dcast_PKinematics() : nullptr;
             IKinematics* left = right && !m_attached_items[1] ? m_model_2->dcast_PKinematics() : nullptr;
             const u16 anchor = right && !m_ancors.empty() ? m_ancors[0] : BI_NONE;
@@ -1374,6 +1396,21 @@ void player_hud::update(const Fmatrix& cam_trans)
                 const auto frame = pipads::ClassicFrame(pose,amount,sample.rollScale,sample.headRoll);
                 delta = pipads::InHud(axes,inv,frame);
                 delta.c.add(sample.common);
+                if (sample.handling.Ordinary() > 0.f)
+                {
+                    // Map the original aim ray to the same screen point in both projections.
+                    const float ratio = pipads::HudRayRatio(Device.fFOV,psHUD_FOV);
+                    const auto& aim = sample.fireDir;
+                    const auto& camera = Device.vCameraDirection;
+                    const float depth = aim.dotproduct(camera);
+                    const float correctionZ = pipads::RayCorrection(ratio,depth,sample.handling.scope);
+                    if (correctionZ != 0.f)
+                    {
+                        Fvector hudRay = aim;
+                        hudRay.mad(camera,correctionZ);
+                        delta.mulA_43(pipads::Segment(Fvector{},aim,Fvector{},hudRay));
+                    }
+                }
                 stock.motion = delta;
             }
             else
@@ -1438,7 +1475,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             carried.add(correction);
             const Fvector error{carried.dotproduct(Device.vCameraRight),carried.dotproduct(Device.vCameraTop),
                                 carried.dotproduct(Device.vCameraDirection)};
-            if (progress > .0001f)
+            if (adsEnabled && progress > .0001f)
             {
                 shader_exports.set_custom_params("pip_ads_eye",Fvector4{error.x,error.y,error.z,
                     g_pip_ads_optics ? progress : -progress});
@@ -1546,6 +1583,39 @@ void player_hud::update(const Fmatrix& cam_trans)
                     Device.dwFrame,progress,int(ikR),int(ikL),unsigned(anchor),pivot.x,pivot.y,pivot.z,
                     pose.x,pose.y,pose.z,pose.yaw,pose.pitch,pose.roll,error.x,error.y,error.z,
                     sample.aim.x,sample.aim.y,sample.aim.z,sample.aim.w);
+            }
+        }
+        if (gun && gun->lowReady.Active())
+        {
+            if (!scriptFree || gun->IsHidden() || gun->IsHiding() || gun->IsShowing())
+                gun->lowReady = {};
+            else
+            {
+                const float w = gun->lowReady.Step(gun->CanLower(),Device.Paused() ? 0.f : Device.fTimeDelta,
+                    gun->LowReadyTime()) * (1.f-pipads::Ease(gun->GetZRotatingFactor()));
+                if (w > 0.f)
+                {
+                    const auto& measures = att->m_measures;
+                    const auto& rot = measures.loweredRotation;
+                    Fmatrix local, part, inv, world;
+                    local.rotateX(rot.x*w);
+                    part.rotateY(rot.y*w);
+                    local.mulA_43(part);
+                    part.rotateZ(rot.z*w);
+                    local.mulA_43(part);
+                    local.c.mul(measures.loweredPosition,w);
+                    inv.invert(cam_trans);
+                    world.mul_43(cam_trans,local);
+                    world.mulB_43(inv);
+                    m_transform.mulA_43(world);
+                    if (!m_attached_items[1]) m_transform_2.mulA_43(world);
+                    for (int i=0; i<(m_attached_items[1] ? 1 : 2); ++i)
+                    {
+                        if (m_transform_swayed[i]) m_transform_sway[i].mulA_43(world);
+                        else m_transform_sway[i].set(world);
+                        m_transform_swayed[i] = true;
+                    }
+                }
             }
         }
     }

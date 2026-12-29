@@ -39,6 +39,7 @@ xr_vector<_action> actions = {
                                                                                                     DEF_ACTION("quick_save", kQUICK_SAVE) DEF_ACTION("quick_load", kQUICK_LOAD)
 
                                                                                                         DEF_ACTION("hide_hud", kHIDEHUD) DEF_ACTION("show_hud", kSHOWHUD)
+    DEF_ACTION("safemode", kSAFEMODE)
 };
 
 xr_vector<_binding> g_key_bindings;
@@ -214,6 +215,7 @@ void initialize_bindings()
         {
             pSettings->r_line(keyboard_section, i, &name, &value);
 
+            if ((name && !_stricmp(name,"safemode")) || (value && !_stricmp(value,"kSAFEMODE"))) continue;
             _action n;
             n.id = (EGameActions)id++;
             n.action_name = name;
@@ -233,7 +235,7 @@ void initialize_bindings()
     {
         if (actions[idx].id != kLASTACTION)
         {
-            _binding b;
+            _binding b{};
             b.m_action = &actions[idx];
             g_key_bindings.emplace_back(std::move(b));
         }
@@ -342,8 +344,22 @@ _keyboard* keyname_to_ptr(LPCSTR _name)
     return NULL;
 }
 
+static EGameActions ExplicitAction(int _dik)
+{
+    for (const auto& binding : g_key_bindings)
+    {
+        if (binding.m_keyboard[0] && binding.m_keyboard[0]->dik == _dik)
+            return binding.m_action->id;
+
+        if (binding.m_keyboard[1] && binding.m_keyboard[1]->dik == _dik)
+            return binding.m_action->id;
+    }
+    return kNOTBINDED;
+}
+
 bool is_binded(EGameActions _action_id, int _dik)
 {
+    if (_action_id == kSAFEMODE && _dik > 0 && get_action_dik(_action_id) == _dik) return true;
     if (_action_id == kNOTBINDED)
         return false;
 
@@ -368,20 +384,20 @@ int get_action_dik(EGameActions _action_id)
     if (pbinding->m_keyboard[1])
         return pbinding->m_keyboard[1]->dik;
 
+    if (_action_id == kSAFEMODE)
+        for (int key : {DIK_B,DIK_U})
+            if (ExplicitAction(key) == kNOTBINDED && !bindConsoleCmds.m_bindConsoleCmds.count(key))
+                return key;
     return 0;
 }
 
-EGameActions get_binded_action(int _dik)
+EGameActions get_binded_action(int dik)
 {
-    for (const auto& binding : g_key_bindings)
-    {
-        if (binding.m_keyboard[0] && binding.m_keyboard[0]->dik == _dik)
-            return binding.m_action->id;
-
-        if (binding.m_keyboard[1] && binding.m_keyboard[1]->dik == _dik)
-            return binding.m_action->id;
-    }
-    return kNOTBINDED;
+    const auto action = ExplicitAction(dik);
+    if (action == kNOTBINDED && (dik == DIK_B || dik == DIK_U) &&
+        g_key_bindings.size() > kSAFEMODE && get_action_dik(kSAFEMODE) == dik)
+        return kSAFEMODE;
+    return action;
 }
 
 void GetActionAllBinding(LPCSTR _action, char* dst_buff, int dst_buff_sz)

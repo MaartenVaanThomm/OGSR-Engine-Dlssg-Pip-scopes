@@ -63,6 +63,7 @@ void CActor::IR_OnKeyboardPress(int cmd)
 
     if (cmd == kWPN_FIRE)
     {
+        m_lowReadyFirePress = false;
         if (inventory().ActiveItem() && inventory().ActiveItem()->StopSprintOnFire())
         {
             mstate_wishful &= ~mcSprint;
@@ -71,6 +72,28 @@ void CActor::IR_OnKeyboardPress(int cmd)
 
     if (!g_Alive())
         return;
+
+    if (!m_holder && (cmd == kSAFEMODE || cmd == kWPN_FIRE || cmd == kWPN_ZOOM ||
+                      cmd == kWPN_RELOAD || cmd == kWPN_FUNC || cmd == kWPN_NEXT))
+    {
+        auto* gun = smart_cast<CWeapon*>(inventory().ActiveItem());
+        if (cmd == kSAFEMODE)
+        {
+            if (active_cam() == eacFirstEye && pipads::Firearm(gun) && gun->HudItemData() &&
+                g_player_hud && g_player_hud->script_anim_part == u8(-1) && !g_player_hud->script_anim_item_model)
+                gun->lowReady.Toggle(gun->CanLower());
+            return;
+        }
+        if (gun && gun->lowReady.Active())
+        {
+            if (cmd == kWPN_FIRE && gun->lowReady.RaiseForFire())
+            {
+                m_lowReadyFirePress = true;
+                return;
+            }
+            gun->lowReady.requested = false;
+        }
+    }
 
     if (m_holder && kUSE != cmd)
     {
@@ -188,6 +211,12 @@ void CActor::IR_OnMouseWheel(int direction)
 }
 void CActor::IR_OnKeyboardRelease(int cmd)
 {
+    if (cmd == kSAFEMODE) return;
+    if (cmd == kWPN_FIRE && m_lowReadyFirePress)
+    {
+        m_lowReadyFirePress = false;
+        return;
+    }
     if (g_bHudAdjustMode && pInput->iGetAsyncKeyState(DIK_LSHIFT))
         return;
 

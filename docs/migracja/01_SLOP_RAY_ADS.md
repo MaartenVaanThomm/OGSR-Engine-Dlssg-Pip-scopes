@@ -4,6 +4,40 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Obsługa broni i kamera Classic po [buildzie 525](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/97a6608e9f4f19ec6821a2c3a041d1a080c8af35)
+
+Autor zmian i testów — GPT-6 (Codex).
+
+Do instalacji użyj razem katalogów `bin_x64` i `gamedata/shaders/r3` z jednego ZIP-a. Każdy z poniższych trybów można wyłączyć w konsoli podczas gry. Wartość `1` włącza Classic, a `0` przywraca poprzednie zachowanie w danej sytuacji. Po dobraniu ustawień zapisz je przez `cfg_save`.
+
+| Komenda | Domyślnie | Zakres działania |
+| --- | --- | --- |
+| `g_iron_ads_classic` | 1 | Celowanie bez zamontowanej optyki, z płynnym podnoszeniem i opuszczaniem przyrządów |
+| `g_hip_classic` | 1 | Prowadzenie broni przed wejściem w ADS, również z zamontowaną lunetą |
+| `g_unarmed_classic` | 1 | Obrót widoku z pustymi rękami, z dotychczasowymi animacjami chodu i kucania |
+
+Rejestracja i wartości domyślne są w `ogsr_engine/xrGame/console_commands.cpp:1882–1884` i `ogsr_engine/xrGame/ImmersionMotion.cpp:93–95`. Główny przełącznik `g_immersion_motion` nadal obowiązuje. Tryby uzbrojone wymagają dodatniej skali broni, a przyrządy także aktywnego ruchu broni w ADS. Tryb granatnika, nóż i lornetka są wyłączone z prowadzenia broni. Sterowanie lunetą ma osobne ustawienia.
+
+Kamery bez broni i z biodra używają tych samych parametrów obrotu z [Classic](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/51b9a3a488af86b3817eb2d411562ddd935827de/src/xrGame/bodycam_actor_camera.cpp#L185-L255). Poza ADS ruch oka ma zakres 25 mm w poziomie i 13,75 mm w pionie. Osobna ścieżka dla pustych rąk nie generuje kroków. Przy pełnym ADS mechanicznym kamera i przyrządy dzielą przesunięcie kroku. Ruch nadgarstka pozostaje wokół osi celowania. Model uwzględnia różnicę pól widzenia świata i HUD. Pocisk nadal używa dotychczasowej logiki. Efekty szkła dotyczą tylko PiP.
+
+### Opuszczanie wyciągniętej broni
+
+Akcja `safemode` działa niezależnie od trzech przełączników. Domyślnie używa wolnego **B**, a gdy B jest zajęte, wolnego **U**. Przypisania ręczne, drugi klawisz i komendy konsoli mają pierwszeństwo. Jeśli oba klawisze są zajęte, przypisz wolny klawisz samodzielnie. Aby przenieść bandaż z B na wolne U i uzyskać układ GAMMA, wykonaj po kolei
+
+```text
+bind use_bandage kU
+bind safemode kB
+cfg_save
+```
+
+Ponowne naciśnięcie podnosi broń. Pierwsze kliknięcie strzału przy opuszczonej broni tylko ją podnosi. Kolejne po zakończeniu ruchu oddaje strzał. ADS i przeładowanie od razu rozpoczynają swoją akcję. Przy zmianie broni pozycja się zeruje. Obsługa wejścia jest w `ogsr_engine/xrGame/xr_level_controller.cpp:346–400` i `ogsr_engine/xrGame/ActorInput.cpp:76–98,214–219`.
+
+Model korzysta z `lowered_hud_offset_pos` i `lowered_hud_offset_rot`, z pierwszeństwem wariantu `_16x9` na szerokim ekranie. Przy brakującym wpisie używa odpowiednio pozycji lub obrotu z konfiguracji Grozy. Czas wynika z czasu składania danej broni. Są to założenia do porównania w grze, podobnie jak zastosowanie modelu pracy rąk z PiP. Kod jest w `ogsr_engine/xrGame/player_hud.cpp:390–397,1588–1621`.
+
+### Sprawdzenie w grze
+
+Porównaj kolejno ustawienie 0 i 1 każdego trybu. W miejscu wykonaj powolny skręt, szybki zwrot, zatrzymanie i ruch pionowy. Sprawdź wejście w ADS w trakcie obrotu, przejście z biodra do PiP, strzał w stały punkt oraz opuszczenie, zmianę broni i powrót. Przy pustych rękach porównaj też chód i kucanie. Testy `tests/test_classic_handling.cpp` dotyczą matematyki prowadzenia, projekcji, przełączników i opuszczania. Zgodność animacji z GAMMA i wyrównanie konkretnego modelu muszki wymagają weryfikacji w grze.
+
 ## Pełne zaćmienie na poziomach 1 i 2 po [buildzie 522](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/c010dadb9d790199059968fe570d8da9dbee1d05)
 
 Autor zmian i testów — GPT-6 (Codex).

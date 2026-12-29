@@ -70,6 +70,7 @@ enum EGameActions
 
     kHIDEHUD,
     kSHOWHUD,
+    kSAFEMODE,
 
     kLASTACTION = u32(-3),
     kNOTBINDED = u32(-2),

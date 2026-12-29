@@ -32,9 +32,9 @@ struct ClassicRig
     }
 
     Pose Update(const Input& in, float dt, float heading, float pitch, float walkGain,
-                bool creep = false, float aimRate = 25.f)
+                bool creep = false, float aimRate = 25.f, float aiming = 1.f)
     {
-        eye.Update(heading,pitch,dt,aimRate);
+        eye.Update(heading,pitch,dt,aimRate,aiming);
         if (!in.body)
         {
             gait = {};

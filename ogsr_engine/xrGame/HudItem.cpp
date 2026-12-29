@@ -796,11 +796,9 @@ void CHudItem::UpdateInertion(Fmatrix& trans)
             pitch *= GetInertionFactor();
 
             extern int ps_r_3dss_pip;
-            if (ps_r_3dss_pip)
-            {
-                if (auto* wpn = smart_cast<CWeapon*>(this); wpn && wpn->IsScopeAttached() && wpn->Is3dssEnabled())
-                    pitch *= (1.f - wpn->GetZRotatingFactor());
-            }
+            if (auto* wpn = smart_cast<CWeapon*>(this); wpn &&
+                ((ps_r_3dss_pip && wpn->IsScopeAttached() && wpn->Is3dssEnabled()) || pipads::IronEnabled(wpn)))
+                pitch *= (1.f - wpn->GetZRotatingFactor());
 
             Fvector& origin = trans.c;
             origin.mad(trans.k, -pitch * inertion_data.m_pitch_offset_d);
@@ -895,7 +893,9 @@ bool CHudItem::AdvancePipMount()
             pip_enter_valid = false;
         }
     }
-    if ((!IsZoomed() && m_fZoomRotationFactor <= 0.f && !pip_visual.active) || !pipads::Enabled(smart_cast<CWeapon*>(this)))
+    const auto* gun = smart_cast<CWeapon*>(this);
+    if ((!IsZoomed() && m_fZoomRotationFactor <= 0.f && !pip_visual.active) ||
+        (!pipads::Enabled(gun) && !pipads::IronEnabled(gun)))
     {
         pip_mount_speed = 0.f;
         pip_visual = {};
@@ -1453,17 +1453,18 @@ void CHudItem::GetBoneOffsetPosDir(const shared_str& bone_name, Fvector& dest_po
 
 extern ENGINE_API float psHUD_FOV;
 
-void CHudItem::CorrectDirFromWorldToHud(Fvector& worldPos)
+void CHudItem::CorrectDirFromWorldToHud(Fvector& worldPos, const Fmatrix* shotView)
 {
+    const Fmatrix& view = shotView ? *shotView : Device.mView;
     Fmatrix hud_project;
     hud_project.build_projection(deg2rad(psHUD_FOV <= 1.f ? psHUD_FOV * Device.fFOV : psHUD_FOV), Device.fASPECT, HUD_VIEWPORT_NEAR,
                                  g_pGamePersistent->Environment().CurrentEnv->far_plane);
 
-    Device.mView.transform_dir(worldPos);
+    view.transform_dir(worldPos);
     hud_project.transform_dir(worldPos);
 
     Fmatrix{Device.mProject}.invert().transform_dir(worldPos);
-    Fmatrix{Device.mView}.invert().transform_dir(worldPos);
+    Fmatrix{view}.invert().transform_dir(worldPos);
 }
 
 void CHudItem::TimeLockAnimation()

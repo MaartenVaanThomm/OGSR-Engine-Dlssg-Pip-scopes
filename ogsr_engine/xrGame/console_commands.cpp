@@ -1879,6 +1879,9 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_pip_focus_shot_strength", &g_pip_focus.shotStrength, 0.f, 8.f);
     CMD4(CCC_Float, "g_pip_focus_shot_speed", &g_pip_focus.shotSpeed, 2.f, 40.f);
     CMD4(CCC_Float, "g_pip_tunnel_time", &g_pip_tunnel_time, 0.5f, 2.7f);
+    CMD4(CCC_Integer, "g_iron_ads_classic", &g_iron_ads_classic, 0, 1);
+    CMD4(CCC_Integer, "g_hip_classic", &g_hip_classic, 0, 1);
+    CMD4(CCC_Integer, "g_unarmed_classic", &g_unarmed_classic, 0, 1);
     CMD4(CCC_Float, "g_pip_ads_aim_smoothing", &g_pip_ads_aim_smoothing, 1.f, 60.f);
     CMD4(CCC_Float, "g_pip_ads_raise_scale", &g_pip_ads_raise_scale, .5f, 3.f);
     CMD4(CCC_Float, "g_pip_ads_lower_scale", &g_pip_ads_lower_scale, .5f, 3.f);

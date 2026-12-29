@@ -823,6 +823,7 @@ void CWeapon::shedule_Update(u32 dT)
 
 void CWeapon::OnH_B_Independent(bool just_before_destroy)
 {
+    lowReady = {};
     RemoveShotEffector();
 
     inherited::OnH_B_Independent(just_before_destroy);
@@ -853,14 +854,22 @@ void CWeapon::OnH_A_Chield()
 
 void CWeapon::OnActiveItem()
 {
+    lowReady = {};
     inherited::OnActiveItem();
     //если мы занружаемся и оружие было в руках
     SetState(eIdle);
     SetNextState(eIdle);
 }
 
+bool CWeapon::CanLower() const
+{
+    return !IsZoomed() && !IsGrenadeMode() && !IsPending() &&
+        (GetState() == eIdle || GetState() == eMagEmpty);
+}
+
 void CWeapon::OnHiddenItem()
 {
+    lowReady = {};
     inherited::OnHiddenItem();
     SetState(eHidden);
     SetNextState(eHidden);

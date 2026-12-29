@@ -1,10 +1,14 @@
 #pragma once
 #include "../Include/pip_ads_rig.h"
 #include "../Include/pip_ads_follow.h"
+#include "../Include/classic_handling.h"
 
 class CActor;
 class CHudItem;
 class CWeapon;
+extern int g_iron_ads_classic;
+extern int g_hip_classic;
+extern int g_unarmed_classic;
 extern int g_pip_ads_mode;
 extern int g_pip_ads_classic;
 extern int g_pip_ads_blackout;
@@ -34,6 +38,9 @@ int Blackout(const CWeapon* weapon);
 void LimitTravel(const Fvector& origin, Fvector& travel);
 void SetWeaponBlackout(int level);
 bool Enabled(const CWeapon* weapon);
+bool Firearm(const CWeapon* weapon);
+bool IronEnabled(const CWeapon* weapon);
+const Fmatrix* ShotView(const CHudItem* item);
 void Mouse(int dx, int dy, float horizontal, float vertical);
 void PresentEye(CActor* actor, bool betweenUpdates = false);
 void FocusShot(const CWeapon* weapon);
@@ -42,6 +49,7 @@ float PoseAmount(float progress);
 struct Sample
 {
     Pose pose{};
+    Handling handling{};
     float rollScale{1.f};
     float focusRadius{};
     PupilTravel pupilExtra{};

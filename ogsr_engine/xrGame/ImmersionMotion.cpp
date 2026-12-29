@@ -9,6 +9,8 @@
 #include "Actor.h"
 #include "ActorEffector.h"
 #include "Weapon.h"
+#include "WeaponKnife.h"
+#include "WeaponBinoculars.h"
 #include "HudItem.h"
 #include "player_hud.h"
 #include "HUDManager.h"
@@ -88,6 +90,9 @@ inline float ComputeMassFactor(const CHudItem* item)
 } // namespace
 
 
+int g_iron_ads_classic{1};
+int g_hip_classic{1};
+int g_unarmed_classic{1};
 int g_pip_ads_mode{2};
 int g_pip_ads_classic{1};
 int g_pip_ads_blackout{2};
@@ -134,10 +139,22 @@ struct Runtime
     Fvector position{}, velocity{}, acceleration{};
     Pose output{};
     Sample sample{};
+    Fmatrix shotView{};
+    bool scope{};
     StockGeometry geometry{};
     u32 geometryFrame{u32(-1)};
 };
 static Runtime runtime;
+
+struct FreeLook
+{
+    const CActor* owner{};
+    u32 frame{u32(-1)}, tick{}, cameraTick{};
+    Fvector position{};
+    FollowView eye{};
+    float yaw{}, pitch{};
+};
+static FreeLook unarmed;
 
 static bool UseClassic()
 {
@@ -170,8 +187,36 @@ bool Enabled(const CWeapon* weapon)
         weapon->IsScopeAttached() && weapon->Is3dssEnabled() && !weapon->IsGrenadeMode();
 }
 
+bool Firearm(const CWeapon* weapon)
+{
+    return weapon && !weapon->IsGrenadeMode() && !smart_cast<const CWeaponKnife*>(weapon) &&
+        !smart_cast<const CWeaponBinoculars*>(weapon);
+}
+
+bool IronEnabled(const CWeapon* weapon)
+{
+    return g_iron_ads_classic && g_immersion_motion && g_immersion_ads_wpn && g_immersion_ads_wpn_scale > 0.f &&
+        g_immersion_wpn_scale > 0.f && Firearm(weapon) && weapon->IsZoomEnabled() && !weapon->IsScopeAttached();
+}
+
+static bool HipEnabled(const CWeapon* weapon)
+{
+    return g_hip_classic && g_immersion_motion && g_immersion_wpn_scale > 0.f && Firearm(weapon);
+}
+
+const Fmatrix* ShotView(const CHudItem* item)
+{
+    return item && runtime.owner == item && runtime.frame == Device.dwFrame &&
+        runtime.sample.handling.Ordinary() > 0.f ? &runtime.shotView : nullptr;
+}
+
 void Mouse(int dx, int dy, float horizontal, float vertical)
 {
+    if (unarmed.owner)
+    {
+        unarmed.yaw += horizontal;
+        unarmed.pitch += vertical;
+    }
     if (!runtime.owner) return;
     runtime.rawX += dx;
     runtime.rawY += dy;
@@ -184,19 +229,20 @@ void Mouse(int dx, int dy, float horizontal, float vertical)
 
 void FocusShot(const CWeapon* weapon)
 {
-    if (weapon && runtime.owner == weapon && runtime.id == weapon->ID() &&
+    if (weapon && runtime.scope && runtime.owner == weapon && runtime.id == weapon->ID() &&
         weapon->IsZoomed() && g_pip_ads_optics && g_pip_focus.shotStrength > 0.f)
         runtime.focus.OnShot();
 }
 
 bool Read(const CHudItem* item, Sample& out)
 {
-    if (!item || runtime.owner != item || !g_pip_ads_mode || runtime.mode != g_pip_ads_mode ||
+    if (!item || runtime.owner != item || runtime.mode != g_pip_ads_mode ||
         Device.dwTimeGlobal-runtime.tick > 100u || runtime.frame == u32(-1) || Device.Paused())
         return false;
-    if (runtime.sample.classic != UseClassic() ||
+    if ((runtime.sample.handling.scope > 0.f && runtime.sample.classic != UseClassic()) ||
         (runtime.sample.classic && runtime.frame != Device.dwFrame)) return false;
     out = runtime.sample;
+    if (!runtime.scope || out.handling.scope <= 0.f) return true;
     out.focusRadius = runtime.focus.Radius(g_pip_focus);
     // The local actor selects the current scope FOV after the camera callback.
     // Wait until HUD publication to project the control ray into both images.
@@ -225,13 +271,67 @@ void RecordSupport(const CHudItem* item, const StockGeometry& geometry)
     runtime.geometryFrame = Device.dwFrame;
 }
 
+static Fmatrix FollowRotation(const Fmatrix& basis, const FollowView& eye, float heading, float elevation, float k)
+{
+    Fmatrix clean, inv, tracked, change, view;
+    clean.setHPB(heading,elevation,0.f);
+    inv.invert(clean);
+    tracked.setHPB(heading+k*std::remainder(eye.heading-heading,float(PI_MUL_2)),
+                   elevation+k*(eye.pitch-elevation),k*eye.roll);
+    change.mul_43(tracked,inv);
+    view.mul_43(change,basis);
+    return view;
+}
+
+static void PresentUnarmed(CActor* actor, bool betweenUpdates)
+{
+    auto& state = unarmed;
+    const auto now = Device.dwTimeGlobal;
+    const auto position = actor->XFORM().c;
+    if (state.owner != actor || now-state.tick > 100u || position.distance_to_sqr(state.position) > 6.25f)
+    {
+        state = FreeLook{};
+        state.owner = actor;
+    }
+    if (!betweenUpdates) state.cameraTick = now;
+    float heading{}, elevation{};
+    Device.vCameraDirection.getHP(heading,elevation);
+    if (state.frame != Device.dwFrame)
+    {
+        const float fixed = ImmersionReplay::FixedDt();
+        const float dt = fixed > 0.f ? fixed : Device.fTimeDelta;
+        if (!(dt > .00001f && dt <= .1f)) { state = FreeLook{}; return; }
+        state.tick = now;
+        state.frame = Device.dwFrame;
+        state.position = position;
+        if (!betweenUpdates)
+        {
+            state.eye.CarryCamera(heading,elevation,-state.yaw,-state.pitch);
+            state.yaw = state.pitch = 0.f;
+        }
+        state.eye.Update(heading,elevation,dt,ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f),0.f);
+    }
+    Fmatrix basis;
+    basis.set(Device.vCameraRight,Device.vCameraTop,Device.vCameraDirection,Fvector{});
+    const auto view = FollowRotation(basis,state.eye,heading,elevation,1.f);
+    Fvector travel;
+    travel.mul(view.i,state.eye.hipX).mad(view.j,state.eye.hipY);
+    LimitTravel(Device.vCameraPosition,travel);
+    Device.vCameraPosition.add(travel);
+    Device.vCameraDirection.set(view.k);
+    Device.vCameraRight.set(view.i);
+    Device.vCameraTop.set(view.j);
+    Device.mView.build_camera_dir(Device.vCameraPosition,view.k,view.j);
+}
+
 void PresentEye(CActor* actor, bool betweenUpdates)
 {
     auto& r = runtime;
     if (betweenUpdates)
     {
-        if (!r.owner || r.frame == Device.dwFrame || Device.Paused() ||
-            Device.dwTimeGlobal-r.cameraTick > 100u || Device.dwPrecacheFrame) return;
+        const bool hands = unarmed.owner == actor;
+        if ((!r.owner && !hands) || (hands ? unarmed.frame : r.frame) == Device.dwFrame || Device.Paused() ||
+            Device.dwTimeGlobal-(hands ? unarmed.cameraTick : r.cameraTick) > 100u || Device.dwPrecacheFrame) return;
         // Restore the clean manager pose on every intermediate frame. Starting at
         // the eye presented last frame would integrate the same offset repeatedly.
         Fmatrix clean;
@@ -242,13 +342,29 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         Device.vCameraTop.set(clean.j);
         Device.mView.build_camera_dir(clean.c,clean.k,clean.j);
     }
-    auto* weapon = smart_cast<CWeapon*>(actor->inventory().ActiveItem());
-    if (!Enabled(weapon) || !actor->g_Alive() || !g_player_hud || !weapon->HudItemData() ||
-        g_player_hud->attached_item(0) != weapon->HudItemData() ||
+    auto* active = actor->inventory().ActiveItem();
+    auto* weapon = smart_cast<CWeapon*>(active);
+    const bool blocked = !actor->g_Alive() || actor->Holder() || actor->IsTalking() || !g_player_hud ||
         g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
-        (UseClassic() && g_player_hud->script_anim_offset_factor > .001f) ||
-        (!weapon->IsZoomed() && weapon->PipVisual().size <= 0.f) ||
-        (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver()))
+        (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver());
+    if (!active && !blocked && g_immersion_motion && g_unarmed_classic && !Device.Paused() &&
+        !Device.dwPrecacheFrame && g_player_hud->script_anim_offset_factor <= .001f)
+    {
+        if (r.owner) r = Runtime{};
+        PresentUnarmed(actor,betweenUpdates);
+        return;
+    }
+    if (unarmed.owner) unarmed = FreeLook{};
+
+    const bool scope = Enabled(weapon);
+    const bool iron = IronEnabled(weapon);
+    const float progress = !weapon ? 0.f : (scope || iron) ? weapon->PipVisual().size : weapon->GetZRotatingFactor();
+    const bool optical = scope && (weapon->IsZoomed() || progress > 0.f);
+    const bool classic = !optical || UseClassic();
+    const auto handling = BlendHandling(classic && HipEnabled(weapon),iron,scope,progress);
+    if (blocked || !weapon || !weapon->HudItemData() || g_player_hud->attached_item(0) != weapon->HudItemData() ||
+        (classic && g_player_hud->script_anim_offset_factor > .001f) ||
+        (handling.Total() <= 0.f && !optical && !(iron && weapon->IsZoomed())))
     {
         if (r.owner) r = Runtime{};
         return;
@@ -260,7 +376,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     const u32 elapsed = now-r.tick;
     const auto position = actor->XFORM().c;
     const bool reset = r.owner != weapon || r.id != weapon->ID() || r.mode != g_pip_ads_mode ||
-        r.sample.classic != UseClassic() || elapsed > 100u || position.distance_to_sqr(r.position) > 6.25f;
+        r.scope != scope || r.sample.classic != classic || elapsed > 100u || position.distance_to_sqr(r.position) > 6.25f;
     const float dt = replay > 0.f ? replay :
         (reset || r.frame+1u == Device.dwFrame ? Device.fTimeDelta : float(elapsed)*.001f);
     if (reset)
@@ -269,7 +385,8 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         r.owner = weapon;
         r.id = weapon->ID();
         r.mode = g_pip_ads_mode;
-        r.sample.classic = UseClassic();
+        r.sample.classic = classic;
+        r.scope = scope;
         r.yaw = camera->yaw;
         r.pitch = camera->pitch;
         r.position = position;
@@ -280,6 +397,8 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         session = session % 0x00ffffffu + 1u; // exactly representable in the shader packet
         r.sample.session = session;
     }
+    r.sample.handling = handling;
+    r.shotView = Device.mView;
     if (!betweenUpdates) r.cameraTick = now;
     const Fvector aim = Device.vCameraDirection;
     float heading{}, elevation{};
@@ -299,7 +418,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         in.vertical = clampr((r.events ? r.dy : v)/dt,-10.f,10.f);
         in.reference = r.mode == 2;
         in.inertia = ReadImmersionFloat(g_pip_ads_inertia,1.f,0.f,1.5f);
-        in.guided = in.reference && g_pip_ads_stock && in.inertia > 0.f;
+        in.guided = (classic || in.reference) && g_pip_ads_stock && in.inertia > 0.f;
         in.mouseDriven = r.events > 0;
         if (r.dx != 0.f || r.dy != 0.f) r.sample.quietMs = 0.f;
         else if (r.sample.quietMs >= 0.f) r.sample.quietMs += dt*1000.f;
@@ -340,7 +459,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         in.forward = clampr(ahead.dotproduct(r.velocity),-6.f,6.f);
         in.accelX = right.dotproduct(r.acceleration);
         in.accelZ = ahead.dotproduct(r.acceleration);
-        in.mount = weapon->PipVisual().size;
+        in.mount = progress;
         if (r.sample.classic)
         {
             // The stride fit already filters speed. Use the clean horizontal
@@ -356,8 +475,8 @@ void PresentEye(CActor* actor, bool betweenUpdates)
                 r.pendingYaw = r.pendingPitch = 0.f;
             }
             r.output = r.classic.Update(in,dt,heading,elevation,g_pip_ads_walk_image,creep,
-                ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f));
-            if (g_pip_ads_log && XrLogMode())
+                ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f),handling.hip > 0.f ? Ease(progress) : 1.f);
+            if (optical && g_pip_ads_log && XrLogMode())
             {
                 const auto& eye = r.classic.eye;
                 const auto& gait = r.classic.gait;
@@ -368,26 +487,26 @@ void PresentEye(CActor* actor, bool betweenUpdates)
             }
         }
         else r.output = r.rig.Update(in,dt);
-        if (g_pip_ads_log && XrLogMode())
+        if (optical && g_pip_ads_log && XrLogMode())
             Msg("[pip_input] f=%u id=%u mode=%d dt=%.6f mouse=%d,%d n=%d rate=%.5f,%.5f mass=%.2f velocity=%.5f,%.5f,%.5f",
                 Device.dwFrame,unsigned(r.id),r.mode,dt,r.rawX,r.rawY,r.events,in.horizontal,in.vertical,in.kg,
                 r.sample.classic ? r.classic.armSide.v : r.rig.lateral.v,
                 r.sample.classic ? r.classic.wrist.v : r.rig.bank.v,
                 r.sample.classic ? 0.f : r.rig.depth.v);
-        if (g_pip_ads_log && XrLogMode())
+        if (optical && g_pip_ads_log && XrLogMode())
             Msg("[pip_body] f=%u id=%u session=%u gap=%d ads=%.4f enabled=%d ground=%d low=%d step=%d beats=%d landings=%d speed=%.3f,%.3f,%.3f heightRate=%.3f leanRate=%.3f hand_mm=%.2f,%.2f,%.2f eye_mm=%.2f,%.2f",
                 Device.dwFrame,unsigned(r.id),r.sample.session,int(betweenUpdates),in.mount,int(in.body),int(in.grounded),
                 int(in.crouch),in.footfall,r.sample.classic ? -1 : r.rig.body.beats,
                 r.sample.classic ? r.classic.body.landings : r.rig.body.landings,in.right,in.speedY,in.forward,
                 in.heightRate,in.leanRate,1000.f*r.output.x,1000.f*r.output.y,1000.f*r.output.z,
                 1000.f*r.output.eyeX,1000.f*r.output.eyeY);
-        if (g_pip_ads_log && XrLogMode() && !r.sample.classic)
+        if (optical && g_pip_ads_log && XrLogMode() && !r.sample.classic)
             Msg("[pip_carry] f=%u id=%u session=%u quiet_ms=%.2f gain=%.3f rate=%.5f,%.5f travel_mm=%.3f,%.3f velocity_mm_s=%.3f,%.3f",
                 Device.dwFrame,unsigned(r.id),r.sample.session,r.sample.quietMs,in.inertia,
                 in.guided ? r.rig.guide.rateX : r.rig.momentum.rateX,in.guided ? r.rig.guide.rateY : r.rig.momentum.rateY,
                 1000.f*r.output.carryX,1000.f*r.output.carryY,
                 1000.f*(r.output.carryX-r.lastX)/dt,1000.f*(r.output.carryY-r.lastY)/dt);
-        if (g_pip_ads_optics && weapon->IsZoomed())
+        if (optical && g_pip_ads_optics && weapon->IsZoomed())
         {
             const bool strafe = (flags & (mcLStrafe|mcRStrafe)) != 0;
             const bool jumping = (flags & mcJump) && !in.grounded && !in.ladder;
@@ -408,11 +527,11 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     if (r.sample.classic && (r.frame != Device.dwFrame || Device.Paused())) return;
     auto& sample = r.sample;
     sample.pose = r.output;
-    sample.trace = g_pip_ads_log && XrLogMode();
-    const float progress = weapon->PipVisual().size;
+    sample.trace = optical && g_pip_ads_log && XrLogMode();
     sample.rollScale = ReadImmersionFloat(g_immersion_wpn_roll,1.f,0.f,2.5f);
     const float gain = ReadImmersionFloat(g_pip_ads_eye,1.f,0.f,1.5f);
-    const float k = Ease(progress)*gain;
+    const float lens = handling.scope*gain;
+    const float k = lens + handling.Ordinary();
     // ApplyDevice has just restored the unmodified aim. Keep that direction in the
     // camera manager for picking, firing and the HUD; adjust the presented eye only.
     const auto& p = sample.pose;
@@ -421,14 +540,8 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     if (sample.classic)
     {
         const auto& eye = r.classic.eye;
-        Fmatrix clean, inv, tracked, change;
-        clean.setHPB(heading,elevation,0.f);
-        inv.invert(clean);
         sample.headRoll = k*eye.roll;
-        tracked.setHPB(heading+k*std::remainder(eye.heading-heading,float(PI_MUL_2)),
-                       elevation+k*(eye.pitch-elevation),sample.headRoll);
-        change.mul_43(tracked,inv);
-        view.mul_43(change,basis);
+        view = FollowRotation(basis,eye,heading,elevation,k);
     }
     else
     {
@@ -445,19 +558,28 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     if (sample.classic)
     {
         const auto& gait = r.classic.gait;
-        const float walk = Ease(progress)*r.classic.walk;
+        const float walk = handling.Total()*r.classic.walk;
         // g_fireParams uses the camera manager in full ADS. Snapshot the exact
         // origin as well as the direction before presenting the displaced eye.
         sample.firePos = actor->Cameras().Position();
         sample.fireDir = actor->Cameras().Direction();
-        sample.walkX = walk*gait.fieldX;
-        sample.walkY = walk*gait.fieldY;
-        sample.pupilExtra = {k*r.classic.eye.extra.x, k*r.classic.eye.extra.y};
+        sample.walkX = handling.scope*r.classic.walk*gait.fieldX;
+        sample.walkY = handling.scope*r.classic.walk*gait.fieldY;
+        sample.pupilExtra = {lens*r.classic.eye.extra.x, lens*r.classic.eye.extra.y};
         basis.transform_dir(sample.common,Fvector{walk*gait.sharedX,walk*gait.sharedY,walk*gait.sharedZ});
         LimitTravel(Device.vCameraPosition,sample.common);
-        basis.transform_dir(sample.eyeOffset,Fvector{k*p.eyeX,k*p.eyeY,k*r.classic.walk*(gait.eyeZ-gait.sharedZ)});
+        basis.transform_dir(sample.eyeOffset,Fvector{lens*p.eyeX,lens*p.eyeY,lens*r.classic.walk*(gait.eyeZ-gait.sharedZ)});
         sample.eyeOffset.add(sample.common);
-        sample.eyeOffset.mad(view.i,k*r.classic.eye.x).mad(view.j,k*r.classic.eye.y);
+        sample.eyeOffset.mad(view.i,lens*r.classic.eye.x).mad(view.j,lens*r.classic.eye.y);
+        if (handling.hip > 0.f)
+        {
+            Fvector travel;
+            travel.mul(view.i,handling.hip*r.classic.eye.hipX).mad(view.j,handling.hip*r.classic.eye.hipY);
+            Fvector origin;
+            origin.add(Device.vCameraPosition,sample.eyeOffset);
+            LimitTravel(origin,travel);
+            sample.eyeOffset.add(travel);
+        }
     }
     else
     {
@@ -520,6 +642,7 @@ int CImmersionMotion::SlotForItem(const CHudItem* item) const
 void CImmersionMotion::Reset()
 {
     pipads::runtime = pipads::Runtime{};
+    pipads::unarmed = pipads::FreeLook{};
     m_initialized = false;
     // R7: the hook-time anchor is intentionally left alone -- the next hook call measures the real
     // gap since the last one and re-inits on a true discontinuity (> 0.25 s).
@@ -802,9 +925,12 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         const bool is_unarmed = (actor->inventory().ActiveItem() == nullptr);
         const float turn_boost = is_unarmed ? 1.45f : 1.0f;
         const float roll_from_strafe = -SoftClamp(Channel::CamRoll, m_local_vel_ema.x * deg2rad(0.36f), deg2rad(2.00f));
-        const float roll_from_turn = -SoftClamp(Channel::CamRoll, m_yaw_vel_ema * deg2rad(0.72f) * turn_boost, deg2rad(2.25f) * (is_unarmed ? 1.32f : 1.0f));
+        const auto* firearm = smart_cast<const CWeapon*>(actor->inventory().ActiveItem());
+        const bool follow = is_unarmed ? g_unarmed_classic != 0 : pipads::HipEnabled(firearm) &&
+            (!firearm->IsZoomed() || pipads::IronEnabled(firearm) || pipads::Enabled(firearm));
+        const float roll_from_turn = follow ? 0.f : -SoftClamp(Channel::CamRoll, m_yaw_vel_ema * deg2rad(0.72f) * turn_boost, deg2rad(2.25f) * (is_unarmed ? 1.32f : 1.0f));
         const float tgt_cam_roll = (roll_from_strafe + roll_from_turn) * cam_scale;
-        const float tgt_cam_lat = SoftClamp(Channel::CamLat, m_yaw_vel_ema * 0.0052f * turn_boost, 0.013f * turn_boost) * cam_scale;
+        const float tgt_cam_lat = follow ? 0.f : SoftClamp(Channel::CamLat, m_yaw_vel_ema * 0.0052f * turn_boost, 0.013f * turn_boost) * cam_scale;
 
         // Braking/acceleration pitch & surge (e.g. abrupt stop from sprint: soft nose dive & forward lean)
         // X-Ray sign: positive dangle.x dips camera nose DOWN
@@ -1073,7 +1199,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float lim_z_up = 0.032f + ((is_pip_scope ? 0.0065f : 0.012f) - 0.032f) * z;
 
     pipads::Sample ads{};
-    const float legacy = slot == 0 && is_pip_scope && pipads::Read(item,ads) ? 1.f-pipads::Ease(zoom_f) : 1.f;
+    const float legacy = slot == 0 && pipads::Read(item,ads) ?
+        1.f-(ads.classic ? ads.handling.Total() : pipads::Ease(zoom_f)) : 1.f;
     const float out_yaw = legacy * clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
     const float out_pitch = legacy * clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);
     const float out_roll = legacy * clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);

@@ -166,7 +166,9 @@ void CHUDTarget::Render()
     p2.mad(p1, dir, RQ.range);
 
     Fvector4 pt;
-    Device.mFullTransform.transform(pt, p2);
+    const auto& projection = Device.mFullTransform;
+    if (!(p2.x*projection._14 + p2.y*projection._24 + p2.z*projection._34 + projection._44 > .001f)) return;
+    projection.transform(pt, p2);
     pt.y = -pt.y;
 
     CGameFont* F = HUD().Font().pFontGraffiti19Russian;
