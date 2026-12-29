@@ -30,6 +30,7 @@
 #include "../xrGame/ImmersionReplay.h"
 #include "../Layers/xrRenderPC_R4/vk_flat_bridge.h"
 #include "../Include/vk_game_api.h"
+#include "../Include/window_mode.h"
 #include <shellapi.h>
 #include <optional>
 
@@ -677,7 +678,7 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
     {
         // Windowed loading does not need to alter system-wide accessibility shortcuts.
         std::optional<damn_keys_filter> filter;
-        if (!vk_game::selected)
+        if (!vk_game::selected && !window_mode::background())
             filter.emplace();
 
         InitEngine();
