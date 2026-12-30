@@ -167,6 +167,13 @@ void CLevel::IR_OnKeyboardPress(int key)
     if (!b_ui_exist)
         return;
 
+    // The holster script owns G with an item in hand. Snapshot empty hands
+    // before callbacks, then let scripts, UI and explicit bindings go first.
+    const bool drawPrimary = key == DIK_G && _curr == kNOTBINDED && Actor() &&
+        Actor()->inventory().GetActiveSlot() == NO_ACTIVE_SLOT &&
+        Actor()->inventory().GetNextActiveSlot() == NO_ACTIVE_SLOT &&
+        !m_blocked_actions.count(kWPN_3) && !m_blocked_actions.count(kSAFEMODE);
+
     if (Actor())
     {
         Actor()->callback(GameObject::eOnKeyPress)(key, _curr);
@@ -321,6 +328,11 @@ void CLevel::IR_OnKeyboardPress(int key)
 
     if (CURRENT_ENTITY())
     {
+        if (drawPrimary && Actor() && CURRENT_ENTITY() == Actor())
+        {
+            Actor()->DrawSafePrimary();
+            return;
+        }
         IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(CURRENT_ENTITY()));
         if (IR)
             IR->IR_OnKeyboardPress(_curr);

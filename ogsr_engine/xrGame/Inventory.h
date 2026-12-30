@@ -28,6 +28,7 @@ enum EActivationReason
     eGeneral,
     eKeyAction,
     eImportUpdate,
+    eSafePrimary,
 };
 
 typedef xr_vector<CInventorySlot> TISlotArr;
@@ -109,6 +110,13 @@ public:
     void SetPrevActiveSlot(u32 ActiveSlot) { m_iPrevActiveSlot = ActiveSlot; }
     u32 GetPrevActiveSlot() const { return m_iPrevActiveSlot; }
     u32 GetNextActiveSlot() const { return m_iNextActiveSlot; }
+    // Activate() runs before Update() commits the new slot. The request
+    // belongs to this selection alone, including when a switch is cancelled.
+    bool DrawingSafePrimary() const
+    {
+        return m_ActivationSlotReason == eSafePrimary && m_iActiveSlot == NO_ACTIVE_SLOT &&
+            m_iNextActiveSlot == SECOND_WEAPON_SLOT;
+    }
 
     void SetActiveSlot(u32 ActiveSlot) { m_iActiveSlot = m_iNextActiveSlot = ActiveSlot; }
 

@@ -40,11 +40,13 @@ struct HipTurn
         const float trigger = Ease((speed-1.35f)/1.15f);
         const float gain = trigger*(.35f+.65f*Ease((speed-1.5f)/4.5f));
         const float frequency = std::sqrt(stiffness/mass);
-        const float settle = (std::clamp)(.32f*damping,.25f,.50f);
-        yaw.Advance(gain*Bound(horizontal*.036f,5.6f*rad),24.f*frequency,settle,dt);
-        pitch.Advance(gain*Bound(vertical*.030f,4.2f*rad),24.f*frequency,settle,dt);
-        roll.Advance(-trigger*Bound(horizontal*.088f,11.5f*rad),30.f*frequency,
-            (std::clamp)(.24f*damping,.22f,.43f),dt);
+        // Keep a small counterturn after a hard stop, without a second swing.
+        // Heavier items take longer to move. The eye never sees this spring.
+        const float settle = (std::clamp)(.52f+.13f*damping,.55f,.88f);
+        yaw.Advance(gain*Bound(horizontal*.027f,4.2f*rad),22.f*frequency,settle,dt);
+        pitch.Advance(gain*Bound(vertical*.022f,3.2f*rad),22.f*frequency,settle,dt);
+        roll.Advance(-trigger*Bound(horizontal*.044f,6.4f*rad),25.f*frequency,
+            (std::clamp)(.47f+.14f*damping,.52f,.86f),dt);
     }
 };
 

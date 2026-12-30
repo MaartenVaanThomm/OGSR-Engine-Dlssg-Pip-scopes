@@ -128,7 +128,8 @@ inline Mount Support(const Fmatrix& view, const Fmatrix& right, const Fmatrix& l
 }
 
 inline bool SolveArm(IKinematics& bones, const ArmChain& chain, u16 anchor, const Fmatrix& mounted,
-                     const Fmatrix& torso, const Fvector& poleDelta, float share, bool pinned=false)
+                     const Fmatrix& torso, const Fvector& poleDelta, float share, bool pinned=false,
+                     float guardHip=0.f, float tuckRight=0.f, float hudTangent=0.f)
 {
     if (!chain.valid) return false;
     const u16 upper = chain.upper, lower = chain.lower, hand = chain.hand, clavicle = chain.clavicle;
@@ -159,6 +160,41 @@ inline bool SolveArm(IKinematics& bones, const ArmChain& chain, u16 anchor, cons
         girdle.mulA_43(swivel);
         girdle.transform_tiny(base,shoulder);
         girdle.transform_tiny(bend,elbow);
+    }
+    if (!pinned && (guardHip > 0.f || tuckRight > 0.f))
+    {
+        // The HUD matrices already have the camera origin subtracted.
+        Fvector arm;
+        mounted.transform_tiny(arm,base);
+        const pipdlssg::StockPoint shoulderView{arm.dotproduct(Device.vCameraRight),
+            arm.dotproduct(Device.vCameraTop),arm.dotproduct(Device.vCameraDirection)};
+        const float aspect = Device.dwHeight ? float(Device.dwWidth)/float(Device.dwHeight) : 1.f;
+        const auto shift = SleeveShift(shoulderView,hudTangent,aspect,guardHip,tuckRight);
+        Fvector change;
+        change.mul(Device.vCameraTop,shift.y).mad(Device.vCameraDirection,shift.z);
+        inv.transform_dir(change);
+        if (change.square_magnitude() > 0.f)
+        {
+            Fvector target, span;
+            target.add(base,change);
+            span.sub(target,grip);
+            // Limit the correction to the reach of this animation's arm.
+            const float length = span.magnitude();
+            const auto limited = SolveReach(shoulder.distance_to(elbow),elbow.distance_to(grip),length);
+            if (length > .001f && limited.distance > 0.f)
+            {
+                target.mad(grip,span,limited.distance/length);
+                bend.add(target).sub(base);
+                base = target;
+            }
+        }
+        if (tuckRight > 0.f)
+        {
+            // Turn the elbow in and down while the hand stays on the grip.
+            change.mul(Device.vCameraRight,-.05f*tuckRight).mad(Device.vCameraTop,-.10f*tuckRight);
+            inv.transform_dir(change);
+            move.add(change);
+        }
     }
     line.sub(grip,base);
     const float len = line.magnitude();

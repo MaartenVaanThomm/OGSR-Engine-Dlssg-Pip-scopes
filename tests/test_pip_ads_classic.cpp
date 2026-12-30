@@ -28,17 +28,17 @@ TEST(PipClassic, PreserveScopeSettings)
     using Lines = std::vector<std::string>;
     Lines lines{"; keep","[A]","body = 0.4","; ads_blackout = 2","[b]","ads_blackout = 4"};
     const auto original = lines;
-    CHECK(pipads::EditScopeSection(lines,"a",true,Lines{"ads_blackout = 3"}));
+    CHECK(pipads::EditScopeSection(lines,"a",pipads::ConfigGroup::Blackout,Lines{"ads_blackout = 3"}));
     CHECK(lines[2] == "ads_blackout = 3");
     CHECK(lines.back() == "ads_blackout = 4");
-    CHECK(pipads::EditScopeSection(lines,"A",true,Lines{}));
+    CHECK(pipads::EditScopeSection(lines,"A",pipads::ConfigGroup::Blackout,Lines{}));
     CHECK(lines == original);
-    CHECK(!pipads::EditScopeSection(lines,"c",true,Lines{}));
+    CHECK(!pipads::EditScopeSection(lines,"c",pipads::ConfigGroup::Blackout,Lines{}));
     CHECK(lines == original);
-    CHECK(pipads::EditScopeSection(lines,"c",true,Lines{"ads_blackout = 1"}));
-    CHECK(pipads::EditScopeSection(lines,"C",false,Lines{"lens_scale = 1.4","body = 1","z_offset = 0"}));
+    CHECK(pipads::EditScopeSection(lines,"c",pipads::ConfigGroup::Blackout,Lines{"ads_blackout = 1"}));
+    CHECK(pipads::EditScopeSection(lines,"C",pipads::ConfigGroup::Geometry,Lines{"lens_scale = 1.4","body = 1","z_offset = 0"}));
     CHECK(lines.back() == "ads_blackout = 1");
-    CHECK(pipads::EditScopeSection(lines,"b",true,Lines{"ads_blackout = 2"}));
+    CHECK(pipads::EditScopeSection(lines,"b",pipads::ConfigGroup::Blackout,Lines{"ads_blackout = 2"}));
     CHECK(lines[5] == "ads_blackout = 2");
     CHECK(lines[6].empty() && lines[7] == "[c]");
     CHECK(lines.back() == "ads_blackout = 1");
@@ -134,4 +134,35 @@ TEST(PipClassic, NoSecondKickOnTopOfTheNativeShot)
         CHECK_EQ(a.shoulderZ,b.shoulderZ);
         CHECK_EQ(normal.eye.pitch,firing.eye.pitch);
     }
+}
+
+TEST(PipClassic, SafeHeightHasIndependentOverrideAndResetIncludingZero)
+{
+    using Lines = std::vector<std::string>;
+    using Group = pipads::ConfigGroup;
+    Lines lines{"[A]","body = 0.4","ads_blackout = 2","; safe_height_cm = 3","[b]","safe_height_cm = 4"};
+    const auto original = lines;
+    CHECK(pipads::EditScopeSection(lines,"a",Group::SafeHeight,Lines{"safe_height_cm = -2.500"}));
+    CHECK(pipads::EditScopeSection(lines,"a",Group::SafeHeight,Lines{"safe_height_cm = 0.000"}));
+    CHECK(lines.size() == original.size()+1);
+    CHECK(lines[1] == "safe_height_cm = 0.000");
+    CHECK(pipads::EditScopeSection(lines,"a",Group::SafeHeight,Lines{}));
+    CHECK(lines == original);
+    CHECK(!pipads::EditScopeSection(lines,"a",Group::SafeHeight,Lines{}));
+    CHECK(pipads::EditScopeSection(lines,"b",Group::Geometry,Lines{"lens_scale = 1.5"}));
+    CHECK(pipads::EditScopeSection(lines,"b",Group::Blackout,Lines{"ads_blackout = 1"}));
+    CHECK(lines.back() == "safe_height_cm = 4");
+
+    float cm = pipads::inheritSafeCm;
+    for (const char* bad : {"","-16","10.01","-3cm","+","+-2","nan","inf","0,5"})
+        CHECK(!pipads::ParseSafeCm(bad,cm));
+    CHECK_EQ(pipads::SafeCm(-3.f,cm),-3.f);
+    CHECK(pipads::ParseSafeCm("0",cm));
+    CHECK_EQ(pipads::SafeCm(-3.f,cm),0.f);
+    CHECK(pipads::ParseSafeCm("-2.5",cm));
+    CHECK_EQ(pipads::SafeCm(-3.f,cm),-2.5f);
+    CHECK(pipads::ParseSafeCm("-15",cm));
+    CHECK_EQ(cm,-15.f);
+    CHECK(pipads::ParseSafeCm("+10",cm));
+    CHECK_EQ(cm,10.f);
 }

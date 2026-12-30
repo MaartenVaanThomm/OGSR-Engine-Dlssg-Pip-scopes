@@ -4,6 +4,34 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Sterowanie i pozycja safe po [buildzie 560](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/984829e11a7e070d31681e5a3f9344724b476df5)
+
+Autor zmian, testów i opisu — GPT-6 (Codex).
+
+**G z pustymi rękami** wybiera broń spod 3 od razu w safe. To jednorazowe wymuszenie działa również przy `g_safe_on_draw 0` i `g_safe_remember 0`. Zwykłe wyciąganie klawiszem 3 zachowuje dotychczasowe ustawienia. Z przedmiotem w ręku chowanie nadal obsługuje skrypt `holster_key.script`. Zostaw G wolne w menu sterowania. Skrót działa w widoku pierwszoosobowym, jeśli slot jest dostępny i nie trwa zmiana przedmiotu. Gdy slot 3 jest pusty, ręce pozostają puste.
+
+Silnik sprawdza stan przed wywołaniem skryptu i ponownie przed wyborem slotu. Zobacz `ogsr_engine/xrGame/Level_input.cpp:170–180,326–336`, `ogsr_engine/xrGame/ActorInput.cpp:42–57`, `ogsr_engine/xrGame/Inventory.h:112–119` i `ogsr_engine/xrGame/Weapon.cpp:863–883`.
+
+| Komenda | Zakres | Domyślnie | Działanie |
+| --- | --- | --- | --- |
+| `g_unarmed_sens` | 0.25–3 | 1 | Mnożnik czułości myszy przy pustych rękach. Przy włączonym Classic obejmuje również nóż, śrubę, lornetkę i detektor. |
+| `g_safe_height` | −15 do 10 cm | 0 | Globalna korekta wysokości opuszczonej broni. Wartości ujemne obniżają pozycję. |
+| `g_safe_height_weapon` | −15 do 10 cm lub `reset` | dziedziczenie | Wyjątek dla sekcji trzymanej broni. Bez argumentu wypisuje sekcję, aktywną wartość i źródło ustawienia. |
+
+Przykładowo `g_unarmed_sens 1.25` zwiększa obrót myszy o 25% przy tym samym polu widzenia. Lornetka zachowuje skalowanie przy powiększeniu. Detektor obok pistoletu korzysta z tego mnożnika do wejścia w ADS. Globalna czułość i czas wygładzania pozostają bez zmian.
+
+Przy `g_safe_height -2` broń bez indywidualnego ustawienia jest o 2 cm niżej. Po wpisaniu `g_safe_height_weapon -3` wybrany model jest o 3 cm niżej względem pozycji bazowej. Wartość 0 zachowuje pozycję bazową nawet po zmianie ustawienia globalnego. Polecenie `g_safe_height_weapon reset` usuwa wyjątek. Warianty o osobnych sekcjach ustawia się oddzielnie. Korekta wygasa wraz z przejściem do animacji sprintu.
+
+Zapisz oba globalne suwaki przez `cfg_save`. Wyjątek zapisuje się od razu jako `safe_height_cm` w `gamedata/config/pip_scopes.ltx`, również przy wyłączonej konfiguracji optyki. Ustawienia geometrii i zaćmienia mają osobne klucze.
+
+Rejestracja i ustawienia początkowe są w `ogsr_engine/xrGame/console_commands.cpp:1557–1566,1901–1903` i `ogsr_engine/xrGame/ImmersionMotion.cpp:95–97`. Obsługę wejścia opisują `ogsr_engine/xrGame/ActorInput.cpp:373–387` i `ogsr_engine/xrGame/ImmersionMotion.cpp:204–218,369–380`. Wysokość ustalają `ogsr_engine/Include/pip_ads_profile.h:27–52`, `ogsr_engine/xrGame/Weapon.cpp:2623–2657` i `ogsr_engine/xrGame/player_hud.cpp:1431–1437`.
+
+- Przy chowaniu silnik utrzymuje bieżące opuszczenie do końca animacji. Zmiana stanu latarki i noktowizora zachowuje safe. Zobacz `ogsr_engine/xrGame/Weapon.cpp:876–883,916–923,1209–1215,2165–2184` i `ogsr_engine/xrGame/player_hud.cpp:1201–1226`.
+- Po szybkim skręcie z biodra model ma mniejszy przechył i mocniej tłumione odbicie. Próg dla delikatnych ruchów pozostał bez zmian. Zobacz `ogsr_engine/Include/pip_ads_classic.h:19–51` i `ogsr_engine/xrGame/ImmersionMotion.cpp:462–473`.
+- Warianty Grozy ze wspólnym modelem HUD przy `g_pip_ads_ik 1` odsuwają rękaw od dolnej krawędzi kadru przy obrocie z biodra i opuszczają prawy łokieć w celowaniu bocznym. Nadgarstki pozostają przy chwytach. Zobacz `ogsr_engine/Include/classic_handling.h:64–81`, `ogsr_engine/xrGame/player_hud.cpp:1581–1592` i `ogsr_engine/xrGame/PipArmPose.h:164–224`.
+
+Testy w `tests/test_classic_handling.cpp:260–292,443–499` i `tests/test_pip_ads_classic.cpp:139–168` obejmują tłumienie przy 30–240 FPS, pozycję w trakcie chowania, czułość, odsuwanie rękawa i zapis wyjątku. W grze sprawdź G po schowaniu noża, ręczne wyciągnięcie przez 3, światło i noktowizor w safe oraz szybki obrót Grozą w obie strony.
+
 ## Pozycje broni po [buildzie 554](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/16612809f1d7badb6ac8fc667d7c5d3db0baf541)
 
 Autor zmian, testów i opisu — GPT-6 (Codex).
@@ -12,14 +40,14 @@ Autor zmian, testów i opisu — GPT-6 (Codex).
 | --- | --- | --- | --- |
 | `g_safe_on_draw` | 0–1 | 0 | Przy 1 wyciągnięcie broni ustawia safe niezależnie od `g_safe_remember`. Przy 0 działa dotychczasowe zapamiętywanie pozycji. |
 
-Przełącznik działa przy następnym wyciągnięciu. Po wyjęciu broni można ją normalnie podnieść. Ustawienie dotyczy broni gracza obsługującej safe, poza aktywnym zoomem i trybem granatnika. Zobacz `ogsr_engine/xrGame/console_commands.cpp:1889`, `ogsr_engine/xrGame/ImmersionMotion.cpp:97,196–200`, `ogsr_engine/xrGame/Weapon.cpp:863–870` i `ogsr_engine/Include/classic_handling.h:186–204`.
+Przełącznik działa przy następnym wyciągnięciu. Po wyjęciu broni można ją normalnie podnieść. Ustawienie dotyczy broni gracza obsługującej safe, poza aktywnym zoomem i trybem granatnika. Zobacz `ogsr_engine/xrGame/console_commands.cpp:1900`, `ogsr_engine/xrGame/ImmersionMotion.cpp:99,198–202`, `ogsr_engine/xrGame/Weapon.cpp:863–870` i `ogsr_engine/Include/classic_handling.h:210–236`.
 
-- Z biodra dodatkowe sprężyny zaczynają reagować po przekroczeniu około 77°/s po filtracji. Od około 143°/s działają z poprzednią siłą. Po zatrzymaniu szybkiego ruchu pozostaje odbicie. Próg dotyczy tylko animacji modelu. Zobacz `ogsr_engine/Include/pip_ads_classic.h:19–49`.
-- Podczas wejścia w sprint i wyjścia z niego udział pozycji safe zależy od czasu odtwarzanej animacji. Gdy brakuje animacji przejścia, decyduje stan pętli sprintu. Zobacz `ogsr_engine/xrGame/HudItem.cpp:476–523`, `ogsr_engine/Include/classic_handling.h:137–157` i `ogsr_engine/xrGame/player_hud.cpp:1203–1224`.
-- Przy celowaniu bocznym zestawy z osobnym wejściem w ADS używają chwytu z animacji celowania. Dotyczy to m.in. AK-74U, Grozy, L85, SIG 550, SVD i SVU. Przy przełączaniu z normalnego ADS pomijamy powrót do biodra. Warianty ze wspólnym modelem HUD dziedziczą korektę kadru. G36 zachowuje położenie w poziomie i pionie, a odległość od kamery zwiększa się o 12 mm. Zobacz `ogsr_engine/Include/classic_handling.h:59–79`, `ogsr_engine/xrGame/Weapon.cpp:893–911,1298–1329`, `ogsr_engine/xrGame/WeaponMagazined.cpp:1459–1542,1648–1659` i `ogsr_engine/xrGame/WeaponMagazinedWGrenade.cpp:641–681,823–845`.
-- Zapis gry przechowuje wybór zwykłego lub bocznego celowania dla każdego egzemplarza. Po wczytaniu wybór obowiązuje przy następnym ADS. Bit 7 w bajcie dodatków w lokalnym zapisie klienta zostaje oddzielony od flag dodatków przy odczycie. Długość rekordu i dane sieciowe pozostają bez zmian. Starsze zapisy bez tej flagi wybierają zwykłe celowanie. Zobacz `ogsr_engine/xrGame/Weapon.cpp:774–799` i `ogsr_engine/Include/classic_handling.h:87–108`.
+- Z biodra dodatkowe sprężyny zaczynają reagować po przekroczeniu około 77°/s po filtracji. Od około 143°/s próg dopuszcza pełny ruch. Po zatrzymaniu szybkiego ruchu pozostaje odbicie. Próg dotyczy tylko animacji modelu. Zobacz `ogsr_engine/Include/pip_ads_classic.h:19–49`.
+- Podczas wejścia w sprint i wyjścia z niego udział pozycji safe zależy od czasu odtwarzanej animacji. Gdy brakuje animacji przejścia, decyduje stan pętli sprintu. Zobacz `ogsr_engine/xrGame/HudItem.cpp:476–523`, `ogsr_engine/Include/classic_handling.h:161–181` i `ogsr_engine/xrGame/player_hud.cpp:1203–1224`.
+- Przy celowaniu bocznym zestawy z osobnym wejściem w ADS używają chwytu z animacji celowania. Dotyczy to m.in. AK-74U, Grozy, L85, SIG 550, SVD i SVU. Przy przełączaniu z normalnego ADS pomijamy powrót do biodra. Warianty ze wspólnym modelem HUD dziedziczą korektę kadru. G36 zachowuje położenie w poziomie i pionie, a odległość od kamery zwiększa się o 12 mm. Zobacz `ogsr_engine/Include/classic_handling.h:83–103`, `ogsr_engine/xrGame/Weapon.cpp:893–911,1298–1329`, `ogsr_engine/xrGame/WeaponMagazined.cpp:1459–1542,1648–1659` i `ogsr_engine/xrGame/WeaponMagazinedWGrenade.cpp:641–681,823–845`.
+- Zapis gry przechowuje wybór zwykłego lub bocznego celowania dla każdego egzemplarza. Po wczytaniu wybór obowiązuje przy następnym ADS. Bit 7 w bajcie dodatków w lokalnym zapisie klienta zostaje oddzielony od flag dodatków przy odczycie. Długość rekordu i dane sieciowe pozostają bez zmian. Starsze zapisy bez tej flagi wybierają zwykłe celowanie. Zobacz `ogsr_engine/xrGame/Weapon.cpp:774–799` i `ogsr_engine/Include/classic_handling.h:111–132`.
 
-Testy w `tests/test_classic_handling.cpp:327–434` sprawdzają próg reakcji, wejście w sprint przy 30–240 FPS, priorytet safe, zapis wyboru i położenie wariantów. W grze warto zapisać dwa egzemplarze w różnych trybach, odwrócić wybór i po wczytaniu sprawdzić pierwszy ADS obu broni.
+Testy w `tests/test_classic_handling.cpp:334–441` sprawdzają próg reakcji, wejście w sprint przy 30–240 FPS, priorytet safe, zapis wyboru i położenie wariantów. W grze warto zapisać dwa egzemplarze w różnych trybach, odwrócić wybór i po wczytaniu sprawdzić pierwszy ADS obu broni.
 
 ## Prowadzenie broni po [buildzie 543](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/321ccc8382347b2ea0229cc0e2dbf11703a13975)
 
@@ -31,13 +59,13 @@ Autor zmian, testów i opisu — GPT-6 (Codex).
 | --- | --- | --- | --- |
 | `g_iron_center_speed` | 0.5–4 | 1.5 | Szybkość centrowania muszki po korekcie. Wartość 1 przywraca tempo odniesienia, 1.5 zwiększa szybkość o połowę, 2 skraca czas o połowę. |
 
-Rejestrację i wartość domyślną podają `ogsr_engine/xrGame/console_commands.cpp:1888` oraz `ogsr_engine/xrGame/ImmersionMotion.cpp:119`. W trybie Classic oko przy celowaniu mechanicznym i bocznym przesuwa się w bok do 6 mm i w pionie do 3,3 mm. Regulacja działa podczas powrotu do osi przyrządów mechanicznych. Luneta i celowanie boczne zachowują własne tempo. Przechył kamery w canted korzysta teraz z reakcji ADS. Zobacz `ogsr_engine/Include/pip_ads_follow.h:117–165` i `ogsr_engine/xrGame/ImmersionMotion.cpp:528–529,630–633`.
+Rejestrację i wartość domyślną podają `ogsr_engine/xrGame/console_commands.cpp:1899` oraz `ogsr_engine/xrGame/ImmersionMotion.cpp:121`. W trybie Classic oko przy celowaniu mechanicznym i bocznym przesuwa się w bok do 6 mm i w pionie do 3,3 mm. Regulacja działa podczas powrotu do osi przyrządów mechanicznych. Luneta i celowanie boczne zachowują własne tempo. Przechył kamery w canted korzysta teraz z reakcji ADS. Zobacz `ogsr_engine/Include/pip_ads_follow.h:117–165` i `ogsr_engine/xrGame/ImmersionMotion.cpp:528–529,630–633`.
 
 W pięciu próbach z 29 grudnia porównano ruch myszy, kamery i broni. Pominięto trzy przerwy trwające około pół sekundy. Przy czułości 0.04 i polu widzenia 80° w próbach bez broni kąt obrotu na jednostkę ruchu myszy był stały. Zachowano dotychczasowe prowadzenie widoku bez broni i z biodra oraz tor kamery PiP. Dla trzech zatrzymań na przyrządach mechanicznych model przewiduje powrót o 90% w ok. 0,33–0,37 s przy 1.5 i 0,50–0,55 s przy 1. Są to oszacowania z odtworzenia wejścia.
 
 ### Opuszczona broń i sprint
 
-W safe wzrok prowadzi, a tułów podąża z opóźnieniem i ma mniejszy zakres ruchu w górę. Podczas sprintu klasyczna animacja gry zastępuje opuszczoną pozę. Po zatrzymaniu wraca safe. Opuszczanie i podnoszenie dodają krótki, zmienny impuls wokół chwytu i osi lufy. Po podniesieniu końcówka drgań nie zatrzymuje strzału. Krok korzysta z rytmu ruchu z biodra. Wspólne przesunięcie głowy i dłoni dodawane jest po obrocie broni. Szczegóły w `ogsr_engine/Include/classic_handling.h:123–224`, `ogsr_engine/xrGame/player_hud.cpp:1011–1056,1200–1227,1419–1451`, `ogsr_engine/xrGame/HudItem.cpp:525–552` i `ogsr_engine/xrGame/WeaponMagazinedWGrenade.cpp:711–729`.
+W safe wzrok prowadzi, a tułów podąża z opóźnieniem i ma mniejszy zakres ruchu w górę. Podczas sprintu klasyczna animacja gry zastępuje opuszczoną pozę. Po zatrzymaniu wraca safe. Opuszczanie i podnoszenie dodają krótki, zmienny impuls wokół chwytu i osi lufy. Po podniesieniu końcówka drgań nie zatrzymuje strzału. Krok korzysta z rytmu ruchu z biodra. Wspólne przesunięcie głowy i dłoni dodawane jest po obrocie broni. Szczegóły w `ogsr_engine/Include/classic_handling.h:147–256`, `ogsr_engine/xrGame/player_hud.cpp:1011–1056,1200–1227,1419–1451`, `ogsr_engine/xrGame/HudItem.cpp:525–552` i `ogsr_engine/xrGame/WeaponMagazinedWGrenade.cpp:711–729`.
 
 ## Celowanie boczne, pamięć pozycji i obrót z biodra po [buildzie 529](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/69d30d49206bf09d08106495e658925e16ae2ece)
 
@@ -57,7 +85,7 @@ W sekcji broni w menu sterowania są dwie akcje. **Opuszczanie broni** (`safemod
 | `g_safe_remember` | 1 | Przy 0 schowanie broni kasuje safe. Sprint zachowuje safe w obu ustawieniach. |
 | `g_canted_dot` | 1 | Przy 1 wyświetla samą kropkę nawet przy wyłączonym `hud_crosshair`. Przy 0 obowiązuje widoczność zwykłego celownika. Nie wymusza kropki z biodra. |
 
-Rejestracja i wartości domyślne są w `ogsr_engine/xrGame/console_commands.cpp:1885–1886` oraz `ogsr_engine/xrGame/ImmersionMotion.cpp:96–98`. Akcje i wiersze menu są w `ogsr_engine/xrGame/xr_level_controller.cpp:42–43,364–409` i `ogsr_engine/xrGame/ui/UIKeyBinding.cpp:42–104`.
+Rejestracja i wartości domyślne są w `ogsr_engine/xrGame/console_commands.cpp:1896–1897` oraz `ogsr_engine/xrGame/ImmersionMotion.cpp:98–100`. Akcje i wiersze menu są w `ogsr_engine/xrGame/xr_level_controller.cpp:42–43,364–409` i `ogsr_engine/xrGame/ui/UIKeyBinding.cpp:42–104`.
 
 ### Pozycja, kropka i ruch
 
@@ -65,7 +93,7 @@ Góra karabinu przechyla się o 53,4° w lewo. Po obrocie przesuwamy pozycję pr
 
 Kropka wskazuje rzut kierunku przed losowaniem rozrzutu, z uwzględnieniem ustalonego kierunku początkowych pocisków serii i stałego odchylenia z konfiguracji broni. Rozrzut pokonuje 60% drogi od biodra do ADS. Dla 10 i 1 daje to 4,6. Składniki zależne od naboju i stanu broni pozostają wspólne. Odrzut pozostał bez zmian. Zobacz `ogsr_engine/xrGame/Actor_Weapon.cpp:31–63,88–105`, `ogsr_engine/xrGame/ShootingObject.cpp:412–430` i `ogsr_engine/xrGame/HUDTarget.cpp:136–185`.
 
-W trybie `g_hip_classic 1` wyprzedzenie lufy i przechył korzystają z osi obrotu z [scope-axis-v2](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/c6662d4544c86fc1130bac24f312b664dd2f7c5c/ogsr_engine/xrGame/ImmersionMotion.cpp#L665-L780). Sprężyny działają bezpośrednio na wyświetlany model i po szybkim zatrzymaniu odbijają w przeciwną stronę. Dodatkowy filtr działa tylko na pokazany model z biodra. Tłumi krótkie skoki myszy i wygasa ze stałą czasową 9 ms. Wejście kamery oraz kierunek strzału pozostają bez opóźnienia od tego filtra. Zobacz `ogsr_engine/Include/pip_ads_classic.h:19–46`, `ogsr_engine/xrGame/ImmersionMotion.cpp:442–467` i `ogsr_engine/xrGame/player_hud.cpp:1419–1451`.
+W trybie `g_hip_classic 1` wyprzedzenie lufy i przechył korzystają z osi obrotu z [scope-axis-v2](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/c6662d4544c86fc1130bac24f312b664dd2f7c5c/ogsr_engine/xrGame/ImmersionMotion.cpp#L665-L780). Sprężyny działają bezpośrednio na wyświetlany model i po szybkim zatrzymaniu odbijają w przeciwną stronę. Dodatkowy filtr działa tylko na pokazany model z biodra. Tłumi krótkie skoki myszy i wygasa ze stałą czasową 9 ms. Wejście kamery oraz kierunek strzału pozostają bez opóźnienia od tego filtra. Zobacz `ogsr_engine/Include/pip_ads_classic.h:19–46`, `ogsr_engine/xrGame/ImmersionMotion.cpp:461–486` i `ogsr_engine/xrGame/player_hud.cpp:1419–1451`.
 
 Testy w `tests/test_classic_handling.cpp` obejmują zmianę trybu, pamięć pozycji, rozrzut i odpowiedź filtra. W grze warto porównać dwa karabiny z lunetą i bez, przejść z safe do sprintu i z powrotem, schować broń, sprawdzić oba ustawienia kropki oraz porównać szybki zwrot z powolną korektą.
 
@@ -79,9 +107,9 @@ Do instalacji użyj razem katalogów `bin_x64` i `gamedata/shaders/r3` z jednego
 | --- | --- | --- |
 | `g_iron_ads_classic` | 1 | Celowanie bez zamontowanej optyki, z płynnym podnoszeniem i opuszczaniem przyrządów |
 | `g_hip_classic` | 1 | Prowadzenie broni przed wejściem w ADS, również z zamontowaną lunetą |
-| `g_unarmed_classic` | 1 | Obrót widoku z pustymi rękami, z dotychczasowymi animacjami chodu i kucania |
+| `g_unarmed_classic` | 1 | Obrót widoku z pustymi rękami, nożem, lornetką, śrubą i detektorem, z dotychczasowymi animacjami chodu i kucania |
 
-Rejestracja i wartości domyślne są w `ogsr_engine/xrGame/console_commands.cpp:1882–1884` i `ogsr_engine/xrGame/ImmersionMotion.cpp:93–95`. Główny przełącznik `g_immersion_motion` nadal obowiązuje. Tryby uzbrojone wymagają dodatniej skali broni, a przyrządy także aktywnego ruchu broni w ADS. Tryb granatnika, nóż i lornetka są wyłączone z prowadzenia broni. Sterowanie lunetą ma osobne ustawienia.
+Rejestracja i wartości domyślne są w `ogsr_engine/xrGame/console_commands.cpp:1893–1895` i `ogsr_engine/xrGame/ImmersionMotion.cpp:93–95`. Główny przełącznik `g_immersion_motion` nadal obowiązuje. Tryby uzbrojone wymagają dodatniej skali broni, a przyrządy także aktywnego ruchu broni w ADS. Tryb granatnika, nóż i lornetka są wyłączone z prowadzenia broni. Sterowanie lunetą ma osobne ustawienia.
 
 Kamery bez broni i z biodra używają tych samych parametrów obrotu z [Classic](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/51b9a3a488af86b3817eb2d411562ddd935827de/src/xrGame/bodycam_actor_camera.cpp#L185-L255). Poza ADS ruch oka ma zakres 25 mm w poziomie i 13,75 mm w pionie. Osobna ścieżka dla pustych rąk nie generuje kroków. Przy pełnym ADS mechanicznym kamera i przyrządy dzielą przesunięcie kroku. Ruch nadgarstka pozostaje wokół osi celowania. Model uwzględnia różnicę pól widzenia świata i HUD. Pocisk nadal używa dotychczasowej logiki. Efekty szkła dotyczą tylko PiP.
 
@@ -107,7 +135,7 @@ Porównaj kolejno ustawienie 0 i 1 każdego trybu. W miejscu wykonaj powolny skr
 
 Autor zmian i testów — GPT-6 (Codex).
 
-Wgraj razem `bin_x64` i `gamedata/shaders/r3`. Zachowaj swoje ustawienia. W Classic duży obrót może teraz całkowicie zasłonić obraz i znak również przy `g_pip_ads_blackout 1` i `g_pip_ads_blackout 2`. Poziomy 3 i 4 zachowują poprzedni zakres. Przypisanie do broni ma nadal pierwszeństwo. Aktywny poziom sprawdzisz przez `g_pip_ads_blackout_weapon` bez argumentu. Komendy są w `ogsr_engine/xrGame/console_commands.cpp:1859–1860`.
+Wgraj razem `bin_x64` i `gamedata/shaders/r3`. Zachowaj swoje ustawienia. W Classic duży obrót może teraz całkowicie zasłonić obraz i znak również przy `g_pip_ads_blackout 1` i `g_pip_ads_blackout 2`. Poziomy 3 i 4 zachowują poprzedni zakres. Przypisanie do broni ma nadal pierwszeństwo. Aktywny poziom sprawdzisz przez `g_pip_ads_blackout_weapon` bez argumentu. Komendy są w `ogsr_engine/xrGame/console_commands.cpp:1870–1871`.
 
 Wcześniejszy limit wynikał z zakresu ruchu oka przy obrocie. Wynosi on 6 mm w poziomie i 3,3 mm w pionie. Widoczna część szkła przy tym wychyleniu zależy m.in. od odległości od okularu. Dodatkowy tor obliczeń używa tego samego błędu kątowego i czasu reakcji. Dopiero gdy jego przefiltrowane wychylenie przekroczy ten zakres, nadwyżka przesuwa przesłony. Kamera, zniekształcenia, rzut znaku oraz kierunek strzału zachowują dotychczasowe dane. Wzmocnienia czterech poziomów pozostają takie same.
 
@@ -129,7 +157,7 @@ Wgraj razem `bin_x64` i `gamedata/shaders/r3` z nowej paczki. Możesz zostawić 
 | `g_pip_focus_shot_speed 12` | 2–40 | Większa wartość szybciej przywraca ostrość po strzale. |
 | `g_pip_tunnel_time 1.4` | 0.5–2.7 | Czas otwierania tunelu przy wejściu w klasyczny ADS. 1 przywraca tempo z #519. |
 
-Komendy są w `ogsr_engine/xrGame/console_commands.cpp:1875–1881`, a suwaki w `ogsr_engine/xrGame/embedded_editor/embedded_editor_main.cpp:138–148`.
+Komendy są w `ogsr_engine/xrGame/console_commands.cpp:1886–1892`, a suwaki w `ogsr_engine/xrGame/embedded_editor/embedded_editor_main.cpp:138–148`.
 
 Promienie są podane w pikselach przy wysokości ekranu 1080 i skalują się z rozdzielczością. Rozmycie obejmuje całą scenę w szkle, także w strefie zniekształceń. Siatka i maska tunelu pozostają ostre. Ruch myszy w obu osiach, krok w bok, wychylenie i zmiana wysokości postawy pobudzają efekt. Sam chód w przód lub w tył go nie uruchamia. Kolejny strzał odświeża impuls, a w razie zbiegu ruchu i strzału obowiązuje większy z dwóch promieni. Odrzut, kierunek strzału i czas podnoszenia broni pozostają bez zmian.
 

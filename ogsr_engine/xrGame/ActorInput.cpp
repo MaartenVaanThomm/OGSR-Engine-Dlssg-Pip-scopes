@@ -39,6 +39,23 @@
 bool g_bAutoClearCrouch = true;
 extern int g_bHudAdjustMode;
 
+void CActor::DrawSafePrimary()
+{
+    if (Remote() || !g_Alive() || m_holder || IsTalking() || m_input_external_handler ||
+        !IsFocused() || active_cam() != eacFirstEye || !g_player_hud ||
+        g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
+        g_player_hud->script_anim_offset_factor > .001f ||
+        (g_bHudAdjustMode && pInput->iGetAsyncKeyState(DIK_LSHIFT)))
+        return;
+
+    auto& inv = inventory();
+    if (inv.GetActiveSlot() != NO_ACTIVE_SLOT || inv.GetNextActiveSlot() != NO_ACTIVE_SLOT)
+        return;
+    auto* primary = smart_cast<CWeapon*>(inv.ItemFromSlot(SECOND_WEAPON_SLOT));
+    if (primary && (pipads::Firearm(primary) || primary->IsGrenadeMode()))
+        inv.Activate(SECOND_WEAPON_SLOT,eSafePrimary);
+}
+
 void CActor::IR_OnKeyboardPress(int cmd)
 {
     if (g_bHudAdjustMode && pInput->iGetAsyncKeyState(DIK_LSHIFT))
@@ -79,7 +96,8 @@ void CActor::IR_OnKeyboardPress(int cmd)
         auto* gun = smart_cast<CWeapon*>(inventory().ActiveItem());
         if (cmd == kSAFEMODE)
         {
-            if (active_cam() == eacFirstEye && pipads::Firearm(gun) && gun->HudItemData() &&
+            if (active_cam() == eacFirstEye && gun && (pipads::Firearm(gun) ||
+                (gun->IsGrenadeMode() && gun->lowReady.requested)) && gun->HudItemData() &&
                 g_player_hud && g_player_hud->script_anim_part == u8(-1) && !g_player_hud->script_anim_item_model &&
                 g_player_hud->script_anim_offset_factor <= .001f)
             {
@@ -352,7 +370,11 @@ void CActor::IR_OnMouseMove(int dx, int dy)
         return;
     }
 
-    float LookFactor = GetLookFactor();
+    const bool freeLook = !m_input_external_handler && cam_Active() == cam_FirstEye() && IsFocused() &&
+        pipads::UnarmedLook(this);
+    // Keep the normal FOV ratio for binocular zoom. Ignore tool-specific
+    // inertia here so the mouse and the eye receive the same angular delta.
+    const float LookFactor = freeLook ? 1.f : GetLookFactor();
 
     extern int ps_r_3dss_pip;
     extern float ps_r_3dss_pip_zoom_sens;
@@ -362,6 +384,7 @@ void CActor::IR_OnMouseMove(int dx, int dy)
     const float pip_fov = g_fov + (g_3dss_pip_fov - g_fov) * ps_r_3dss_pip_zoom_sens * g_3dss_pip_aim_k;
     const float eff_fov = (ps_r_3dss_pip && g_3dss_pip_fov > 1.f) ? pip_fov : C->f_fov;
     float scale = (eff_fov / g_fov) * psMouseSens * psMouseSensScale / 50.f / LookFactor;
+    if (freeLook) scale *= pipads::UnarmedSensitivity(g_unarmed_sens);
     const float beforeYaw = C->yaw, beforePitch = C->pitch;
     if (dx)
     {

@@ -473,7 +473,7 @@ void CInventory::Activate_deffered(u32 slot, u32 _frame)
 
 bool CInventory::Activate(u32 slot, EActivationReason reason, bool bForce, bool now)
 {
-    if (m_ActivationSlotReason == eKeyAction && reason == eImportUpdate)
+    if ((m_ActivationSlotReason == eKeyAction || m_ActivationSlotReason == eSafePrimary) && reason == eImportUpdate)
         return false;
 
     bool res = false;

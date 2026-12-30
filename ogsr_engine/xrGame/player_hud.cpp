@@ -1202,7 +1202,14 @@ void player_hud::update(const Fmatrix& cam_trans)
     {
         auto& low = gun->lowReady;
         auto& carry = low.carry;
-        if (gun->IsHidden() || gun->IsHiding() || (gun->IsShowing() && !low.requested))
+        if (scriptFree && (low.stowing || gun->IsHiding()))
+        {
+            // The authored hide animation takes the item out of frame.
+            // Keep the starting pose underneath it, without a raise impulse.
+            safe = low.phase;
+            vanillaSprint = safe*carry.sprint;
+        }
+        else if (gun->IsHidden() || gun->IsHiding() || (gun->IsShowing() && !low.requested))
             low.Holster(g_safe_remember != 0);
         else if (!scriptFree)
             low.Holster(true);
@@ -1424,7 +1431,10 @@ void player_hud::update(const Fmatrix& cam_trans)
             const float lowered = safe-vanillaSprint;
             Fmatrix local, inv, world;
             if (safe > 0.f)
+            {
                 local = LoweredPose(cam_trans,att->m_measures,carry,safe,lowered);
+                local.c.y += lowered*pipads::SafeHeight(gun)*.01f;
+            }
             else
                 local.identity();
             // The same footfall as at the hip, with a slight pendulum about the lowered grip.
@@ -1570,8 +1580,16 @@ void player_hud::update(const Fmatrix& cam_trans)
             }
             const bool solve = g_pip_ads_ik && amount > .0001f;
             const float share = (stock.supported || (classic && g_pip_ads_stock)) ? blend : 0.f;
-            const bool ikR = solve && right && pipads::SolveArm(*right,chainR,anchor,m_transform,torsoR,bendR,classic ? .24f*share : 0.f,stock.supported);
-            const bool ikL = solve && left && pipads::SolveArm(*left,chainL,BI_NONE,m_transform_2,torsoL,bendL,.24f*share);
+            const bool groza = solve && classic && (turn > 0.f || sample.handling.canted > 0.f) &&
+                pipads::GrozaHud(att->m_visual_name.c_str());
+            const float guardHip = groza ? turn : 0.f;
+            const float tuck = groza ? sample.handling.canted : 0.f;
+            const float hudDegrees = psHUD_FOV <= 1.f ? Device.fFOV*psHUD_FOV : psHUD_FOV;
+            const float tangent = groza ? std::tan(clampr(hudDegrees,15.f,120.f)*PI/360.f) : 0.f;
+            const bool ikR = solve && right && pipads::SolveArm(*right,chainR,anchor,m_transform,torsoR,bendR,
+                classic ? .24f*share : 0.f,stock.supported,guardHip,tuck,tangent);
+            const bool ikL = solve && left && pipads::SolveArm(*left,chainL,BI_NONE,m_transform_2,torsoL,bendL,
+                .24f*share,false,guardHip,0.f,tangent);
 
             // Our HUD origin is the displayed eye. Carry the neutral eye with the gun
             // and express its displacement in the current view, including off-axis rotation.

@@ -489,6 +489,7 @@ protected:
 public:
     virtual void IR_OnMouseMove(int x, int y);
     virtual void IR_OnKeyboardPress(int dik);
+    void DrawSafePrimary();
     virtual void IR_OnKeyboardRelease(int dik);
     virtual void IR_OnKeyboardHold(int dik);
     virtual void IR_OnMouseWheel(int direction);

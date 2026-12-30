@@ -21,6 +21,11 @@ inline Handling BlendHandling(bool useHip, bool useIron, bool useScope, float zo
     return {useHip ? 1.f-a-side : 0.f, useIron && !useScope ? a : 0.f, useScope ? a : 0.f, side};
 }
 
+inline float UnarmedSensitivity(float scale)
+{
+    return std::isfinite(scale) ? (std::clamp)(scale,.25f,3.f) : 1.f;
+}
+
 inline float HudRayRatio(float worldDegrees, float hudFov)
 {
     const float hudDegrees = hudFov <= 1.f ? worldDegrees*hudFov : hudFov;
@@ -55,6 +60,25 @@ struct HipFilter
         return held;
     }
 };
+
+inline bool GrozaHud(std::string_view visual)
+{
+    return visual.find("wpn_groza_hud") != std::string_view::npos;
+}
+
+// Camera-relative positions in metres. Only move a sleeve when its upper
+// end approaches the visible frame. Slide down and back along the normal
+// to the lower edge, fading outside the horizontal field of view.
+inline pipdlssg::StockPoint SleeveShift(pipdlssg::StockPoint shoulder, float tangent, float aspect,
+                                      float hip, float cantRight)
+{
+    const float z = (std::max)(0.f,shoulder.z);
+    const float side = Ease((z*tangent*aspect+.20f-std::abs(shoulder.x))/.12f);
+    const float nearWeight = Ease((shoulder.z+.08f)/.12f);
+    const float overlap = (std::clamp)(shoulder.y+tangent*z+.112f,0.f,.30f);
+    const float drop = Unit(hip)*side*nearWeight*overlap/(1.f+tangent*tangent);
+    return {0.f,-drop-.080f*Unit(cantRight),-tangent*drop};
+}
 
 struct CantFrame
 {
@@ -186,11 +210,19 @@ struct Carry
 struct LowReady
 {
     Carry carry{};
-    bool requested{};
+    bool requested{}, stowing{};
     float phase{};
     bool Active() const { return requested || phase > 0.f; }
+    // Hide and OnHiddenItem can both run before the first frame of the clip.
+    // Keep the actual pose, even for a partly lowered or unremembered weapon.
+    void BeginHide(bool remember)
+    {
+        stowing = phase > 0.f;
+        requested = remember && requested;
+    }
     void Holster(bool remember)
     {
+        stowing = false;
         carry.Rest();
         requested = remember && requested;
         phase = 0.f;

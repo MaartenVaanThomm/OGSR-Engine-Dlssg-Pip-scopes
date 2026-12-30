@@ -265,15 +265,22 @@ TEST(ClassicHandling, HipFlickReversesLeadAndRollAfterMouseStops)
         pipads::HipTurn turn;
         for (int i=0; i<fps/10; ++i)
             turn.Step(5.f*dt,0.f,dt,1.f,.65f,1.3f);
-        CHECK(turn.yaw.x > .02f && turn.roll.x < -.06f);
+        CHECK(turn.yaw.x > .02f && turn.yaw.x < .05f);
+        CHECK(turn.roll.x < -.06f && turn.roll.x > -.095f);
         float recoilYaw = 0.f, recoilRoll = 0.f;
         for (int i=0; i<fps*2; ++i)
         {
             turn.Step(0.f,0.f,dt,1.f,.65f,1.3f);
             recoilYaw = (std::min)(recoilYaw,turn.yaw.x);
             recoilRoll = (std::max)(recoilRoll,turn.roll.x);
+            if (i >= fps/2)
+            {
+                CHECK(std::abs(turn.yaw.x) < .001f);
+                CHECK(std::abs(turn.roll.x) < .001f);
+            }
         }
-        CHECK(recoilYaw < -.01f && recoilRoll > .05f);
+        CHECK(recoilYaw < -.001f && recoilYaw > -.003f);
+        CHECK(recoilRoll > .004f && recoilRoll < .008f);
         CHECK_NEAR(turn.yaw.x,0.f,.00001f);
         CHECK_NEAR(turn.roll.x,0.f,.00001f);
         CHECK_EQ(turn.pitch.x,0.f);
@@ -431,4 +438,62 @@ TEST(ClassicHandling, CantFramesSharedModelsIndependentlyOfScopeDepth)
     CHECK_EQ(FrameForCant("wpn_lr300_hud.ogf",0.f).z,FrameForCant("wpn_lr300_hud.ogf",.030622f).z);
     CHECK_EQ(FrameForCant("wpn_l85_hud.ogf",.0044f).z,.0044f);
     CHECK(FrameForCant("other",.1f).z < .1f);
+}
+
+TEST(ClassicHandling, StowingKeepsPartialAndFullSafeUntilTheEndOfTheClip)
+{
+    for (bool remember : {false,true})
+    {
+        for (float initial : {.35f,1.f})
+        {
+            pipads::LowReady low;
+            low.Toggle(true);
+            low.phase = initial;
+            low.carry.lowered = true;
+            low.carry.sprint = .38f;
+            low.BeginHide(remember);
+            CHECK(low.stowing && low.carry.lowered);
+            CHECK_EQ(low.phase,initial);
+            CHECK_EQ(low.carry.sprint,.38f);
+            CHECK_EQ(low.requested,remember);
+            low.Holster(remember);
+            CHECK(!low.stowing && !low.carry.lowered);
+            CHECK_EQ(low.phase,0.f);
+            CHECK_EQ(low.requested,remember);
+        }
+    }
+    pipads::LowReady hip;
+    hip.BeginHide(true);
+    CHECK(!hip.stowing && !hip.Active());
+}
+
+TEST(ClassicHandling, UnarmedMouseGainIsBoundedAndNeutralAtOne)
+{
+    CHECK_EQ(pipads::UnarmedSensitivity(1.f),1.f);
+    CHECK_EQ(pipads::UnarmedSensitivity(.01f),.25f);
+    CHECK_EQ(pipads::UnarmedSensitivity(1.25f),1.25f);
+    CHECK_EQ(pipads::UnarmedSensitivity(5.f),3.f);
+}
+
+TEST(ClassicHandling, GrozaSleeveMovesOnlyInsideTheFrameOrOnTheCantedRight)
+{
+    CHECK(pipads::GrozaHud("weapons/groza/wpn_groza_hud.ogf"));
+    CHECK(!pipads::GrozaHud("wpn_g36_hud.ogf"));
+    constexpr float tangent = .514f;
+    const pipdlssg::StockPoint idle{-.28f,-.037f,.063f}, turn{-.086f,-.037f,.274f};
+    const auto rest = pipads::SleeveShift(idle,tangent,16.f/9.f,1.f,0.f);
+    CHECK_EQ(rest.y,0.f);
+    CHECK_EQ(rest.z,0.f);
+    const auto away = pipads::SleeveShift(turn,tangent,16.f/9.f,1.f,0.f);
+    CHECK_EQ(away.x,0.f);
+    CHECK(away.y < 0.f && away.z < 0.f);
+    CHECK_NEAR(turn.y+away.y+tangent*(turn.z+away.z),-.112f,.00001f);
+    const auto half = pipads::SleeveShift(turn,tangent,16.f/9.f,.5f,0.f);
+    CHECK_NEAR(half.y,.5f*away.y,.00001f);
+    const auto ads = pipads::SleeveShift(turn,tangent,16.f/9.f,0.f,0.f);
+    CHECK_EQ(ads.y,0.f);
+    CHECK_EQ(ads.z,0.f);
+    const auto right = pipads::SleeveShift(idle,tangent,16.f/9.f,0.f,1.f);
+    CHECK_EQ(right.y,-.08f);
+    CHECK_EQ(right.z,0.f);
 }

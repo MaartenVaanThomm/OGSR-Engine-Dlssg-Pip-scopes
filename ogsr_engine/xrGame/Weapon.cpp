@@ -864,7 +864,10 @@ void CWeapon::OnActiveItem()
 {
     HolsterHandling();
     inherited::OnActiveItem();
-    lowReady.Draw(g_safe_on_draw && smart_cast<CActor*>(H_Parent()) && pipads::Firearm(this) && !IsZoomed());
+    const bool quickDraw = m_pCurrentInventory && m_pCurrentInventory->DrawingSafePrimary() &&
+        m_pCurrentInventory->ItemFromSlot(SECOND_WEAPON_SLOT) == this;
+    lowReady.Draw(!IsZoomed() && smart_cast<CActor*>(H_Parent()) &&
+        (quickDraw || (g_safe_on_draw && pipads::Firearm(this))));
     //если мы занружаемся и оружие было в руках
     SetState(eIdle);
     SetNextState(eIdle);
@@ -873,8 +876,9 @@ void CWeapon::OnActiveItem()
 bool CWeapon::CanLower() const
 {
     const auto state = GetState();
-    return !IsZoomed() && !IsCanted() && !IsGrenadeMode() &&
+    return !IsZoomed() && !IsCanted() && (!IsGrenadeMode() || lowReady.requested) &&
         (state == eSprintStart || state == eSprintEnd ||
+            (state == eDeviceSwitch && lowReady.requested) ||
             ((lowReady.requested || !IsPending()) && (state == eIdle || state == eMagEmpty)));
 }
 
@@ -911,7 +915,7 @@ void CWeapon::ReleaseCant(bool alternate, bool toggle)
 
 void CWeapon::OnHiddenItem()
 {
-    HolsterHandling();
+    if (!lowReady.stowing) HolsterHandling();
     inherited::OnHiddenItem();
     SetState(eHidden);
     SetNextState(eHidden);
@@ -1204,6 +1208,7 @@ bool CWeapon::need_renderable() { return !(IsZoomed() && UseScopeTexture() && !I
 
 void CWeapon::signal_HideComplete()
 {
+    if (lowReady.stowing) lowReady.Holster(g_safe_remember != 0);
     if (H_Parent())
         setVisible(FALSE);
     SetPending(FALSE);
@@ -2159,7 +2164,13 @@ u32 CWeapon::Cost() const
 
 void CWeapon::Hide(bool now)
 {
-    HolsterHandling();
+    if (!now)
+    {
+        lowReady.BeginHide(g_safe_remember != 0);
+        cant.Holster();
+    }
+    else
+        HolsterHandling();
     if (now)
     {
         OnStateSwitch(eHidden, GetState());
@@ -2469,6 +2480,7 @@ namespace
 struct SPipScopeCfg
 {
     int blackout{}; // 0 follows the global preset
+    float safeCm{pipads::inheritSafeCm};
     float lens{-1.f}; // < 0 = brak w pliku
     float body{-1.f}; // < 0 = brak w pliku
     float z{-100.f}; // < -50 = brak w pliku
@@ -2503,6 +2515,11 @@ void pip_cfg_load()
         if (!S)
             continue;
         SPipScopeCfg c;
+        if (S->line_exist("safe_height_cm"))
+        {
+            const xr_string value = pip_trim(ini.r_string(item.first, "safe_height_cm"));
+            pipads::ParseSafeCm(value.c_str(),c.safeCm);
+        }
         if (S->line_exist("ads_blackout"))
         {
             const xr_string value = pip_trim(ini.r_string(item.first, "ads_blackout"));
@@ -2519,9 +2536,9 @@ void pip_cfg_load()
     Msg("* [PiP cfg] wczytano %s: %u broni", fn, u32(g_pip_cfg.size()));
 }
 
-const SPipScopeCfg* pip_cfg_find(const CWeapon* w)
+const SPipScopeCfg* pip_cfg_find(const CWeapon* w, bool optics = true)
 {
-    if (!w || !ps_r_3dss_pip_cfg)
+    if (!w || (optics && !ps_r_3dss_pip_cfg))
         return nullptr;
     if (!g_pip_cfg_loaded)
         pip_cfg_load();
@@ -2538,7 +2555,7 @@ CWeapon* pip_cfg_active_weapon()
 }
 
 // Zapis wartosci z konsoli do sekcji broni; reszta pliku (komentarze, inne bronie) zostaje bez zmian.
-bool pip_cfg_save(const char* sect_name, int blackout = -1)
+bool pip_cfg_save(const char* sect_name, pipads::ConfigGroup group = pipads::ConfigGroup::Geometry, float value = 0.f)
 {
     string_path fn;
     pip_cfg_path(fn);
@@ -2570,21 +2587,25 @@ bool pip_cfg_save(const char* sect_name, int blackout = -1)
     xr_sprintf(v[1], "body = %.3f", clampr(ps_r_3dss_pip_eyecup_body, 0.f, 1.f));
     xr_sprintf(v[2], "z_offset = %.3f", clampr(ps_r_3dss_pip_z_offset, -0.15f, 0.20f));
 
-    // A profile command only owns ads_blackout. Ordinary cfg_save owns
-    // the three geometry keys and must not pin the global profile.
     xr_vector<xr_string> replacement;
-    if (blackout < 0)
+    if (group == pipads::ConfigGroup::Geometry)
     {
         for (const char* l : v) replacement.emplace_back(l);
     }
-    else if (blackout > 0)
+    else if (group == pipads::ConfigGroup::Blackout && value > 0.f)
     {
         string64 key;
-        xr_sprintf(key, "ads_blackout = %d", blackout);
+        xr_sprintf(key, "ads_blackout = %d", int(value));
+        replacement.emplace_back(key);
+    }
+    else if (group == pipads::ConfigGroup::SafeHeight && value != pipads::inheritSafeCm)
+    {
+        string64 key;
+        xr_sprintf(key, "safe_height_cm = %.3f", value);
         replacement.emplace_back(key);
     }
 
-    if (!pipads::EditScopeSection(lines,sect_name,blackout >= 0,replacement)) return true;
+    if (!pipads::EditScopeSection(lines,sect_name,group,replacement)) return true;
 
     IWriter* W = FS.w_open(fn);
     if (!W)
@@ -2598,6 +2619,42 @@ bool pip_cfg_save(const char* sect_name, int blackout = -1)
     return true;
 }
 } // namespace
+
+float pipads::SafeHeight(const CWeapon* weapon)
+{
+    const auto* cfg = pip_cfg_find(weapon,false);
+    return SafeCm(g_safe_height,cfg ? cfg->safeCm : inheritSafeCm);
+}
+
+void pipads::SetWeaponSafeHeight(const char* args)
+{
+    const auto* w = pip_cfg_active_weapon();
+    if (!Firearm(w))
+    {
+        Msg("! [safe] Wez bron do reki i wylacz tryb granatnika");
+        return;
+    }
+    const shared_str name = w->cNameSect();
+    const xr_string command = pip_trim(args ? args : "");
+    if (!command.empty())
+    {
+        float cm = inheritSafeCm;
+        if (command != "reset" && !ParseSafeCm(command.c_str(),cm))
+        {
+            Msg("! g_safe_height_weapon -15..10 cm / reset");
+            return;
+        }
+        if (!pip_cfg_save(name.c_str(),ConfigGroup::SafeHeight,cm))
+        {
+            Msg("! [safe] Blad zapisu wysokosci [%s]",name.c_str());
+            return;
+        }
+        pip_cfg_load();
+    }
+    const auto* cfg = pip_cfg_find(w,false);
+    Msg("* [safe] [%s] %.3f cm (%s), globalnie %.3f cm",name.c_str(),SafeHeight(w),
+        cfg && cfg->safeCm != inheritSafeCm ? "bron" : "globalnie",g_safe_height);
+}
 
 int pipads::Blackout(const CWeapon* weapon)
 {
@@ -2616,7 +2673,7 @@ void pipads::SetWeaponBlackout(int level)
     const shared_str name = w->cNameSect();
     if (level >= 0)
     {
-        if (!pip_cfg_save(name.c_str(),level))
+        if (!pip_cfg_save(name.c_str(),ConfigGroup::Blackout,float(level)))
         {
             Msg("! [PiP] nie mozna zapisac ads_blackout dla [%s]",name.c_str());
             return;

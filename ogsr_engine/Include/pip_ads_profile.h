@@ -1,5 +1,8 @@
 #pragma once
 #include "pip_dlssg_math.h"
+#include <charconv>
+#include <cmath>
+#include <string_view>
 
 namespace pipads
 {
@@ -21,10 +24,37 @@ inline int EffectiveProfile(int global, int weapon)
     return weapon >= 1 && weapon <= 4 ? weapon : global;
 }
 
-// Preserve every other weapon and the independent geometry/blackout keys.
+enum class ConfigGroup { Geometry, Blackout, SafeHeight };
+constexpr float minSafeCm = -15.f, maxSafeCm = 10.f;
+constexpr float inheritSafeCm = minSafeCm-1.f;
+
+inline bool ParseSafeCm(std::string_view text, float& value)
+{
+    if (text.empty()) return false;
+    if (text.front() == '+')
+    {
+        text.remove_prefix(1);
+        if (text.empty() || text.front() == '-') return false;
+    }
+    const auto* end = text.data()+text.size();
+    float cm{};
+    const auto parsed = std::from_chars(text.data(),end,cm,std::chars_format::fixed);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || !std::isfinite(cm) || cm < minSafeCm || cm > maxSafeCm)
+        return false;
+    value = cm;
+    return true;
+}
+
+inline float SafeCm(float global, float specific)
+{
+    if (specific >= minSafeCm && specific <= maxSafeCm) return specific;
+    return std::isfinite(global) ? (std::clamp)(global,minSafeCm,maxSafeCm) : 0.f;
+}
+
+// Preserve every other weapon and the independent groups of keys.
 // An empty replacement clears the override. No matching key means no write.
 template<class Lines>
-bool EditScopeSection(Lines& lines, const char* weapon, bool profile, const Lines& replacement)
+bool EditScopeSection(Lines& lines, const char* weapon, ConfigGroup group, const Lines& replacement)
 {
     using Str = typename Lines::value_type;
     const auto lower = [](const Str& s) {
@@ -62,7 +92,8 @@ bool EditScopeSection(Lines& lines, const char* weapon, bool profile, const Line
     {
         const auto eq = lines[i].find('=');
         const Str key = eq == Str::npos ? Str{} : lower(lines[i].substr(0,eq));
-        const bool ours = profile ? key == "ads_blackout" :
+        const bool ours = group == ConfigGroup::SafeHeight ? key == "safe_height_cm" :
+            group == ConfigGroup::Blackout ? key == "ads_blackout" :
             key == "lens_scale" || key == "body" || key == "z_offset";
         if (ours) removed = true;
         else out.push_back(lines[i]);

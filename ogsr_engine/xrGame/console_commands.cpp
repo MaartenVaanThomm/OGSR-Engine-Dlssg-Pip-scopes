@@ -1554,6 +1554,17 @@ public:
     }
 };
 
+class CCC_SafeHeightWeapon : public IConsole_Command
+{
+public:
+    CCC_SafeHeightWeapon(LPCSTR name) : IConsole_Command(name)
+    {
+        SetCanSave(false);
+        bEmptyArgsHandled = TRUE;
+    }
+    void Execute(LPCSTR args) override { pipads::SetWeaponSafeHeight(args); }
+};
+
 void CCC_RegisterCommands()
 {
     ImmersionReplay::RegisterCommands();
@@ -1887,6 +1898,9 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_pip_ads_aim_smoothing", &g_pip_ads_aim_smoothing, 1.f, 60.f);
     CMD4(CCC_Float, "g_iron_center_speed", &g_iron_center_speed, .5f, 4.f);
     CMD4(CCC_Integer, "g_safe_on_draw", &g_safe_on_draw, 0, 1);
+    CMD4(CCC_Float, "g_unarmed_sens", &g_unarmed_sens, .25f, 3.f);
+    CMD4(CCC_Float, "g_safe_height", &g_safe_height, pipads::minSafeCm, pipads::maxSafeCm);
+    CMD1(CCC_SafeHeightWeapon, "g_safe_height_weapon");
     CMD4(CCC_Float, "g_pip_ads_raise_scale", &g_pip_ads_raise_scale, .5f, 3.f);
     CMD4(CCC_Float, "g_pip_ads_lower_scale", &g_pip_ads_lower_scale, .5f, 3.f);
     CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);

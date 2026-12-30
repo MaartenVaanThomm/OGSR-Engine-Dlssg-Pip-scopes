@@ -93,6 +93,8 @@ inline float ComputeMassFactor(const CHudItem* item)
 int g_iron_ads_classic{1};
 int g_hip_classic{1};
 int g_unarmed_classic{1};
+float g_unarmed_sens{1.f};
+float g_safe_height{0.f};
 int g_safe_remember{1};
 int g_safe_on_draw{0};
 int g_canted_dot{1};
@@ -197,6 +199,22 @@ bool Firearm(const CWeapon* weapon)
 {
     return weapon && !weapon->IsGrenadeMode() && !smart_cast<const CWeaponKnife*>(weapon) &&
         !smart_cast<const CWeaponBinoculars*>(weapon);
+}
+
+// Detectors can occupy the off hand while a compatible item stays active.
+bool UnarmedLook(CActor* actor)
+{
+    auto* item = actor->inventory().ActiveItem();
+    if (!item) return true;
+    if (!g_unarmed_classic) return false;
+    const auto* weapon = smart_cast<const CWeapon*>(item);
+    if (weapon && (smart_cast<const CWeaponKnife*>(weapon) || smart_cast<const CWeaponBinoculars*>(weapon)))
+        return true;
+    if (item->BaseSlot() == BOLT_SLOT || item->BaseSlot() == DETECTOR_SLOT)
+        return true;
+    if (weapon && (weapon->IsZoomed() || weapon->IsCanted() || weapon->GetZRotatingFactor() > .001f))
+        return false;
+    return actor->IsDetectorActive();
 }
 
 bool IronEnabled(const CWeapon* weapon)
@@ -353,7 +371,8 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     const bool blocked = !actor->g_Alive() || actor->Holder() || actor->IsTalking() || !g_player_hud ||
         g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
         (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver());
-    if (!active && !blocked && g_immersion_motion && g_unarmed_classic && !Device.Paused() &&
+    // A pistol beside the detector already shares the hip eye. Keep its shot view.
+    if (!blocked && g_immersion_motion && g_unarmed_classic && UnarmedLook(actor) && !HipEnabled(weapon) && !Device.Paused() &&
         !Device.dwPrecacheFrame && g_player_hud->script_anim_offset_factor <= .001f)
     {
         if (r.owner) r = Runtime{};
@@ -443,7 +462,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         if (classic && handling.hip > 0.f && weapon->lowReady.phase < 1.f)
         {
             const float mass = ComputeMassFactor(weapon);
-            const float strength = mass*ReadImmersionFloat(g_immersion_wpn_scale,1.f,0.f,2.5f);
+            const float strength = std::sqrt(mass)*ReadImmersionFloat(g_immersion_wpn_scale,1.f,0.f,2.5f);
             const float bank = ReadImmersionFloat(g_immersion_wpn_roll,1.f,0.f,2.5f);
             r.turn.Step(r.dx,r.dy,dt,mass,ReadImmersionFloat(g_immersion_wpn_stiffness,1.f,.4f,2.5f),
                 ReadImmersionFloat(g_immersion_wpn_damping,1.f,.5f,1.8f));
@@ -982,7 +1001,7 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         const float cam_scale = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) * cam_ads_mult;
 
         // Horizon roll: mouse turn banking and strafe lean.
-        const bool is_unarmed = (actor->inventory().ActiveItem() == nullptr);
+        const bool is_unarmed = pipads::UnarmedLook(actor);
         const float turn_boost = is_unarmed ? 1.45f : 1.0f;
         const float roll_from_strafe = -SoftClamp(Channel::CamRoll, m_local_vel_ema.x * deg2rad(0.36f), deg2rad(2.00f));
         const auto* firearm = smart_cast<const CWeapon*>(actor->inventory().ActiveItem());
