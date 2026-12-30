@@ -15,7 +15,7 @@ Console commands, all as in the original game by default. They are saved in `use
 | `hud_hide_messages` | text | empty | names of messages that are not drawn, separated by commas, `none` for no names |
 | `g_sprint_log` | 0/1 | 0 | a line in the log each time the sprint ends, with the reason, and after each landing, with the time in the air and the speed |
 
-`keypress_on_start 0` of the original OGSR starts the game after loading without a key press.
+`keypress_on_start 0` of the original OGSR starts the game after loading without a key press. In the original it also skips the intro of a new game, because the engine starts the intro only after that key press. Here the intro plays either way (`CGamePersistent::game_loaded`).
 
 Names for `hud_hide_messages` are the elements of `configs\ui\ui_custom_msgs.xml`, for example `can_use_weapon_now`, `item_used`, `game_saved`, `autosave`, `gun_jammed`, `cant_walk`, `cant_walk_weight`, `main_task`, `secondary_task`. The message still exists for the scripts, it is only hidden.
 

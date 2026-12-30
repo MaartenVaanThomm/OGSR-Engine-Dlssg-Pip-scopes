@@ -441,6 +441,9 @@ void CGamePersistent::game_loaded()
             if (!m_intro->Start("game_loaded"))
                 m_intro->Destroy();
         }
+        // keypress_on_start 0: no "press any key" before it, but the intro of a new game still plays
+        else if (!g_keypress_on_start && load_screen_renderer.b_need_user_input && 0 == _stricmp(m_game_params.m_new_or_load, "new"))
+            update_game_loaded();
     }
 }
 
