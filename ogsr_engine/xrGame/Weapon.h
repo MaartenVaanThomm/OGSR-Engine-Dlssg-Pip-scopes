@@ -107,6 +107,9 @@ public:
     bool CanLower() const;
     pipads::Cant cant{};
     bool CanCant() const;
+    bool CantedGrip() const;
+    void ReleaseCant(bool alternate = false, bool toggle = false);
+    bool switchingToCant{};
     bool IsCanted() const { return cant.active; }
     void StepCant(float dt) { cant.Step(dt,m_fZoomRotateTime); }
     void HolsterHandling();

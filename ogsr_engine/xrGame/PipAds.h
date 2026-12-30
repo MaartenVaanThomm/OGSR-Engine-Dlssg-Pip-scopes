@@ -10,6 +10,7 @@ extern int g_iron_ads_classic;
 extern int g_hip_classic;
 extern int g_unarmed_classic;
 extern int g_safe_remember;
+extern int g_safe_on_draw;
 extern int g_canted_dot;
 extern int g_pip_ads_mode;
 extern int g_pip_ads_classic;

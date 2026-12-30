@@ -775,7 +775,8 @@ void CWeapon::save(NET_Packet& output_packet)
 {
     inherited::save(output_packet);
     save_data(iAmmoElapsed, output_packet);
-    save_data(m_flagsAddOnState, output_packet);
+    const u8 savedAddons = cant.PackAddons(m_flagsAddOnState);
+    save_data(savedAddons, output_packet);
     save_data(m_ammoType, output_packet);
     save_data(m_bZoomMode, output_packet);
 }
@@ -784,7 +785,9 @@ void CWeapon::load(IReader& input_packet)
 {
     inherited::load(input_packet);
     load_data(iAmmoElapsed, input_packet);
-    load_data(m_flagsAddOnState, input_packet);
+    u8 savedAddons{};
+    load_data(savedAddons, input_packet);
+    m_flagsAddOnState = cant.RestoreAddons(savedAddons);
     UpdateAddonsVisibility();
     load_data(m_ammoType, input_packet);
     load_data(m_bZoomMode, input_packet);
@@ -861,6 +864,7 @@ void CWeapon::OnActiveItem()
 {
     HolsterHandling();
     inherited::OnActiveItem();
+    lowReady.Draw(g_safe_on_draw && smart_cast<CActor*>(H_Parent()) && pipads::Firearm(this) && !IsZoomed());
     //если мы занружаемся и оружие было в руках
     SetState(eIdle);
     SetNextState(eIdle);
@@ -884,6 +888,25 @@ bool CWeapon::CanCant() const
 {
     return BaseSlot() == SECOND_WEAPON_SLOT && IsZoomEnabled() && pipads::Firearm(this) &&
         !smart_cast<const CWeaponShotgun*>(this) && !smart_cast<const CWeaponRPG7*>(this);
+}
+
+// Some HUD sets move the grip in their aim clips. The iron offset is
+// authored for that grip, not for the hip loop, even with an optic fitted.
+bool CWeapon::CantedGrip() const
+{
+    if (!IsCanted() || !HudItemData() || IsGrenadeMode()) return false;
+    const bool gl = IsGrenadeLauncherAttached();
+    return AnimationExist(gl ? "anm_idle_aim_start_w_gl" : "anm_idle_aim_start") &&
+           AnimationExist(gl ? "anm_idle_aim_w_gl" : "anm_idle_aim");
+}
+
+void CWeapon::ReleaseCant(bool alternate, bool toggle)
+{
+    const bool wasCanted = IsCanted();
+    cant.Release(alternate,toggle);
+    if (wasCanted && !IsCanted() && GetState() == eIdle && !IsPending() && !IsZoomed() && HudItemData() &&
+        g_player_hud && g_player_hud->script_anim_part == u8(-1) && !g_player_hud->script_anim_item_model)
+        PlayAnimIdle();
 }
 
 void CWeapon::OnHiddenItem()
@@ -1262,13 +1285,13 @@ bool CWeapon::Action(s32 cmd, u32 flags)
         if (alternate && !cant.CanSwitch(IsZoomed())) return true;
         if (!start && (alternate || cant.active))
         {
-            cant.Release(alternate,toggle);
+            ReleaseCant(alternate,toggle);
             return true;
         }
         if (start && !alternate && cant.active)
         {
             if (toggle)
-                cant.End();
+                ReleaseCant();
             return true;
         }
         const u32 state = GetState();
@@ -1289,12 +1312,18 @@ bool CWeapon::Action(s32 cmd, u32 flags)
                 }
                 else
                 {
-                    const bool switching = IsZoomed();
-                    if (switching) OnZoomOut();
+                    if (IsZoomed())
+                    {
+                        // Tear down the zoom effectors without playing an aim-to-hip clip.
+                        switchingToCant = true;
+                        OnZoomOut();
+                        switchingToCant = false;
+                    }
                     cant.Begin();
+                    SprintType = false;
                     if (state == eSprintStart || state == eSprintEnd)
                         SwitchState(eIdle);
-                    else if (!switching && state == eIdle)
+                    else if (state == eIdle)
                         PlayAnimIdle();
                 }
                 return true;

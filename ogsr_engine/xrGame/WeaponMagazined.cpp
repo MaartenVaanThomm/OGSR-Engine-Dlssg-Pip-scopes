@@ -1458,6 +1458,7 @@ void CWeaponMagazined::PlayAnimReload()
 
 const char* CWeaponMagazined::GetAnimAimName()
 {
+    if (IsCanted()) return nullptr;
     if (auto pActor = smart_cast<const CActor*>(H_Parent()))
     {
         if (AnmIdleMovingAllowed())
@@ -1477,7 +1478,7 @@ const char* CWeaponMagazined::GetAnimAimName()
 
 void CWeaponMagazined::PlayAnimAim()
 {
-    if (IsRotatingToZoom() && !IsRotatingFromZoom())
+    if (!IsCanted() && cant.phase <= 0.f && IsRotatingToZoom() && !IsRotatingFromZoom())
     {
         string128 guns_aim_start_anm;
         xr_strconcat(guns_aim_start_anm, "anm_idle_aim_start", IsMisfire() ? "_jammed" : (iAmmoElapsed == 0 ? "_empty" : ""));
@@ -1506,7 +1507,7 @@ void CWeaponMagazined::PlayAnimIdle()
     if (GetState() != eIdle)
         return;
 
-    if (IsZoomed())
+    if (IsZoomed() || CantedGrip())
         PlayAnimAim();
     else
     {
@@ -1529,11 +1530,15 @@ void CWeaponMagazined::PlayAnimIdle()
 void CWeaponMagazined::PlayAnimShoot()
 {
     string128 guns_shoot_anm;
-    xr_strconcat(guns_shoot_anm, "anm_shoot", (IsZoomed() && !IsRotatingToZoom()) ? (IsScopeAttached() ? "_aim_scope" : "_aim") : "",
+    const bool grip = CantedGrip();
+    xr_strconcat(guns_shoot_anm, "anm_shoot", grip ? "_aim" : (IsZoomed() && !IsRotatingToZoom()) ? (IsScopeAttached() ? "_aim_scope" : "_aim") : "",
                  IsMisfire() ? "_jammed" : (GetAmmoElapsed() == 1 ? "_last" : ""),
                  IsSilencerAttached() ? "_sil" : "");
 
-    PlayHUDMotion({guns_shoot_anm, "anim_shoot", "anm_shots"}, false, GetState());
+    if (grip && !AnimationExist(guns_shoot_anm) && AnimationExist("anm_shoot_aim"))
+        PlayHUDMotion("anm_shoot_aim", false, GetState());
+    else
+        PlayHUDMotion({guns_shoot_anm, "anim_shoot", "anm_shots"}, false, GetState());
 }
 
 void CWeaponMagazined::PlayAnimFakeShoot()
@@ -1642,13 +1647,15 @@ void CWeaponMagazined::OnZoomIn()
 }
 void CWeaponMagazined::OnZoomOut()
 {
-    cant.End();
     if (!m_bZoomMode)
+    {
+        ReleaseCant();
         return;
+    }
 
     inherited::OnZoomOut();
 
-    if (GetState() == eIdle)
+    if (GetState() == eIdle && !switchingToCant)
         PlayAnimIdle();
 
     CActor* pActor = smart_cast<CActor*>(H_Parent());

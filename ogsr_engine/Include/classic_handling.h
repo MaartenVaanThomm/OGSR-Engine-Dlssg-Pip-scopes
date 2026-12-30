@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 #include "pip_ads_rig.h"
 
 namespace pipads
@@ -55,6 +56,28 @@ struct HipFilter
     }
 };
 
+struct CantFrame
+{
+    float x, y, z;
+};
+
+// Offsets are in camera space after the cant. Match the shared HUD model,
+// so uniques with a different section or scope get the same eye relief.
+inline CantFrame FrameForCant(std::string_view visual, float ironZ)
+{
+    const auto model = [visual](std::string_view name) { return visual.find(name) != std::string_view::npos; };
+    if (model("wpn_g36_hud"))
+        return {-.0355f,-.0422f,ironZ+.012f};
+
+    float z = ironZ-.048f;
+    if (model("wpn_svd_hud")) z = .098f;
+    else if (model("wpn_sig550_hud")) z = .060f;
+    else if (model("wpn_lr300_hud")) z = -.070f;
+    else if (model("wpn_l85_hud") || model("wpn_fn2000_hud") || model("wpn_pkm_hud"))
+        z = ironZ; // already close to the camera with the aimed grip
+    return {-.050f,-.0422f,z};
+}
+
 inline float CantDispersion(float hip, float aimed)
 {
     return hip + .60f*(aimed-hip);
@@ -65,6 +88,19 @@ struct Cant
 {
     bool preferred{}, active{};
     float phase{};
+    // Bit 7 is reserved only in the client save's one-byte addon field.
+    // Decode before applying addons. Never store this flag on the server or item.
+    static constexpr unsigned char savedPreference = 0x80;
+    unsigned char PackAddons(unsigned char addons) const
+    {
+        return static_cast<unsigned char>((addons & ~savedPreference) | (preferred ? savedPreference : 0));
+    }
+    unsigned char RestoreAddons(unsigned char saved)
+    {
+        Holster();
+        preferred = (saved & savedPreference) != 0;
+        return static_cast<unsigned char>(saved & ~savedPreference);
+    }
     bool CanSwitch(bool zoomed) const { return zoomed || active; }
     void Begin() { preferred = active = true; }
     void End() { active = false; }
@@ -98,17 +134,25 @@ struct Carry
         return .76f+.48f*float(seed >> 16)/65535.f;
     }
 
-    void Step(bool down, bool running, float eyeH, float eyeP, float dt)
+    static float SprintWeight(float elapsed, bool entering)
+    {
+        const float u = Unit(elapsed);
+        const float t = entering ? u : 1.f-u;
+        // The beginning of a sprint clip is still close to the ordinary idle pose.
+        return t*t*(2.f-t);
+    }
+
+    void Step(bool down, float sprintWeight, float eyeH, float eyeP, float dt)
     {
         if (!(dt > 0.f)) return;
         if (dt > .1f)
         {
             *this = {};
             lowered = down;
-            sprint = running ? 1.f : 0.f;
+            sprint = Unit(sprintWeight);
             dt = .1f;
         }
-        const float target = running ? 1.f : 0.f;
+        const float target = Unit(sprintWeight);
         sprint += (std::clamp)(target-sprint,-9.f*dt,9.f*dt);
         // Keep the gun below the line of sight even when looking up at rest.
         const float chest = eyeP*(eyeP > 0.f ? .22f : .58f);
@@ -150,6 +194,13 @@ struct LowReady
         carry.Rest();
         requested = remember && requested;
         phase = 0.f;
+    }
+    void Draw(bool forceSafe)
+    {
+        if (!forceSafe) return;
+        requested = true;
+        phase = 1.f;
+        carry.lowered = true;
     }
     void Toggle(bool allowed)
     {

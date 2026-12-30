@@ -142,6 +142,7 @@ public:
 
     virtual void PlayAnimIdle();
     bool TryPlayAnimIdle();
+    float SprintPoseWeight() const;
     virtual bool IsZoomed() const { return false; }
     // virtual void	PlayAnimBore		();
     virtual void PlayAnimIdleMoving();

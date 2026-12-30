@@ -35,12 +35,15 @@ struct HipTurn
         horizontal += k*((std::clamp)(dx/dt,-14.f,14.f)-horizontal);
         vertical += k*((std::clamp)(dy/dt,-10.f,10.f)-vertical);
         const float speed = std::sqrt(horizontal*horizontal + vertical*vertical);
-        const float gain = .35f+.65f*Ease((speed-1.5f)/4.5f);
+        // Gate only the drive. A flick still rings down after the mouse stops.
+        // At small speeds even an abrupt change of direction must stay quiet.
+        const float trigger = Ease((speed-1.35f)/1.15f);
+        const float gain = trigger*(.35f+.65f*Ease((speed-1.5f)/4.5f));
         const float frequency = std::sqrt(stiffness/mass);
         const float settle = (std::clamp)(.32f*damping,.25f,.50f);
         yaw.Advance(gain*Bound(horizontal*.036f,5.6f*rad),24.f*frequency,settle,dt);
         pitch.Advance(gain*Bound(vertical*.030f,4.2f*rad),24.f*frequency,settle,dt);
-        roll.Advance(-Bound(horizontal*.088f,11.5f*rad),30.f*frequency,
+        roll.Advance(-trigger*Bound(horizontal*.088f,11.5f*rad),30.f*frequency,
             (std::clamp)(.24f*damping,.22f,.43f),dt);
     }
 };

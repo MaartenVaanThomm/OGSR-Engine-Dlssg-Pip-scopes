@@ -94,6 +94,7 @@ int g_iron_ads_classic{1};
 int g_hip_classic{1};
 int g_unarmed_classic{1};
 int g_safe_remember{1};
+int g_safe_on_draw{0};
 int g_canted_dot{1};
 int g_pip_ads_mode{2};
 int g_pip_ads_classic{1};

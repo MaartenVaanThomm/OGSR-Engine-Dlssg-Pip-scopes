@@ -1202,7 +1202,7 @@ void player_hud::update(const Fmatrix& cam_trans)
     {
         auto& low = gun->lowReady;
         auto& carry = low.carry;
-        if (gun->IsHidden() || gun->IsHiding() || gun->IsShowing())
+        if (gun->IsHidden() || gun->IsHiding() || (gun->IsShowing() && !low.requested))
             low.Holster(g_safe_remember != 0);
         else if (!scriptFree)
             low.Holster(true);
@@ -1211,12 +1211,10 @@ void player_hud::update(const Fmatrix& cam_trans)
             const float dt = Device.Paused() ? 0.f : Device.fTimeDelta;
             const float ads = pipads::Ease(gun->HasPipVisual() ? gun->PipVisual().size : gun->GetZRotatingFactor());
             const float available = (1.f-ads)*(1.f-gun->cant.Blend());
-            safe = low.Step(gun->CanLower(),dt,gun->lowReadyTime)*available;
-            auto* owner = smart_cast<CActor*>(gun->H_Parent());
-            const bool running = (owner && (owner->get_state() & mcSprint)) || gun->GetState() == CHUDState::eSprintStart;
+            safe = low.Step(gun->IsShowing() || gun->CanLower(),dt,gun->lowReadyTime)*available;
             float eyeH{}, eyeP{};
             Device.vCameraDirection.getHP(eyeH,eyeP);
-            carry.Step(low.requested,running,eyeH,eyeP,dt);
+            carry.Step(low.requested,gun->SprintPoseWeight(),eyeH,eyeP,dt);
             vanillaSprint = safe*carry.sprint;
             if (carry.remaining > 0.f && classic)
                 transition = (1.f-carry.sprint)*sample.handling.hip;

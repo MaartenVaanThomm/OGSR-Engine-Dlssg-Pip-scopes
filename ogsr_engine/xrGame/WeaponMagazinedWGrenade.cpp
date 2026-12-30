@@ -642,9 +642,9 @@ void CWeaponMagazinedWGrenade::PlayAnimIdle()
 {
     if (IsGrenadeLauncherAttached())
     {
-        if (IsZoomed())
+        if (IsZoomed() || CantedGrip())
         {
-            if (IsRotatingToZoom() && !IsRotatingFromZoom())
+            if (!IsCanted() && cant.phase <= 0.f && IsRotatingToZoom() && !IsRotatingFromZoom())
             {
                 string128 guns_aim_anm;
                 xr_strconcat(guns_aim_anm, "anm_idle_aim_start",
@@ -832,9 +832,13 @@ void CWeaponMagazinedWGrenade::PlayAnimShoot()
     else if (IsGrenadeLauncherAttached())
     {
         string128 guns_shoot_anm;
-        xr_strconcat(guns_shoot_anm, "anm_shoot", (IsZoomed() && !IsRotatingToZoom()) ? (IsScopeAttached() ? "_aim_scope" : "_aim") : "",
+        const bool grip = CantedGrip();
+        xr_strconcat(guns_shoot_anm, "anm_shoot", grip ? "_aim" : (IsZoomed() && !IsRotatingToZoom()) ? (IsScopeAttached() ? "_aim_scope" : "_aim") : "",
                      IsMisfire() ? "_jammed" : (iAmmoElapsed == 1 ? "_last" : ""), IsSilencerAttached() ? "_sil" : "", "_w_gl");
-        PlayHUDMotion({guns_shoot_anm, "anim_shoot_gl", "anm_shots_w_gl"}, IS_OGSR_GA, GetState());
+        if (grip && !AnimationExist(guns_shoot_anm) && AnimationExist("anm_shoot_aim_w_gl"))
+            PlayHUDMotion("anm_shoot_aim_w_gl", IS_OGSR_GA, GetState());
+        else
+            PlayHUDMotion({guns_shoot_anm, "anim_shoot_gl", "anm_shots_w_gl"}, IS_OGSR_GA, GetState());
     }
     else
         inherited::PlayAnimShoot();

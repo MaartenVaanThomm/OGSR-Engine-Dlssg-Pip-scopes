@@ -291,35 +291,144 @@ TEST(ClassicHandling, SafeLagsEyesKeepsSprintAndReboundsBothWays)
     const float dt = 1.f/120.f;
     low.Toggle(true);
     low.Step(true,dt,.3f);
-    carry.Step(low.requested,false,3.13f,0.f,dt);
+    carry.Step(low.requested,0.f,3.13f,0.f,dt);
     CHECK(carry.roll.v < 0.f && carry.yaw.v > 0.f);
     const auto first = carry.seed;
-    carry.Step(true,false,-3.13f,1.3f,dt);
+    carry.Step(true,0.f,-3.13f,1.3f,dt);
     CHECK(carry.heading < -3.13f && carry.heading > -3.16f);
     CHECK(carry.pitch > 0.f && carry.pitch < .1f);
     for (int i=0; i<180; ++i)
     {
         low.Step(true,dt,.3f);
-        carry.Step(low.requested,true,-2.f,1.3f,dt);
+        carry.Step(low.requested,1.f,-2.f,1.3f,dt);
     }
     CHECK_EQ(carry.sprint,1.f);
     CHECK(low.requested && low.phase == 1.f);
     CHECK(carry.pitch < .3f);
     CHECK_EQ(carry.seed,first);
-    for (int i=0; i<30; ++i) carry.Step(true,false,-2.f,1.3f,dt);
+    for (int i=0; i<30; ++i) carry.Step(true,0.f,-2.f,1.3f,dt);
     CHECK_EQ(carry.sprint,0.f);
     CHECK(low.requested);
     low.Toggle(true);
-    carry.Step(false,false,-2.f,0.f,dt);
+    carry.Step(false,0.f,-2.f,0.f,dt);
     CHECK(carry.roll.v > 0.f && carry.yaw.v < 0.f);
     CHECK(carry.seed != first);
     for (int i=0; i<80; ++i)
     {
         low.Step(true,dt,.3f);
-        carry.Step(false,false,-2.f,0.f,dt);
+        carry.Step(false,0.f,-2.f,0.f,dt);
     }
     CHECK(carry.remaining > 0.f);
     CHECK(!low.RaiseForFire());
     low.Holster(true);
     CHECK(!carry.following && carry.remaining == 0.f && carry.roll.v == 0.f);
+}
+
+TEST(ClassicHandling, SlowHipCorrectionsDoNotExciteSprings)
+{
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::HipTurn turn;
+        for (int i=0; i<fps; ++i)
+        {
+            const float dx = (i<fps/2 ? 1.f : -1.f)*dt;
+            turn.Step(dx,.8f*dt,dt,1.f,.65f,1.3f);
+            CHECK_EQ(turn.yaw.x,0.f);
+            CHECK_EQ(turn.pitch.x,0.f);
+            CHECK_EQ(turn.roll.x,0.f);
+            CHECK_EQ(turn.yaw.v,0.f);
+            CHECK_EQ(turn.pitch.v,0.f);
+            CHECK_EQ(turn.roll.v,0.f);
+        }
+        for (int i=0; i<fps/5; ++i)
+            turn.Step(0.f,-4.f*dt,dt,1.f,.65f,1.3f);
+        CHECK(turn.pitch.x < -.01f);
+    }
+}
+
+TEST(ClassicHandling, SafeDrawOverridesMemoryOnlyOnActivation)
+{
+    pipads::LowReady low;
+    for (bool remember : {false,true})
+    {
+        low.Holster(false);
+        low.Draw(false);
+        CHECK(!low.Active());
+        low.Draw(true);
+        CHECK(low.requested && low.carry.lowered);
+        CHECK_EQ(low.phase,1.f);
+        CHECK(low.RaiseForFire());
+        CHECK(!low.requested);
+        low.Holster(remember);
+        low.Draw(true);
+        CHECK(low.requested);
+        low.Holster(remember);
+        low.Draw(false);
+        CHECK_EQ(low.requested,remember);
+    }
+}
+
+TEST(ClassicHandling, SafeTracksTheSprintClipInsteadOfTheSprintKey)
+{
+    using pipads::Carry;
+    for (int fps : {30,60,120,240})
+    {
+        Carry carry;
+        const int frames = 13*fps/30;
+        const float dt = 1.f/float(fps);
+        for (int i=0; i<=frames; ++i)
+        {
+            const float t = float(i)/float(frames);
+            const float previous = carry.sprint;
+            carry.Step(true,Carry::SprintWeight(t,true),0.f,0.f,dt);
+            CHECK(carry.sprint >= previous);
+            if (t <= .3f) CHECK(carry.sprint < .16f);
+            CHECK_NEAR(carry.sprint,Carry::SprintWeight(1.f-t,false),1.e-5f);
+        }
+        CHECK_EQ(carry.sprint,1.f);
+        for (int i=0; i<=frames; ++i)
+        {
+            const float previous = carry.sprint;
+            carry.Step(true,Carry::SprintWeight(float(i)/float(frames),false),0.f,0.f,dt);
+            CHECK(carry.sprint <= previous);
+        }
+        CHECK_EQ(carry.sprint,0.f);
+        CHECK(carry.lowered);
+    }
+}
+
+TEST(ClassicHandling, CantSavePreservesAddonsAndRestoresSelectionPerItem)
+{
+    pipads::Cant rifle, other;
+    for (int bits=0; bits<128; ++bits)
+    {
+        const auto addons = static_cast<unsigned char>(bits);
+        rifle.Begin();
+        rifle.Step(.5f,.25f);
+        const auto saved = rifle.PackAddons(addons);
+        rifle.Normal();
+        CHECK_EQ(rifle.PackAddons(addons),addons);
+        CHECK_EQ(rifle.RestoreAddons(saved),addons);
+        CHECK(rifle.preferred && !rifle.active && rifle.phase == 0.f);
+        CHECK(!other.preferred);
+        // A pre-change save has no preference bit, even after playing in cant.
+        rifle.Begin();
+        CHECK_EQ(rifle.RestoreAddons(addons),addons);
+        CHECK(!rifle.preferred && !rifle.active && rifle.phase == 0.f);
+    }
+}
+
+TEST(ClassicHandling, CantFramesSharedModelsIndependentlyOfScopeDepth)
+{
+    using pipads::FrameForCant;
+    const auto g36 = FrameForCant("wpn_g36_hud.ogf",-.0968f);
+    CHECK_NEAR(g36.x,-.0355f,.00001f);
+    CHECK_NEAR(g36.y,-.0422f,.00001f);
+    CHECK_NEAR(g36.z,-.0848f,.00001f);
+    CHECK_EQ(FrameForCant("wpn_svd_hud.ogf",.156483f).z,FrameForCant("wpn_svd_hud.ogf",.255642f).z);
+    CHECK_EQ(FrameForCant("wpn_sig550_hud",.108071f).z,FrameForCant("wpn_sig550_hud",.061382f).z);
+    CHECK_EQ(FrameForCant("wpn_lr300_hud.ogf",0.f).z,FrameForCant("wpn_lr300_hud.ogf",.030622f).z);
+    CHECK_EQ(FrameForCant("wpn_l85_hud.ogf",.0044f).z,.0044f);
+    CHECK(FrameForCant("other",.1f).z < .1f);
 }

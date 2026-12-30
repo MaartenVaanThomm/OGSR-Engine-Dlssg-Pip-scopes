@@ -836,7 +836,7 @@ void CActor::UpdateCL()
             {
                 if (!pWeapon->CanCant() || m_holder || IsTalking() || !g_Alive() || !g_player_hud ||
                     g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model)
-                    pWeapon->cant.End();
+                    pWeapon->ReleaseCant();
                 else if (pInput && !psActorFlags.is(AF_WPN_AIM_TOGGLE) && !Device.Paused())
                 {
                     // A menu can consume the release. Respect either key for the owning action.
@@ -845,7 +845,7 @@ void CActor::UpdateCL()
                     const auto* secondary = g_key_bindings.at(action).m_keyboard[1];
                     if (!(primary > 0 && pInput->iGetAsyncKeyState(primary)) &&
                         !(secondary && pInput->iGetAsyncKeyState(secondary->dik)))
-                        pWeapon->cant.End();
+                        pWeapon->ReleaseCant();
                 }
             }
             pWeapon->StepCant(Device.Paused() ? 0.f : Device.fTimeDelta);

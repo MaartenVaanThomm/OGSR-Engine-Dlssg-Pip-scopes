@@ -473,6 +473,19 @@ void CHudItem::PlayAnimIdle()
                   true, GetState());
 }
 
+float CHudItem::SprintPoseWeight() const
+{
+    const u32 state = GetState();
+    if ((state == eSprintStart || state == eSprintEnd) && m_bStopAtEndAnimIsRunning && m_startedMotionState == state)
+    {
+        const u32 duration = m_dwMotionEndTm-m_dwMotionStartTm;
+        if (duration)
+            return pipads::Carry::SprintWeight(float(Device.dwTimeGlobal-m_dwMotionStartTm)/float(duration),state == eSprintStart);
+    }
+    // With no transition clip SprintType is set when the loop takes over.
+    return SprintType ? 1.f : 0.f;
+}
+
 void CHudItem::PlayAnimSprintStart()
 {
     auto wpn = smart_cast<CWeapon*>(this);
@@ -1265,12 +1278,13 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         hud_rotation.translate_over(summary_offset);
         if (const auto* gun = smart_cast<CWeapon*>(this); gun && gun->cant.phase > 0.f)
         {
-            // Every rifle uses the same camera-space transform relative to its irons.
-            // Using the scope position here would change the pose with every optic.
+            // Anchor to the grip's irons, independently of the current optic.
             const float w = gun->cant.Blend();
             const auto& home = hi->m_measures.m_hands_offset;
-            const auto& aim = home[hud_item_measures::m_hands_offset_pos][hud_item_measures::m_hands_offset_type_aim];
-            const auto& rot = home[hud_item_measures::m_hands_offset_rot][hud_item_measures::m_hands_offset_type_aim];
+            const auto grip = gun->IsGrenadeLauncherAttached() ? hud_item_measures::m_hands_offset_type_aim_gl_normal :
+                                                                hud_item_measures::m_hands_offset_type_aim;
+            const auto& aim = home[hud_item_measures::m_hands_offset_pos][grip];
+            const auto& rot = home[hud_item_measures::m_hands_offset_rot][grip];
             Fmatrix target, part;
             target.rotateX(rot.x);
             part.rotateY(rot.y);
@@ -1280,8 +1294,10 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             target.translate_over(aim);
             part.rotateZ(53.4f * PI / 180.f);
             target.mulA_43(part);
-            target.c.x -= .0355f;
-            target.c.y -= .0422f;
+            const auto frame = pipads::FrameForCant(hi->m_visual_name.c_str(),aim.z);
+            target.c.x += frame.x;
+            target.c.y += frame.y;
+            target.c.z = frame.z;
 
             Fvector pos;
             pos.lerp(current_difference[0],target.c,w);
