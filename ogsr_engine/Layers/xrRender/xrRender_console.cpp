@@ -439,6 +439,18 @@ public:
     virtual void Status(TStatus& S) { CCC_Float::Status(S); }
 };
 
+class CCC_grass_plan : public CCC_Integer
+{
+public:
+    using CCC_Integer::CCC_Integer;
+    virtual void Execute(LPCSTR args)
+    {
+        CCC_Integer::Execute(args);
+        if (RImplementation.Details)
+            RImplementation.Details->need_init = true;
+    }
+};
+
 class CCC_ModelPoolStat : public IConsole_Command
 {
 public:
@@ -784,6 +796,7 @@ void xrRender_initconsole()
     CMD4(CCC_detail_radius, "r__detail_radius", &ps_r__detail_radius, 70, 300);
     CMD4(CCC_detail_reset, "r__detail_density", &ps_current_detail_density, 0.2f, 0.9f);
     CMD4(CCC_detail_reset, "r__detail_scale", &ps_current_detail_scale, 0.7f, 2.0f);
+    CMD4(CCC_grass_plan, "r_grass_plan", &ps_r_grass_plan, 0, 1);
 
 
     CMD4(CCC_Integer, "r__tf_aniso", &ps_r__tf_Anisotropic, 1, 16);

@@ -146,6 +146,12 @@ void CDetailManager::cache_Decompress(Slot* S)
 
             Fvector Item_P{rx + Random.randFs(jitter), D.vis.box.max.y, rz + Random.randFs(jitter)};
 
+            // Plan of the grass
+            float plan_height{}, plan_amount{};
+            const bool planned = !Dobj.flat() && plan_get(Item_P.x, Item_P.z, plan_height, plan_amount);
+            if (planned && Random.randF() >= plan_amount)
+                continue;
+
             // Position (Y)
             float y = D.vis.box.min.y - 5;
             constexpr Fvector dir{0.f, -1.f, 0.f};
@@ -185,6 +191,14 @@ void CDetailManager::cache_Decompress(Slot* S)
 
             // Angles and scale
             Item.scale = Random.randF(Dobj.m_fMinScale * 0.5f, Dobj.m_fMaxScale * 0.9f);
+            float stretch = 1.f;
+            if (planned && Dobj.tall())
+            {
+                // Low grass is not as narrow as it is low, or the ground would show through
+                plan_height *= Random.randF(0.85f, 1.15f);
+                Item.scale = Dobj.plan_width(plan_height);
+                stretch = Dobj.m_fMaxScale * 0.9f * plan_height / Item.scale;
+            }
 
             Item.scale *= ps_current_detail_scale;
             // X-Form BBox
@@ -205,6 +219,7 @@ void CDetailManager::cache_Decompress(Slot* S)
                 Item.xform.mulB_43(CurrMatrix);
             }
 
+            Item.xform.j.mul(stretch);
             Item.xform.translate_over(Item_P);
 
             mScale.scale(Item.scale, Item.scale, Item.scale);
@@ -246,6 +261,13 @@ void CDetailManager::cache_Decompress(Slot* S)
                          terrain_normal.z,
                          0.f};
         }
+    }
+
+    // The plan of the grass can leave a slot without plants
+    if (!Bounds.is_valid())
+    {
+        D.empty = 1;
+        return;
     }
 
     // Update bounds to more tight and real ones

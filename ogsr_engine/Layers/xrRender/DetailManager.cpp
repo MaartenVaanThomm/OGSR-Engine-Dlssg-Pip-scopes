@@ -201,6 +201,8 @@ void CDetailManager::Load()
     dtSlots = (DetailSlot*)m_slots->pointer();
     m_slots->close();
 
+    plan_load();
+
     // Initialize 'vis' and 'cache'
     m_visibles.resize(objects.size());
 
@@ -208,6 +210,53 @@ void CDetailManager::Load()
 
     // Make dither matrix
     bwdithermap(2, dither);
+}
+
+int ps_r_grass_plan = 1;
+
+void CDetailManager::plan_load()
+{
+    string_path fn;
+    if (!FS.exist(fn, fsgame::level, fsgame::level_files::level_grass))
+        return;
+
+    IReader* F = FS.r_open(fn);
+    if (F->r_u32() == 1)
+    {
+        plan.x = F->r_float();
+        plan.z = F->r_float();
+        plan.cell = F->r_float();
+        plan.size_x = F->r_u32();
+        plan.size_z = F->r_u32();
+        const size_t size = size_t(plan.size_x) * plan.size_z * 2;
+        if (size && size_t(F->elapsed()) >= size)
+        {
+            plan.cells.resize(size);
+            F->r(plan.cells.data(), size);
+        }
+    }
+    FS.r_close(F);
+    Msg("%s [%s] %s: [%u]x[%u]", plan.cells.empty() ? "!!" : "-", __FUNCTION__, fn, plan.size_x, plan.size_z);
+}
+
+bool CDetailManager::plan_get(float x, float z, float& height, float& amount) const
+{
+    if (!ps_r_grass_plan || plan.cells.empty())
+        return false;
+
+    // Between the centers of the cells
+    const float px = std::clamp((x - plan.x) / plan.cell - 0.5f, 0.f, float(plan.size_x - 1));
+    const float pz = std::clamp((z - plan.z) / plan.cell - 0.5f, 0.f, float(plan.size_z - 1));
+    const u32 x0 = u32(px), z0 = u32(pz), x1 = _min(x0 + 1, plan.size_x - 1), z1 = _min(z0 + 1, plan.size_z - 1);
+    const float fx = px - float(x0), fz = pz - float(z0);
+
+    const auto get = [&](u32 what) {
+        const auto cell = [&](u32 cx, u32 cz) { return float(plan.cells[(size_t(cz) * plan.size_x + cx) * 2 + what]); };
+        return (cell(x0, z0) * (1.f - fx) + cell(x1, z0) * fx) * (1.f - fz) + (cell(x0, z1) * (1.f - fx) + cell(x1, z1) * fx) * fz;
+    };
+    height = get(0) / 128.f;
+    amount = get(1) / 255.f;
+    return true;
 }
 
 void CDetailManager::Unload()
@@ -535,6 +584,8 @@ float CDetailManager::transparency(const Fvector& eye, const Fvector& point, flo
         const float part = way / distance;
         const Fvector P = Fvector().lerp(point, eye, part);
         DetailSlot& DS = QueryDB(iFloor(P.x / dm_slot_size), iFloor(P.z / dm_slot_size));
+        float plan_height{}, plan_amount{};
+        const bool planned = plan_get(P.x, P.z, plan_height, plan_amount);
         const float ground = std::clamp(point_ground + (eye_ground - point_ground) * part, DS.r_ybase(), DS.r_ybase() + DS.r_yheight());
         for (u32 i = 0; i < dm_obj_in_slot; i++)
         {
@@ -545,10 +596,18 @@ float CDetailManager::transparency(const Fvector& eye, const Fvector& point, flo
             // Sizes of cache_Decompress. 0.75 and 0.42 are fitted to the outlines of 27 kinds of grass
             const CDetail& O = objects[id];
             const Fbox& B = O.bv_bb;
-            const float height = B.max.y * O.m_fMaxScale * 0.9f * 0.75f;
-            const float width = _max(B.max.x - B.min.x, B.max.z - B.min.z) * (O.m_fMinScale * 0.5f + O.m_fMaxScale * 0.9f) * 0.5f * 0.42f;
+            float height = B.max.y * O.m_fMaxScale * 0.9f * 0.75f;
+            float width = _max(B.max.x - B.min.x, B.max.z - B.min.z) * (O.m_fMinScale * 0.5f + O.m_fMaxScale * 0.9f) * 0.5f * 0.42f;
             const DetailPalette& A = DS.palette[i];
-            const float amount = float(A.a0 + A.a1 + A.a2 + A.a3) / 60.f;
+            float amount = float(A.a0 + A.a1 + A.a2 + A.a3) / 60.f;
+            if (planned && O.tall())
+            {
+                // One height instead of a range, fitted again: 1 and 0.46
+                height = B.max.y * O.m_fMaxScale * 0.9f * plan_height;
+                width = _max(B.max.x - B.min.x, B.max.z - B.min.z) * O.plan_width(plan_height) * 0.46f;
+            }
+            if (planned && !O.flat())
+                amount *= plan_amount;
             if (height > 0.f)
                 depth += amount * width * ps_current_detail_scale * std::clamp(1.f - (P.y - ground) / (height * ps_current_detail_scale), 0.f, 1.f);
         }

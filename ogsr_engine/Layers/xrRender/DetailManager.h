@@ -27,6 +27,7 @@ extern u32 dm_current_cache_size; //		= dm_current_cache_line*dm_current_cache_l
 extern float dm_current_fade; //				= float(2*dm_current_size)-.5f;
 extern float ps_current_detail_density;
 extern float ps_current_detail_scale;
+extern int ps_r_grass_plan;
 
 struct DetailVertData
 {
@@ -138,6 +139,17 @@ private:
     SpinLock check_lock;
 
     void MT_CALC();
+
+    // Height and amount of the grass by place, from level.grass (docs/GRASS_PLAN.md)
+    struct
+    {
+        float x, z, cell;
+        u32 size_x, size_z;
+        xr_vector<u8> cells; // height (128 = the full height of the plant) and amount (255 = all) of each cell
+    } plan{};
+    void plan_load();
+    // false: no plan, the plants are placed as before
+    bool plan_get(float x, float z, float& height, float& amount) const;
 
     // get unpacked slot
     DetailSlot& QueryDB(int sx, int sz);
