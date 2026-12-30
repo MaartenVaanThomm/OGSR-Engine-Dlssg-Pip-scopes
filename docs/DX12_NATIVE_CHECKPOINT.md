@@ -10,7 +10,7 @@
 
 **36/36 milestones.** Cordon runs on native D3D12 from launch to exit on plain OGSR, with the Gunslinger scopes covered on the same level. The owner played it on 29 December and passed it, desktop Alt+Tab included. Release SHA-256 `3164bbb4c13b…`, source [5eb9085e8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/5eb9085e8f9b6e4a1a70202a57ca6186ba725f18), 1,432 CPU tests.
 
-**Limits that matter in play** — no frame generation or vendor upscalers. Native takes about 1.8 to 3 times as long per frame as R4, and large fights are about ten times slower. A light stutter every 0.6 s, in R4 too, is the first item for N9. Other levels are not qualified. R4 stays the default, and the package is private.
+**Limits that matter in play** — no frame generation or vendor upscalers. Native takes about 1.8 to 3 times as long per frame as R4, and large fights are about ten times slower. A light stutter every 0.6 s, in R4 too, is the first item for N9. Other levels are not qualified. R4 stays the default. The [public N8 build](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/n8-vanilla-20261230) was released on 30 December 2026.
 
 **Next** — pause. No migration, new repository or N9 work before the owner approves it.
 
