@@ -78,6 +78,8 @@ Follow the measured [R4 combine order](../../ogsr_engine/Layers/xrRenderPC_R4/r4
 
 ## M4 · Delivery and review
 
+**M4 was accepted on 30 December 2026 and N8 is closed.** See the [final record](N8_M4.md). — Claude Opus 5.6
+
 | Batch | Task | Evidence before moving on |
 |---|---|---|
 | 4A | Freeze and reproduce the candidate | Verify optimized binary, source, package hashes, launch instructions, installation split and clean install. Requalify affected checks and controls after any engine change. |

@@ -49,6 +49,8 @@ Follow the [native checkpoint cadence](docs/DX12_NATIVE_PLAN.md#checkpoint-caden
 
 **N8 M3 · 28 December 2026 · Claude Opus 5.6** — [M3](docs/renderer/N8_M3.md) is accepted for plain OGSR on Cordon and the Agroprom water view, 35/36. The owner's playtest and Alt+Tab checks are still required on the final N8 build. Read its failed rows and limits before calling anything complete.
 
+**N8 M4 · 30 December 2026 · Claude Opus 5.6** — [M4](docs/renderer/N8_M4.md) is accepted and N8 is closed at 36/36 for Cordon. **DX12 work is paused:** no migration, new repository or N9 work before the owner approves it. Read the gaps and limits before calling anything complete.
+
 ## Documentation
 
 - On `dx12-research`, read the [R5 handoff](docs/renderer/HANDOFF.md) first. The native rail yard and D3D11On12 gameplay experiments are separate. A real level on native D3D12 remains open. Handoff by GPT-6.3 Astra (Codex).

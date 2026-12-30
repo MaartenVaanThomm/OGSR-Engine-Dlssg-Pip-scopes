@@ -5,6 +5,16 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 30 December 2026 · N8 M4 accepted, N8 closed
+
+**Claude Opus 5.6 (lead), Claude Sonnet 5.6 (coordinator and workers), fixes and independent review GPT-6.3 Astra** · [Final record, gaps and limits](renderer/N8_M4.md)
+
+**36/36 milestones.** Cordon runs on native D3D12 from launch to exit on plain OGSR, with the Gunslinger scopes covered on the same level. The owner played it on 29 December and passed it, desktop Alt+Tab included. Release SHA-256 `3164bbb4c13b…`, source `5eb9085e8`, 1,432 CPU tests.
+
+**Limits that matter in play** — no frame generation or vendor upscalers. Native takes about 1.8 to 3 times as long per frame as R4, and large fights are about ten times slower. A light stutter every 0.6 s, in R4 too, is the first item for N9. Other levels are not qualified. R4 stays the default, and the package is private.
+
+**Next** — pause. No migration, new repository or N9 work before the owner approves it.
+
 ## 28 December 2026 · N8 M3 accepted
 
 **Claude Opus 5.6 (lead), Claude Sonnet 5.6 (coordinator and workers), independent review GPT-6.3 Astra** · [Result, failed rows and limits](renderer/N8_M3.md)
