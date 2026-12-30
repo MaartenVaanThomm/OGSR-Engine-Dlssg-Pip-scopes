@@ -93,7 +93,7 @@ At `bd2070313`, 25 sampled views passed [lighting and G-buffer checks](renderer/
 
 ### N8 · First native level
 
-Accept [one playable Cordon level](DX12_NATIVE_PLAN.md#n8) only after the entire agreed profile renders on D3D12. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n8-temporal-state-and-presentation).
+Accept [one playable Cordon level](DX12_NATIVE_PLAN.md#n8) only after the entire agreed profile renders on D3D12. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n8-temporal-state-and-presentation): passed in the mixed diagnostic mode, [open in native-only mode](renderer/N8_M4.md#failed-rows-and-gaps).
 
 - [x] Verify independent main and PiP targets, histories, motion, lens composition, TAA and post effects.
 - [x] Verify that launch through shutdown uses no 11On12 device or imported R4 image. Account for every required draw as native.
