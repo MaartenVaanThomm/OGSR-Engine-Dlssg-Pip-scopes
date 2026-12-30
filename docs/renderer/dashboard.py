@@ -21,11 +21,11 @@ def commit_count(revision):
 
 
 def inline(line):
-    """Only accept relative links to project files in the checklist."""
+    """Only accept relative links to project files and links to our release pages."""
     def link(match):
         label, path = match.groups()
         url = urljoin(DOCS, path)
-        if not url.startswith(REPO + "/blob/dx12-research/"):
+        if not url.startswith((REPO + "/blob/dx12-research/", REPO + "/releases/tag/")):
             raise ValueError(f"Unexpected tracker link {path}")
         return f'<a href="{escape(url)}">{label}</a>'
 
