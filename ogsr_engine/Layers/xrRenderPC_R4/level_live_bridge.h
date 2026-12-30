@@ -294,6 +294,7 @@ struct State {
     bool native = false;
     bool gradePresent = false;
     bool failed = false;
+    char firstFailure[128]{};
     bool collecting = false;
     bool open = false;
     bool rootCreated = false;
@@ -358,6 +359,7 @@ inline void fail(const char* token) {
     State& s = state();
     if (s.failed) return;
     s.failed = true;
+    std::snprintf(s.firstFailure, sizeof(s.firstFailure), "%s", token ? token : "unknown");
     s.collecting = false;
     // N7 M1 weather (D): any poisoned run drops the shared weather image
     // cache too, so a failed view never leaves stale sky/cloud bytes behind.

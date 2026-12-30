@@ -133,6 +133,31 @@ TEST(VkRefusedSettings, TerrainDropsOnlyWithHighTerrainLoaded)
     CHECK_EQ(run(false, false, false, drop), std::string());
 }
 
+TEST(VkRefusedSettings, EarlyTerrainDropDoesNotRetireUnevaluatedSettings)
+{
+    vk_refused::Gate gate;
+    std::string log;
+    const auto record = [&](const char* name, bool on) { log += (on ? "+" : "-") + std::string(name) + " "; };
+    gate.begin(true);
+    gate.refuse("anti_aliasing");
+    gate.finish(false, record);
+    for (const char* name : {"terrain_parallax", "terrain_parallax", "terrain_parallax_reload"})
+    {
+        gate.begin(true);
+        gate.refuse(name, true);
+        gate.finish(false, record, true);
+    }
+    CHECK(log == "+anti_aliasing +terrain_parallax +terrain_parallax_reload -terrain_parallax ");
+    log.clear();
+    gate.begin(true);
+    gate.refuse("anti_aliasing");
+    gate.finish(false, record);
+    CHECK(log == "-terrain_parallax_reload ");
+    gate.begin(true);
+    gate.finish(false, record);
+    CHECK(log == "-terrain_parallax_reload -anti_aliasing ");
+}
+
 TEST(VkRefusedSettings, FailureRowOnePerChange)
 {
     vk_refused::ChangeLog rows;

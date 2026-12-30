@@ -13,6 +13,7 @@ void DestroyVkDeviceRender(IRenderDeviceRender* device);
 namespace vk_startup
 {
 inline Options options;
+inline char collectionError[384]{}; // Shown after the frame workers have joined.
 
 inline HMODULE LoadModule()
 {

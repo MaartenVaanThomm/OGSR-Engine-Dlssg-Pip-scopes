@@ -61,6 +61,7 @@
 
 #include "../../xr_3da/fmesh.h" // MT_SKELETON_GEOMDEF_PM/ST
 #include "../../Include/level_rigid.h" // modelHash over the exact debug name
+#include "../../Include/level_shadow_pairs.h"
 #include "../../Include/level_shadow.h" // Cascade the draws join
 #include "../../Include/level_shadow_model.h" // Draw/Mesh/validateMesh
 #include "../xrRender/FBasicVisual.h" // dxRender_Visual
@@ -153,20 +154,6 @@ inline void clearCaches()
 namespace detail
 {
 
-inline bool nameEq(const char* a, const char* b) noexcept
-{
-    if (a == nullptr || b == nullptr)
-        return false;
-    return std::strcmp(a, b) == 0;
-}
-
-inline bool startsWith(const char* s, const char* prefix) noexcept
-{
-    if (s == nullptr || prefix == nullptr)
-        return false;
-    return std::strncmp(s, prefix, std::strlen(prefix)) == 0;
-}
-
 inline const char* vsName(const SPass* pass) noexcept
 {
     const SVS* vs = (pass != nullptr) ? pass->vs._get() : nullptr;
@@ -179,38 +166,6 @@ inline const char* psName(const SPass* pass) noexcept
     const SPS* ps = (pass != nullptr) ? pass->ps._get() : nullptr;
     const char* raw = (ps != nullptr) ? ps->cName.c_str() : nullptr;
     return (raw != nullptr && raw[0] != '\0') ? raw : nullptr;
-}
-
-// Exact shadow model VS match: "<base>_<0..4>" with nothing before or after.
-// The aref base is tested first: it starts with the opaque base. Suffix 0 is
-// the rigid variant (m_skinning 0 at creation), 1..4 the skinned weights.
-inline bool splitModelVs(const char* vsn, bool& cutout, uint32_t& suffix) noexcept
-{
-    static const char kOpaque[] = "shadow_direct_model";
-    static const char kAref[] = "shadow_direct_model_aref";
-    cutout = false;
-    suffix = 0;
-    if (vsn == nullptr)
-        return false;
-    const char* base = nullptr;
-    if (startsWith(vsn, kAref))
-    {
-        base = kAref;
-        cutout = true;
-    }
-    else if (startsWith(vsn, kOpaque))
-    {
-        base = kOpaque;
-    }
-    else
-    {
-        return false;
-    }
-    const size_t n = std::strlen(base);
-    if (vsn[n] != '_' || vsn[n + 1] < '0' || vsn[n + 1] > '4' || vsn[n + 2] != '\0')
-        return false;
-    suffix = static_cast<uint32_t>(vsn[n + 1] - '0');
-    return true;
 }
 
 } // namespace detail
@@ -566,19 +521,11 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
         return reject(vsn, psn, "hs_present");
     if (ds != nullptr && ds->present)
         return reject(vsn, psn, "ds_present");
-    bool cutout = false;
-    uint32_t suffix = 0;
-    if (!detail::splitModelVs(vsn, cutout, suffix))
+    const auto pair = level_shadow_pairs::classify(vsn, psn, false, false);
+    const bool cutout = pair.kind == level_shadow_pairs::Kind::ModelCutout;
+    if (!cutout && pair.kind != level_shadow_pairs::Kind::Model)
         return reject(vsn, psn, "unknown_pair");
-    if (cutout)
-    {
-        if (!detail::nameEq(psn, "shadow_direct_base_aref"))
-            return reject(vsn, psn, "unknown_pair");
-    }
-    else if (!detail::nameEq(psn, "dumb"))
-    {
-        return reject(vsn, psn, "unknown_pair");
-    }
+    const uint32_t suffix = pair.weights;
 
     level_shadow_model::Draw drawn{};
     if (!buildGeometryDraw(item, item.Matrix, cascade, ordinal, lod, object, vsn, psn,

@@ -650,7 +650,13 @@ void CRenderDevice::Run()
     g_vkLiveSuspended = false;
     g_bLoaded = FALSE;
     if (vk_game::selected)
+    {
+        // MessageBox pumps activation events. Wait until rendering and frame jobs are done.
+        if (vk_game::failed && vk_startup::collectionError[0] && !window_mode::background() &&
+            GetForegroundWindow() == m_hWnd)
+            MessageBoxA(m_hWnd, vk_startup::collectionError, "Vulkan rendering error", MB_OK | MB_ICONERROR);
         FinishVkLevelLoading();
+    }
     seqAppEnd.Process(rp_AppEnd);
 }
 

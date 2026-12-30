@@ -88,7 +88,7 @@ public:
 
     // Once per view: log(name, true) when a name appears, log(name, false) when it stops.
     // Main and PiP views share a name, so aiming in and out does not repeat its lines.
-    template <class Log> void finish(bool pip, Log&& log)
+    template <class Log> void finish(bool pip, Log&& log, bool terrainOnly = false)
     {
         const unsigned bit = pip ? 2u : 1u;
         // No PiP view since the last main view: the lens is closed, its names are over.
@@ -103,6 +103,12 @@ public:
         }
         for (auto it = active_.begin(); it != active_.end();)
         {
+            // The early terrain refusal never evaluated the other settings.
+            if (terrainOnly && it->first != "terrain_parallax" && it->first != "terrain_parallax_reload")
+            {
+                ++it;
+                continue;
+            }
             bool here = false;
             for (const char* name : now_)
                 here = here || it->first == name;

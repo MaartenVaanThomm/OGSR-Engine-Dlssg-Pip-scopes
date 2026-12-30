@@ -621,6 +621,39 @@ public:
             uvOffsets.data(), static_cast<uint32_t>(uvOffsets.size()));
     }
 
+    void finishSettings(bool pip, bool terrainOnly = false)
+    {
+        gate.finish(pip, [](const char* name, bool appeared) {
+            Msg("R5VK collect %s %s", appeared ? "NOT DRAWN" : "DRAWN AGAIN", name);
+            if (appeared && std::string_view(name) == "terrain_parallax_reload")
+                Msg("R5VK collect reload the level: its terrain shaders are still built for parallax");
+        }, terrainOnly);
+    }
+
+    // No scene packet exists yet. The ordinary drop path records the device
+    // frame so flush can still draw the HUD and the player can use the menu.
+    void refuseLoadedTerrain(bool pip, uint32_t play)
+    {
+        hasPending = false;
+        droppedView = false;
+        pending.view.frame = Device.dwFrame;
+        pending.view.pip = pip;
+        pending.view.play = play;
+        if (play == level_live::kUnavailablePlay)
+            ++preplaySubmitted;
+        const char* name = vk_refused::terrainSetting(ps_r2_ls_flags_ext.test(R2FLAGEXT_TERRAIN_PARALLAX) != 0, true);
+        gate.begin(level_interactive::enabled() && !ImmersionReplay::ReferenceActive());
+        if (refuseCondition(name, true))
+        {
+            if (reject(name))
+                Msg("! R5VK strict terrain refusal before play, stopping: %s", name);
+            vk_game::failed = true;
+            return;
+        }
+        finishSettings(pip, true);
+        dropView(name);
+    }
+
     // Packs and checks the view now, so a bad view is rejected in the collector;
     // flush() adds the UI and submits.
     bool submit(const level_view::View& source) override
@@ -645,11 +678,7 @@ public:
         gate.begin(level_interactive::enabled());
         if (const char* setting = refusedSetting(source.pip, source.play))
             return reject(setting);
-        gate.finish(source.pip, [](const char* name, bool appeared) {
-            Msg("R5VK collect %s %s", appeared ? "NOT DRAWN" : "DRAWN AGAIN", name);
-            if (appeared && std::string_view(name) == "terrain_parallax_reload")
-                Msg("R5VK collect reload the level: its terrain shaders are still built for parallax");
-        });
+        finishSettings(source.pip);
         if (const char* drop = gate.dropName())
             return dropView(drop);
         applyControl();
@@ -846,4 +875,5 @@ void VkFlushCollectFrame()
 }
 
 void VkInstallLevelBackend() { level_backend::select(backend); }
+void VkRefuseLoadedTerrain(bool pip, uint32_t play) { backend.refuseLoadedTerrain(pip, play); }
 vk_frame::Resident VkLevelResident() { return backend.resident(); }

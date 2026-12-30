@@ -21,6 +21,10 @@
 #include "level_local_bridge.h"
 #include "level_collect_load.h"
 #include "level_scope_lens.h"
+#include "../../Include/vk_game_api.h"
+#include "../../Include/vk_refused_settings.h"
+#include "../../xr_3da/vk_startup.h"
+#include "vk_level_backend.h"
 #include <cstring>
 
 void level_collect_load::updateSun(CRender& renderer) { level_lighting_bridge::updateSun(renderer, true, false); }
@@ -32,6 +36,17 @@ void CRender::EndCollectFrame()
 {
     r_main.sync(); // Render may have returned before joining Calculate's job
     cleanup_contexts();
+    // A poisoned collector never produces another picture. Stop at this
+    // frame boundary instead of leaving the last loading screen on display.
+    const auto& live = level_live_bridge::state();
+    if (live.failed && vk_game::live && !vk_game::failed)
+    {
+        vk_game::failed = true;
+        Msg("! R5VK scene collection stopped: %s", live.firstFailure);
+        std::snprintf(vk_startup::collectionError, sizeof(vk_startup::collectionError),
+            "Vulkan could not draw this level (%s). The game will close. "
+            "The game log contains the rejected draw or setting.", live.firstFailure);
+    }
 }
 
 void CRender::RenderCollect()
@@ -49,6 +64,21 @@ void CRender::RenderCollect()
 
         r_main.ensure_calculate_static();
         r_main.wait_static();
+
+        // Loaded parallax changes both terrain and shadow passes. Refuse
+        // before any harvest, including the first frame after a level load.
+        // Join the same outstanding scene jobs as the normal main walk.
+        if (vk_refused::terrainHighLoaded)
+        {
+            if (update_sectors_awaiter.valid())
+                update_sectors_awaiter.wait();
+            r_main.calculate_dynamic();
+            r_main.wait_dynamic();
+            const int play = level_lighting_bridge::renderFrameIndex();
+            VkRefuseLoadedTerrain(m_bRenderingPipScope,
+                play < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(play));
+            return;
+        }
 
         // N7 M2 sun (D) SPLIT, early half: on an armed deferred view (loading
         // or playback, boot identity skipped) join the dynamic dependencies

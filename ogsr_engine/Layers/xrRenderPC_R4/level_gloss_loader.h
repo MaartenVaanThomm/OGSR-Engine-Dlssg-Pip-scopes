@@ -67,6 +67,7 @@
 #include "../../Include/level_gloss.h"
 #include "../../Include/level_texture.h"
 #include "../../Include/vk_refused_settings.h"
+#include "../../Include/level_shadow_pairs.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/xrRender_console.h"
 #include "level_lighting_bridge.h"
@@ -277,6 +278,22 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
         if (!holder._get())
             continue;
         const Shader* shader = holder._get();
+        // The shadow pass can be visible even when the HQ surface isn't. Its
+        // VS shifts the caster down by 0.1, so it cannot use ordinary depth.
+        // Identify the loaded variant before a sun or local graph is walked.
+        if (level_backend::collecting() && !vk_refused::terrainHighLoaded) {
+            for (const auto e : {SE_R2_SHADOW, SE_R2_SHADOW_LIGHTS}) {
+                const ref_selement& shadow = shader->E[e];
+                if (!shadow._get() || shadow->passes.empty())
+                    continue;
+                const SPass* p = shadow->passes[0]._get();
+                if (p && p->vs._get() && p->ps._get() &&
+                    level_shadow_pairs::classify(p->vs->cName.c_str(), p->ps->cName.c_str(),
+                        p->hs._get() && p->hs->present, p->ds._get() && p->ds->present).kind ==
+                        level_shadow_pairs::Kind::TerrainParallax)
+                    vk_refused::terrainHighLoaded = true;
+            }
+        }
         for (uint32_t e = 0; e < 2; ++e) {
             const ref_selement& element = shader->E[e];
             if (!element._get())

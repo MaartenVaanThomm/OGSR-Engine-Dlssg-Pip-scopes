@@ -85,6 +85,7 @@
 #include <vector>
 
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
+#include "../../Include/level_shadow_pairs.h"
 #include "../../Include/level_shadow.h"
 #include "../../Include/level_shadow_layout.h" // N7 M2 D pending-singleton layout proof
 #include "../../Include/level_texture.h"
@@ -142,24 +143,15 @@ inline bool isTreeVs(const char* vsn) noexcept
 // (wind plus alpha test, cutout). Any other pair is rejected, never
 // defaulted; the caller already rejected passes with a real hull or domain
 // stage before any leaf or batch is read.
-inline bool treeKind(const char* vsn, const char* psn, level_shadow::TreeMode& kind) noexcept
+inline bool treeKind(level_shadow_pairs::Kind pair, level_shadow::TreeMode& kind) noexcept
 {
-    if (nameEq(vsn, "shadow_direct_tree") && nameEq(psn, "shadow_direct_base"))
+    switch (pair)
     {
-        kind = level_shadow::TreeMode::Trunk;
-        return true;
+    case level_shadow_pairs::Kind::Trunk: kind = level_shadow::TreeMode::Trunk; return true;
+    case level_shadow_pairs::Kind::Still: kind = level_shadow::TreeMode::Still; return true;
+    case level_shadow_pairs::Kind::Branch: kind = level_shadow::TreeMode::Branch; return true;
+    default: return false;
     }
-    if (nameEq(vsn, "shadow_direct_tree_s") && nameEq(psn, "shadow_direct_base"))
-    {
-        kind = level_shadow::TreeMode::Still;
-        return true;
-    }
-    if (nameEq(vsn, "shadow_direct_tree_aref") && nameEq(psn, "shadow_direct_base_aref"))
-    {
-        kind = level_shadow::TreeMode::Branch;
-        return true;
-    }
-    return false;
 }
 
 // Gameplay object id for shadow model draws: the same smart_cast<CObject*>
@@ -262,9 +254,9 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
         const SDS* ds = grp.pass->ds._get();
         const bool realHs = (hs != nullptr) && (hs->present);
         const bool realDs = (ds != nullptr) && (ds->present);
-        const bool opaquePair = detail::nameEq(vsn, "shadow_direct_base") && detail::nameEq(psn, "dumb");
-        const bool cutoutPair = detail::nameEq(vsn, "shadow_direct_base_aref") &&
-            detail::nameEq(psn, "shadow_direct_base_aref");
+        const auto pair = level_shadow_pairs::classify(vsn, psn, realHs, realDs);
+        const bool opaquePair = pair.kind == level_shadow_pairs::Kind::Opaque;
+        const bool cutoutPair = pair.kind == level_shadow_pairs::Kind::Cutout;
 
         for (const R_dsgraph::_NormalItem& leaf : leaves)
         {
@@ -376,7 +368,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
         for (const auto& tb : *grp.items->trees)
         {
             level_shadow::TreeMode kind = level_shadow::TreeMode::Trunk;
-            if (!detail::treeKind(vsn, psn, kind))
+            if (!detail::treeKind(pair.kind, kind))
             {
                 reject(vsn, psn, UINT32_MAX, "unknown_tree_pair");
                 return false;

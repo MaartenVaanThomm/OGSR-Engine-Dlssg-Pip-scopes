@@ -11,3 +11,5 @@ vk_frame::Resident VkLevelResident();
 // Adds the flat UI to the frame of this device frame and submits it; called
 // after the UI has drawn, before present.
 void VkFlushCollectFrame();
+// An unsupported loaded terrain variant needs a UI-only frame before the caster walk.
+void VkRefuseLoadedTerrain(bool pip, uint32_t play);
