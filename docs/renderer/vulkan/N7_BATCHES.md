@@ -1,6 +1,6 @@
 # N7 M2–M4 · Batch tracker
 
-**Author: Claude Opus 5.6 (Claude Code), Vulkan lead through 28 December · Resumption by GPT-6.3 Astra (Codex), Vulkan lead · Updated 29 December 2026**
+**Author: Claude Opus 5.6 (Claude Code), Vulkan lead through 28 December · Resumption by GPT-6.3 Astra (Codex), Vulkan lead · Updated 30 December 2026**
 
 [Plan and approval criteria](N7_PLAN.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md)
 
@@ -15,7 +15,7 @@
 | V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla run still owed in V6. Runs and scores (rev 1 and 2): `V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224`. |
 | V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae` | Final stock and torch sets passed: worst gated class 0.07% of pixels outside tolerance on any scored frame, R4 repeats identical, planted faults detected. Earlier scores FAILED (tree hemisphere, point light colour, stalker offset) and stay on record. The sky is reported, not gated. Vanilla run still owed in V6 |
 | V5 | Effects and first-person weapon (M3, and M4's comparison) | Workers A, B, C and D | Approved | frozen build C5: exe `694472c23` (`4536dca8`), module `36ff7c707` (`f624583e`); criteria revision 11 `af71b133e` | [Result and limits](N7_M3.md). Six views passed against ordinary R4, Vulkan repeats byte-identical, all planted faults detected, validation 0/0 in 29 runs. `torch` FAILED on C3 and `sun` on C4; both stay on record. Freeze checks B3 and C not met. Completes M3. M4 waits for the preview, the owner's play session and the gap list in V6. GA only. `D:\VKN7\v5c5` |
-| V6 | Preview, evidence and external review. Closes M4 | Vulkan lead | Active | `7f4296fcb` (branch `vulkan-n7-v6-c2`, not approved) | Cycle 1 failed on the held weapon. Cycle 2 has no frozen build and no scored result. Must pass on vanilla |
+| V6 | Preview, evidence and external review. Closes M4 | Vulkan lead | Active | `0c7ba03a9` (branch `vulkan-n7-v6-c2`, not approved) | Cycle 1 failed on the held weapon. Cycle 2 has no frozen build and no scored result. Must pass on vanilla |
 
 **Parallel tracks** (not batches; offscreen results earn no milestone credit):
 
@@ -28,15 +28,29 @@
 
 ## Resumed on 29 December 2026
 
-The owner resumed V6 on Cordon. Both faults below remain open. Check the resolution reset and shared DX12 fixes before building the next candidate. Prove both restarts in play before freezing. Claude Opus 5.6 takes the independent V6 review. After N7, wait for the owner's migration approval.
+The owner resumed V6 on Cordon. Prove both restarts in play before freezing. Claude Opus 5.6 takes the independent V6 review. After N7, wait for the owner's migration approval.
 
-At `35538a708` on `vulkan-n7-v6-c2`, the live reset keeps the actor's projection. The old reset could replace it with an identity matrix after the camera update. B2 now checks the actual world picture size after each restart, including the last size in each window. Both the resolution and parallax changes still need proof in play.
+At `35538a708` on `vulkan-n7-v6-c2`, the live reset keeps the actor's projection. The old reset could replace it with an identity matrix after the camera update. B2 now checks the actual world picture size after each restart, including the last size in each window. Both restart faults remain open for validation.
 
 The shared exposure header matches DX12 `ad2c45500`. Vulkan uses R4's bounded frame time for exposure in play, so the shared header tests alone say nothing about the picture after a long pause.
 
-Vulkan saves have no preview picture in N7. N8 requires both save pictures and F12 screenshots. DX12 owns the shared fix for stale save pictures. The reset build can go ahead without it. If needed, take the reviewed fix in the following build. Before N7 closes, prove that overwriting a save clears its old picture on disk and in the menu only after the new save is confirmed on disk. A failed save must keep the old picture.
+Vulkan saves have no preview picture in N7. N8 requires both save pictures and F12 screenshots. The 30 December build includes the save confirmation check from DX12 `620d4c1b8`. Before N7 closes, prove that overwriting a save clears its old picture on disk and in the menu only after the new save is confirmed on disk. A failed save must keep the old picture.
 
-Worker tasks since resumption, target 4 Codex to 1 Muse across V6. Codex 4 (GPT-6.2 Sol Medium on the DX12 changes, resize consumers and B2 checker, GPT-6.1 Terra Medium on launch and proof checks), Muse 1 (Muse Spark 1.3 Medium on the five shared reports). Two separate reviews by Claude Opus 5.6 Medium covered reset and shared fixes, then background windows.
+The worker tally since resumption is 8 Codex and 2 Muse, meeting the 4 to 1 target. GPT-6.2 Sol Medium checked the DX12 changes, resize consumers, B2 checker, static and model shader paths and source census. GPT-6.1 Terra Medium checked the launch and proof requirements and wrote the shader table tests. Muse Spark 1.3 Medium mapped five shared reports and extracted the Cordon materials. Claude Opus 5.6 Medium separately reviewed reset and shared fixes, background windows, and save completion and preview caches. The fourth review covers terrain reloads and rejected shaders.
+
+### Candidate checks on 30 December 2026
+
+GPT-6.3 Astra (Codex) built `fa5f33bec` with both restart fixes. All eight file hashes checked. The CPU suite passed 1,636 tests before the final save review edits. The engine then compiled with those edits. The Python suite ran 838 tests with 12 skipped and no failures. No new GA assumptions found.
+
+All 41 offscreen digests matched and the level upload and teardown test passed. The first windowed module test failed with `PRESENT_AFTER_WRITE`. The previous renderer DLL in the same background host failed too. The debugger showed `RTSSHooks64.dll` calling `vkCmdEndRenderPass`. Disabling the implicit Vulkan layers for one process did not remove the hook. Keep every failure on record and repeat without that hook before accepting windowed validation.
+
+In an unscored Cordon test, the world and HUD stayed visible through 2560×1440 → 1920×1080 → 1280×720 → 2560×1440. I checked the four pictures and the matching world frames 26, 507, 608 and 709. Presentation continued to frame 808 with no projection or lighting error. This short run exited with code 3 and ten validation errors from the overlay. The full B2 run is still due.
+
+Two separate diagnostics ran without validation. With a disposable slot held open for reading, the attempted overwrite failed and both the old save and picture stayed byte-identical. After a successful overwrite immediately after a video reset, the old picture disappeared from disk and the visible load dialog. I checked that the placeholder remained after loading the new slot. The world returned for 628 more frames. A second test used the paused menu's save confirmation callback, reset video, resumed after 90 seconds and quickloaded without reloading the level. It showed 268 world frames after resuming and 371 after quickload. The sampled pictures looked normal. They cannot exclude a flash between samples.
+
+A shortened part A on the same build failed. With parallax on at level load, the first shadow walk rejected `shadow_direct_terrain` with `shadow_direct_base` before the normal setting check. The loading screen remained after switching off and reloading. The game exited with code 0, so checking the exit code alone misses this failure.
+
+The offline check covered all 395 nonempty shader entries and 11,538 visual headers on vanilla Cordon. Of the 392 entries used on visuals, 366 can produce shadow passes and 26 have none. The other three belong to glows. The CPU table covers 15 drawable pairs including every skeletal suffix, plus a separate refusal for high terrain. In `0c7ba03a9`, the preview refuses loaded high terrain before the shadow walk. After review, the error dialog waits for frame workers and the settings log retains other omissions during refused frames. All 1,639 C++ tests passed. The new refusal still needs both a strict replay and an interactive reload test.
 
 ## Checkpoint: paused on 28 December 2026
 
