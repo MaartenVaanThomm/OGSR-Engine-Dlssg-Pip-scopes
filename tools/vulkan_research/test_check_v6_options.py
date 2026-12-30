@@ -43,20 +43,19 @@ INITIAL_EXTENT = f'R5VK world extent={VALUES["vid_mode"]} generation=1 serial=1'
 FIRST_RESIZE = 'R5VK world extent=1920x1080 generation=1 serial=2'
 QUIET = ('R5VK other', 1)
 SECTIONS = 'R5VK sections recorded wallmarks=1 emissive=0 equipment=1 grass=%d lods=1'
-MENU = ('R5VK flat presented dev=1 serial=1 menu=1 count=3', 0)
 DROPPED = ('R5VK flat presented dev=1 serial=1 menu=1 count=3', 1)
 
 
 def log(part, edit=None, head=HEAD, tail=TAIL):
     """A clean run of the part: every action once with its value, a presented frame every second, the level
-    restarts, and parallax_at_load's dropped view with the menu over it. edit changes the body."""
+    restarts and the named parallax omission while using ordinary terrain. edit changes the body."""
     body, grass = [], 14
     serial = 1
     if part == 'B2':
         body += [(f'{FRAME[0]} serial={serial}', 0), (INITIAL_EXTENT, 0)]
     for name, windows in check.expected(part):
         body.append((f'N7OPT entry {name}', 0))
-        dropped, commanded = False, ''
+        commanded = ''
         mode = ''
         for window in windows:
             kind, _, rest = window.partition(' ')
@@ -82,10 +81,9 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
                 body.append((f'{check.FILTER}{detail}, level has 16 -0.5; reload the level', 0))
             if name == 'grass_fraction' and '8.5' in value:
                 body.append(('R5VK collect NOT DRAWN ssfx_grass_interactive', 0))
-            if name == 'parallax_at_load' and kind == 'load':
-                dropped = not dropped
-                if dropped:
-                    body += [failed('terrain_parallax'), MENU]
+            if command == 'r_terrain_parallax_enable':
+                action = 'NOT DRAWN' if value == 'on' else 'DRAWN AGAIN'
+                body.append((f'R5VK collect {action} terrain_parallax', 0))
             for i in range(4):
                 if part == 'G':
                     body.append((SECTIONS % grass, 0))
@@ -97,7 +95,7 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
                     body.append((f'R5VK world extent={mode} generation=1 serial={serial}', 0))
                     mode = ''
                 else:
-                    body.append(DROPPED if dropped else FRAME)
+                    body.append(FRAME)
             if name == 'parallax_at_load' and kind in ('load', 'loaded'):
                 at_ = 'before_start' if kind == 'load' else 'after_upload'
                 body.append((f'N7OPT reread {name} {at_} r_terrain_parallax_enable {commanded}', 0))
@@ -226,15 +224,15 @@ class Checker(unittest.TestCase):
         self.assert_passes(log('A', lambda body: body + [('LEVELUI error incomplete_selection 0 of 3', 0)]))
         self.assert_fails(log('A'), 'exit=timeout', exit_text='timeout')
 
-    def test_allowed_drop_passes_only_with_its_name_and_entry(self):
+    def test_parallax_refusal_fails_even_with_a_visible_hud(self):
         start = 'N7OPT set parallax_at_load r_terrain_parallax_enable off'
-        self.assert_passes(log('A', after(start, failed('terrain_parallax_reload'))))
+        for token in ('terrain_parallax', 'terrain_parallax_reload'):
+            self.assert_fails(log('A', after(start, failed(token), DROPPED)), 'refused terrain')
         self.assert_fails(log('A', after(start, failed('rain'))), 'refused rain')
         for entry in ('parallax_in_play', 'height_fog_off'):
             self.assert_fails(log('A', after(f'N7OPT set {entry}', failed('terrain_parallax'))), 'refused terrain')
 
-    def test_dropped_view_without_the_menu_is_a_gap(self):
-        # The menu is presented over the dropped view until the setting is switched off, then nothing.
+    def test_silence_after_terrain_change_is_a_gap(self):
         def silent(body):
             i = at(body, 'N7OPT set parallax_at_load r_terrain_parallax_enable off')
             return body[:i + 1] + [QUIET] * 4 + body[i + 5:]
@@ -253,7 +251,8 @@ class Checker(unittest.TestCase):
         def edit(body):
             i = at(body, 'N7OPT load parallax_at_load')
             return body[:i] + [('R5VK other', 20), body[i], ('R5VK other', 20)] + body[i + 1:]
-        self.assert_fails(log('A', edit), 'no presented frame for 41')
+        # Two 20 s stalls, 1 s to upload and 1 s to present the first world frame.
+        self.assert_fails(log('A', edit), 'no presented frame for 42')
 
     def test_resize_drop_only_until_the_next_frame_after_a_size_change(self):
         row = failed('view_extent_mismatch')
@@ -277,22 +276,24 @@ class Checker(unittest.TestCase):
     def test_restart_must_upload_the_level(self):
         self.assert_fails(log('A', without('R5VK level uploaded', 'parallax_at_load')), 'no level upload')
 
-    def test_parallax_needs_a_drop_the_ui_and_the_picture_back(self):
-        def never_dropped(body):
-            body = without('R5VK collect validate', 'parallax_at_load')(body)
-            i = at(body, 'N7OPT entry parallax_at_load')
-            return body[:i] + [FRAME if line == DROPPED else line for line in body[i:]]
-        self.assert_fails(log('A', never_dropped), 'high terrain never loaded')
+    def test_parallax_needs_the_omission_and_world_on_both_loads(self):
+        for name in ('parallax_in_play', 'parallax_at_load'):
+            self.assert_fails(log('A', without('R5VK collect NOT DRAWN terrain_parallax', name)),
+                              'missing NOT DRAWN terrain_parallax')
+        self.assert_fails(log('A', without('R5VK collect DRAWN AGAIN terrain_parallax', 'parallax_at_load')),
+                          'omission off after load')
+        for load in (0, 1):
+            def lost(body):
+                j = [k for k, line in enumerate(body) if line[0].startswith('N7OPT loaded parallax_at_load')][load]
+                return body[:j + 1] + [DROPPED] * 4 + body[j + 5:]
+            self.assert_fails(log('A', lost), 'parallax_at_load: PICTURE LOST')
 
-        def no_menu(body):
-            body = without('R5VK flat presented', 'parallax_at_load')(body)
-            return body
-        self.assert_fails(log('A', no_menu), 'no UI frame presented')
-
-        def stays(body):
-            j = [k for k, line in enumerate(body) if line[0].startswith('N7OPT loaded parallax_at_load')][-1]
-            return body[:j + 2] + [DROPPED] * 4 + body[j + 6:]
-        self.assert_fails(log('A', stays), 'parallax_at_load: PICTURE LOST')
+    def test_stuck_collector_after_high_terrain_load(self):
+        def stuck(body):
+            i = at(body, 'N7OPT loaded parallax_at_load')
+            return body[:i] + [('LEVELIVE error shadow_leaf_rejected', 0)] + [
+                QUIET if row == FRAME else row for row in body[i:]]
+        self.assert_fails(log('A', stuck), 'parallax_at_load: PICTURE LOST')
 
     def test_pnv_modes_need_their_lines_and_the_picture(self):
         for mode, line in (('1', 'night_vision'), ('2', 'heat_vision')):

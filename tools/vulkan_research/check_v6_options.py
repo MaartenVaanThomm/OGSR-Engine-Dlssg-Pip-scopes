@@ -6,15 +6,15 @@ The log must hold every entry of the part in v6_options_list.txt (written by han
 makes the run), in order, each with every command, restart and restore. A change opens a window that lasts until
 the next one. A window "draws" when a world frame is presented in its second half.
 An entry is NOT EXERCISED, and the run does not pass, unless the log shows that it did what it is for: the console
-holds each commanded value; every level restart uploaded the level; parallax_at_load dropped the view (so high
-terrain was loaded), showed the UI meanwhile, drew again and kept r_terrain_parallax_enable across each restart;
+holds each commanded value; every level restart uploaded the level; parallax_at_load kept the commanded setting,
+logged the missing effect and presented world frames across both loads using ordinary terrain;
 pnv_modes drew past night and heat vision with their lines; texture_filter logged one line per change, each in
 its own command's window, and aniso 4 / bias -1 once in the log; grass_fraction logged its line; in the grass
 entries every frame of a window's second half records 0 grass batches while rs_detail is off and above 0 otherwise.
 Each B2 vid_mode restart must present the commanded extent, different from the extent before that restart.
 The night-vision key itself is not tested.
 Exit 0 only if: no entry is missing, short or NOT EXERCISED; no validation message (check_validation.py); no
-refused frame except the ones in ALLOWED_DROPS, and view_extent between a size change and the next world frame;
+refused frame except view_extent between a size change and the next world frame;
 no gap between presented frames over PLAY_GAP, or over RECOVERY from a load or vid_restart, not vid_mode (while a
 view is dropped on purpose the menu over it is the presented frame); no error line up to the end of the log;
 exactly one "N7OPT done" with no N7OPT line after it, and exit 0.
@@ -60,10 +60,6 @@ R4_PROOF = 'using native D3D11 SwapChain'
 ERROR = re.compile(r'LEVELIVE error|LEVELUI error(?! incomplete_selection 0 of 3)|! R5VK|fatal=1')
 PLAY_GAP = 3.0   # seconds; the longest gap of the preview runs A and B1 outside a drop or load was 1.7 s
 RECOVERY = 30.0  # seconds for a load or a vid_restart
-# The names the gate passes with drops=true (vk_refused::terrainRefusal; vk_level_backend.cpp refusedSetting has
-# no other), at vulkan-n7-v6-d 4447fede5. They need high terrain loaded, which only parallax_at_load does. The
-# picture must come back. Every other refusal fails; a name first seen in a run is reported, not added here.
-ALLOWED_DROPS = {'parallax_at_load': {'terrain_parallax', 'terrain_parallax_reload'}}
 
 
 LIST = Path(__file__).with_name('v6_options_list.txt')
@@ -172,7 +168,7 @@ def parse(lines):
                 window['end'] = when
             window = {'what': f'{kind} {rest}'.strip(), 'start': when, 'end': when, 'world': [], 'names': set(active),
                       'drops': set(dropping), 'errors': [], 'values': {}, 'appeared': set(), 'uploaded': False,
-                      'menu_ui': False, 'reread': {}, 'filters': [], 'grass': [],
+                      'terrain_states': set(), 'reread': {}, 'filters': [], 'grass': [],
                       'extent_before': presented_extent, 'last_extent': None}
             entries[name].append(window)
             changes_size = kind == 'set' and (rest == 'vid_restart' or rest.startswith('vid_mode '))
@@ -206,7 +202,7 @@ def parse(lines):
                 shown = when  # ends neither the restart allowance nor the wait for the new view
             else:
                 shown, recovering, dropping, resizing = when, False, set(), False
-        elif MENU_UI.search(line) and dropping and dropping <= ALLOWED_DROPS.get(entry, set()) | {RESIZED}:
+        elif MENU_UI.search(line) and dropping == {RESIZED}:
             gap(when)
             shown, recovering = when, recovering and loading
         if window is None:
@@ -216,6 +212,7 @@ def parse(lines):
         window['end'] = when
         if WORLD in line:
             window['world'].append(when)
+            window['terrain_states'].add('terrain_parallax' in active)
         if APPEAR.search(line):
             window['names'].add(APPEAR.search(line)[1])
             window['appeared'].add(APPEAR.search(line)[1])
@@ -226,7 +223,6 @@ def parse(lines):
             window['grass'].append((when, int(m[1])))
         if FILTER in line:
             window['filters'].append(line.split(FILTER, 1)[1])
-        window['menu_ui'] = window['menu_ui'] or bool(dropping and MENU_UI.search(line))
         if ERROR.search(line):
             window['errors'].append(line.strip())
     if pending:
@@ -234,7 +230,7 @@ def parse(lines):
     return [(name, entries[name]) for name in order], dones, faults
 
 
-def classify(windows, allowed=frozenset()):
+def classify(windows):
     """Returns (result, detail)."""
     names, drops, states = set(), set(), []
     for w in windows:
@@ -242,7 +238,7 @@ def classify(windows, allowed=frozenset()):
         drops |= w['drops']
         if w['errors']:
             return 'PICTURE LOST', f'{w["what"]}: {w["errors"][0]}'
-        refused = w['drops'] - allowed - {RESIZED}
+        refused = w['drops'] - {RESIZED}
         if refused:
             return 'PICTURE LOST', f'{w["what"]}: refused {", ".join(sorted(refused))}'
         if w['what'].startswith('set vid_mode '):
@@ -304,17 +300,17 @@ def unexercised(name, windows):
                     why.append(f'vid_mode {extent}: no presented extent before vid_restart')
                 elif before == extent or restart['last_extent'] != extent:
                     why.append(f'vid_mode {extent}: no presented extent change from {before} to {extent} after vid_restart')
-    if name == 'parallax_at_load':
-        if not any(w['drops'] & ALLOWED_DROPS[name] for w in windows):
-            why.append('high terrain never loaded: no terrain_parallax drop')
-        if not any(w['menu_ui'] for w in windows if w['what'].startswith('set ')):
-            why.append('no UI frame presented while the view was dropped')
+    if name in ('parallax_in_play', 'parallax_at_load'):
         wanted = ''
         for w in windows:
             kind, _, text = w['what'].partition(' ')
             if kind == 'set':
                 wanted = text.partition(' ')[2]
+                if wanted == 'on' and 'terrain_parallax' not in w['appeared']:
+                    why.append('missing NOT DRAWN terrain_parallax after enabling it')
                 continue
+            if kind == 'loaded' and w['terrain_states'] != {wanted == 'on'}:
+                why.append(f'expected world with terrain_parallax omission {wanted} after load')
             at = 'before_start' if kind == 'load' else 'after_upload'
             value, before = w['reread'].get(at, ('', ''))
             if not same(value, wanted):
@@ -354,7 +350,7 @@ def check(log_text, exit_text, part):
     seen = {name: [w['what'] for w in windows] for name, windows in entries}
     out = []
     for name, windows in entries:
-        result, detail = classify(windows, ALLOWED_DROPS.get(name, frozenset()))
+        result, detail = classify(windows)
         why = unexercised(name, windows)
         if why and result not in ('PICTURE LOST', 'not run'):
             result, detail = 'NOT EXERCISED', '; '.join(why)

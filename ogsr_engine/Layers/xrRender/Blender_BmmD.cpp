@@ -6,6 +6,7 @@
 
 #include "uber_deffer.h"
 #include "blender_BmmD.h"
+#include "../xrRenderPC_R4/level_pin_setting.h"
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -87,7 +88,9 @@ void CBlender_BmmD::LoadIni(CInifile* ini_file, LPCSTR section)
 //////////////////////////////////////////////////////////////////////////
 void CBlender_BmmD::Compile(CBlender_Compile& C)
 {
-    if (!ps_r2_ls_flags_ext.test(R2FLAGEXT_TERRAIN_PARALLAX))
+    // Interactive Vulkan reports the missing effect from the live setting.
+    // Build both surface and caster passes as low terrain without changing it.
+    if (!ps_r2_ls_flags_ext.test(R2FLAGEXT_TERRAIN_PARALLAX) || level_pin::allowed())
     {
         CompileOLD(C);
         return;

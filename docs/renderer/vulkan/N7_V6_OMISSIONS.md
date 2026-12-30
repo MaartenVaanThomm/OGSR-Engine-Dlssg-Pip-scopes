@@ -58,7 +58,7 @@ Option test: in a Vulkan run, change `r__tf_aniso` (16 to 4) and then `r__tf_mip
 | R10 | Another tracer shader (`display_tracer_shader`) |
 | R11 | Changed local shadow depth scale or bias (`depth_scale_unpinned`, `depth_bias_unpinned`) |
 
-The pass table's near-terrain parallax row still says no refusal exists; the code refuses it (`terrain_parallax`, `terrain_parallax_reload`).
+Strict comparison refuses near-terrain parallax. Interactive play uses ordinary terrain as described under R02.
 
 ## Not covered by the task
 
@@ -105,8 +105,8 @@ Sites that call `level_live_bridge::fail` or a `rejectRow` and can be reached fr
 | Case | Interactive play |
 |---|---|
 | `ssfx_height_fog off` | drawn with height fog, `NOT DRAWN height_fog_off` |
-| `r_terrain_parallax_enable on`, only low terrain loaded | drawn, `NOT DRAWN terrain_parallax` (R4 keeps the loaded shaders until a reload) |
-| high terrain loaded (setting on, or off without a reload) | view dropped (VF-4, N8 list). The level is marked at load when any near-terrain shader was built for parallax, not at the first draw, so the view is dropped by name from the first frame, also where only far terrain is visible (Claude Sonnet 5.6) |
+| `r_terrain_parallax_enable on` | Interactive Vulkan keeps the world visible using ordinary terrain, including on load. The setting is retained and logged as `NOT DRAWN terrain_parallax`. Drawing the effect remains VF-4 for N8. R4 and strict comparison keep the original shader selection. |
+| high terrain unexpectedly present | The safety check still refuses an unsupported pass before the shadow walk. In candidate `0c7ba03a9`, switching off and reloading restored the world. |
 | any dropped view | the game UI is presented over black, so the setting can be undone; one failure row per change |
 
 R04: interactive play draws a third distinct shadowed spot texture with the first and logs `NOT DRAWN local_light_cookie` once; a replay refuses (`cookie_mismatch`). N8 list: more than two cookie textures per view.
@@ -156,7 +156,11 @@ Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C,
 | What a player sees | Evidence | State |
 |---|---|---|
 | Images loaded again after leaving the view: a frame of up to 1.64 s when FOV goes 5 -> 140 | `B1` serial 354: 1.64 s frame, 198 light images uploaded, 16 ms of it copying | Cause confirmed (lead): light images already on the GPU in the model cache are uploaded again, one at a time, because `lightImages` keeps only the last rebuild's list per frame slot. A retained pool for this case is approved and built. Measured on the speed route (`cand-0d2bf18e2`): light images upload at setup (184) and on the first turn (12), 0 at later turns and zooms; longest 180-degree turn frame 47-71 ms |
-| Images needed for the first time: the same kind of long frame | Serial 83 in `A` and `B1` (1.60 s and 1.53 s, 178 images); serials 171 and 186 in the V5 install runs (lead) | The retained pool does not cover this case. No fix proposed. Open until the first-use routes A and B1 have run. _Result: to be filled_ |
+| First use of light images | Earlier serial 83 in `A` and `B1` (1.60 s and 1.53 s, 178 images), serials 171 and 186 on the V5 install | The serial 83 burst did not recur on the vanilla Cordon start after the pool change. Final A and B1 timing still needs a quiet machine. |
+
+On 28 December, the archived `82766f120` A and B1 validation logs show 70 ms and 58 ms between world presents 82 and 83. Both had zero new light images at 83. B1 without validation had a peak HUD callback interval of 225.9 ms. These are measurements from older runs with incomplete checks, not acceptance results.
+
+On 30 December, four short diagnostics without validation also had zero new light images at serial 83. The intervals at 83 were 24, 29 and 27 ms on `fa5f33bec` (short A, overwrite and quicksave) and 23 ms on `0c7ba03a9` (short A). Their largest observed in-play intervals were 61 ms after saving, 104 ms selecting the old preview, 47 ms on quicksave and 44 ms on save respectively. None of those intervals uploaded a light image. The pool had 77 images at the first level exit. Backblaze logged upload activity throughout. These are log timestamps after preplay, excluding menu pauses and loading transitions. They cannot establish display timing, cover the whole route or rule out stalls on first seeing other images. The failed reload on the older build is recorded separately.
 
 ## Lights on the held weapon (28 December 2026)
 
