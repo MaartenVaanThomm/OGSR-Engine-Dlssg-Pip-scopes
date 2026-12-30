@@ -1007,6 +1007,54 @@ u32 player_hud::motion_length(const motion_params& P, const motion_descr& M, con
     return 0;
 }
 
+// Keep the grip separation and barrel roll on distinct pivots. A lowered
+// rifle inherits these axes in its own local frame.
+static Fmatrix HipRotation(float yaw, float pitch, float roll)
+{
+    const Fvector grip{.06f,-.08f,.24f}, bore{.095f,-.055f,.36f};
+    Fmatrix turn, part;
+    Fvector point;
+    turn.rotateX(pitch);
+    part.rotateY(yaw);
+    turn.mulA_43(part);
+    turn.transform_dir(point,grip);
+    turn.c.sub(grip,point);
+    part.rotateZ(roll);
+    part.transform_dir(point,bore);
+    part.c.sub(bore,point);
+    turn.mulB_43(part);
+    return turn;
+}
+
+static Fmatrix LoweredPose(const Fmatrix& camera, const hud_item_measures& measures,
+                          const pipads::Carry& carry, float safe, float w)
+{
+    const auto& rot = measures.loweredRotation;
+    Fmatrix local, part;
+    local.rotateX(rot.x);
+    part.rotateY(rot.y);
+    local.mulA_43(part);
+    part.rotateZ(rot.z);
+    local.mulA_43(part);
+    Fquaternion start, target, rotation;
+    start.identity();
+    target.set(local).normalize();
+    rotation.slerp(start,target,w).normalize();
+    local.rotation(rotation);
+    local.c.mul(measures.loweredPosition,w);
+
+    // HUD uses the clean control basis. Follow the visible eye instead.
+    float h{}, p{};
+    camera.k.getHP(h,p);
+    Fmatrix clean, chest, inv, follow;
+    clean.setHPB(h,p,0.f);
+    chest.setHPB(h+safe*std::remainder(carry.heading-h,float(PI_MUL_2)),p+safe*(carry.pitch-p),0.f);
+    inv.invert(clean);
+    follow.mul_43(inv,chest);
+    local.mulA_43(follow);
+    return local;
+}
+
 void player_hud::update(const Fmatrix& cam_trans)
 {
     //Костыли для правильной работы системы коллизии худа. Это всё плохо и надо будет как-то переделать в будущем. Здесь два апдейта худа подряд делаются для того, чтобы менеджер
@@ -1149,7 +1197,34 @@ void player_hud::update(const Fmatrix& cam_trans)
     const bool hasPose = gun && pipads::Read(att->m_parent_hud_item,sample);
     const bool scriptFree = script_anim_part == u8(-1) && !script_anim_item_model && script_anim_offset_factor <= .001f;
     const bool classic = hasPose && sample.classic && scriptFree;
-    const float movementScale = classic ? 1.f-sample.handling.Total() : 1.f;
+    float safe = 0.f, vanillaSprint = 0.f, transition = 0.f;
+    if (need_update_collision_local && gun)
+    {
+        auto& low = gun->lowReady;
+        auto& carry = low.carry;
+        if (gun->IsHidden() || gun->IsHiding() || gun->IsShowing())
+            low.Holster(g_safe_remember != 0);
+        else if (!scriptFree)
+            low.Holster(true);
+        else if (low.Active() || carry.remaining > 0.f || carry.lowered)
+        {
+            const float dt = Device.Paused() ? 0.f : Device.fTimeDelta;
+            const float ads = pipads::Ease(gun->HasPipVisual() ? gun->PipVisual().size : gun->GetZRotatingFactor());
+            const float available = (1.f-ads)*(1.f-gun->cant.Blend());
+            safe = low.Step(gun->CanLower(),dt,gun->lowReadyTime)*available;
+            auto* owner = smart_cast<CActor*>(gun->H_Parent());
+            const bool running = (owner && (owner->get_state() & mcSprint)) || gun->GetState() == CHUDState::eSprintStart;
+            float eyeH{}, eyeP{};
+            Device.vCameraDirection.getHP(eyeH,eyeP);
+            carry.Step(low.requested,running,eyeH,eyeP,dt);
+            vanillaSprint = safe*carry.sprint;
+            if (carry.remaining > 0.f && classic)
+                transition = (1.f-carry.sprint)*sample.handling.hip;
+        }
+        else if (carry.following)
+            carry.Rest();
+    }
+    const float movementScale = classic ? 1.f-sample.handling.Total()*(1.f-vanillaSprint) : 1.f;
 
     if (need_update_collision_local)
     {
@@ -1341,6 +1416,38 @@ void player_hud::update(const Fmatrix& cam_trans)
         if (g_pip_ads_log && XrLogMode() && gun && gun->IsZoomed() && (!hasPose || !scriptFree))
             Msg("[pip_gate] f=%u id=%u enabled=%d pose=%d script_free=%d",Device.dwFrame,
                 unsigned(gun->ID()),int(adsEnabled),int(hasPose),int(scriptFree));
+        // Apply before shared stride and IK. Rotating shared head travel
+        // with the lowered gun turns a vertical step into a lateral swing.
+        const float turn = classic ? sample.handling.hip*(1.f-safe) : 0.f;
+        const bool turning = turn > 0.f && (sample.turnYaw != 0.f || sample.turnPitch != 0.f || sample.turnRoll != 0.f);
+        if (gun && scriptFree && (safe > 0.f || transition > 0.f || turning))
+        {
+            const auto& carry = gun->lowReady.carry;
+            const float lowered = safe-vanillaSprint;
+            Fmatrix local, inv, world;
+            if (safe > 0.f)
+                local = LoweredPose(cam_trans,att->m_measures,carry,safe,lowered);
+            else
+                local.identity();
+            // The same footfall as at the hip, with a slight pendulum about the lowered grip.
+            const float stride = classic ? lowered : 0.f;
+            const auto& pose = sample.pose;
+            local.mulB_43(HipRotation(
+                turn*sample.turnYaw+transition*carry.yaw.x+stride*pose.roll*4.f,
+                turn*sample.turnPitch+transition*carry.lift.x+stride*pose.pitch*2.f,
+                turn*sample.turnRoll+transition*carry.roll.x*sample.rollScale-stride*pose.yaw*5.f*sample.rollScale));
+            inv.invert(cam_trans);
+            world.mul_43(cam_trans,local);
+            world.mulB_43(inv);
+            m_transform.mulA_43(world);
+            if (!m_attached_items[1]) m_transform_2.mulA_43(world);
+            for (int i=0; i<(m_attached_items[1] ? 1 : 2); ++i)
+            {
+                if (m_transform_swayed[i]) m_transform_sway[i].mulA_43(world);
+                else m_transform_sway[i].set(world);
+                m_transform_swayed[i] = true;
+            }
+        }
         if (hasPose && scriptFree)
         {
             const auto& mount = gun->PipVisual();
@@ -1353,14 +1460,16 @@ void player_hud::update(const Fmatrix& cam_trans)
             m_transform.mulA_43(gesture);
             if (!m_attached_items[1]) m_transform_2.mulA_43(gesture);
             const float amount = pipads::PoseAmount(progress) +
-                (classic ? sample.handling.hip*clampr(g_immersion_wpn_scale,0.f,1.5f) : 0.f);
+                (classic ? (sample.handling.hip*(1.f-vanillaSprint)+sample.handling.canted)*
+                    clampr(g_immersion_wpn_scale,0.f,1.5f) : 0.f);
             auto pose = sample.pose;
             if (classic) pose.stockRoll *= 1.f-sample.handling.hip;
-            if (sample.handling.iron > 0.f)
+            const float sight = sample.handling.iron+sample.handling.canted;
+            if (sight > 0.f)
             {
                 // In full iron ADS, share the gait and rotate around the sight line.
                 // Keep the relative motion on shoulders and elbows, off the sight axis.
-                const float loose = 1.f-sample.handling.iron;
+                const float loose = 1.f-sight;
                 pose.x *= loose;
                 pose.y *= loose;
                 pose.z *= loose;
@@ -1410,7 +1519,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                     const auto& aim = sample.fireDir;
                     const auto& camera = Device.vCameraDirection;
                     const float depth = aim.dotproduct(camera);
-                    const float correctionZ = pipads::RayCorrection(ratio,depth,sample.handling.scope);
+                    const float correctionZ = (1.f-safe)*pipads::RayCorrection(ratio,depth,sample.handling.scope);
                     if (correctionZ != 0.f)
                     {
                         Fvector hudRay = aim;
@@ -1590,46 +1699,6 @@ void player_hud::update(const Fmatrix& cam_trans)
                     Device.dwFrame,progress,int(ikR),int(ikL),unsigned(anchor),pivot.x,pivot.y,pivot.z,
                     pose.x,pose.y,pose.z,pose.yaw,pose.pitch,pose.roll,error.x,error.y,error.z,
                     sample.aim.x,sample.aim.y,sample.aim.z,sample.aim.w);
-            }
-        }
-        if (gun && gun->lowReady.Active())
-        {
-            if (gun->IsHidden() || gun->IsHiding() || gun->IsShowing())
-                gun->lowReady.Holster(g_safe_remember != 0);
-            else if (!scriptFree)
-                gun->lowReady.phase = 0.f;
-            else
-            {
-                const float w = gun->lowReady.Step(gun->CanLower(),Device.Paused() ? 0.f : Device.fTimeDelta,
-                    gun->lowReadyTime) * (1.f-pipads::Ease(gun->HasPipVisual() ? gun->PipVisual().size : gun->GetZRotatingFactor()));
-                if (w > 0.f)
-                {
-                    const auto& measures = att->m_measures;
-                    const auto& rot = measures.loweredRotation;
-                    Fmatrix local, part, inv, world;
-                    local.rotateX(rot.x);
-                    part.rotateY(rot.y);
-                    local.mulA_43(part);
-                    part.rotateZ(rot.z);
-                    local.mulA_43(part);
-                    Fquaternion start, target, rotation;
-                    start.identity();
-                    target.set(local).normalize();
-                    rotation.slerp(start,target,w).normalize();
-                    local.rotation(rotation);
-                    local.c.mul(measures.loweredPosition,w);
-                    inv.invert(cam_trans);
-                    world.mul_43(cam_trans,local);
-                    world.mulB_43(inv);
-                    m_transform.mulA_43(world);
-                    if (!m_attached_items[1]) m_transform_2.mulA_43(world);
-                    for (int i=0; i<(m_attached_items[1] ? 1 : 2); ++i)
-                    {
-                        if (m_transform_swayed[i]) m_transform_sway[i].mulA_43(world);
-                        else m_transform_sway[i].set(world);
-                        m_transform_swayed[i] = true;
-                    }
-                }
             }
         }
     }

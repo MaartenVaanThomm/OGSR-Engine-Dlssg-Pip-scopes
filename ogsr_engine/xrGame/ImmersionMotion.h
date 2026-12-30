@@ -72,7 +72,6 @@ private:
         SImmersionSpring yaw;
         SImmersionSpring pitch;
         SImmersionSpring roll;
-        SImmersionSpring hipYaw, hipPitch, hipRoll;
         SImmersionSpring x;
         SImmersionSpring y;
         SImmersionSpring z;

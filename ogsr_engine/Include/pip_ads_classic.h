@@ -16,6 +16,35 @@ inline pipdlssg::StockFrame ClassicFrame(const Pose& p, float amount, float roll
                               -headRoll+(p.roll+p.stockRoll)*amount*roll);
 }
 
+// Rendered hip motion, driven by angular input only. These axes keep their
+// velocity through mouse-up and do not depend on the legacy HUD sway gate.
+struct HipTurn
+{
+    Axis yaw{}, pitch{}, roll{};
+    float horizontal{}, vertical{};
+
+    void Step(float dx, float dy, float dt, float mass, float stiffness, float damping)
+    {
+        if (!(dt > .00001f && dt <= .1f) || !std::isfinite(dx) || !std::isfinite(dy))
+        {
+            *this = {};
+            return;
+        }
+        constexpr float rad = .01745329252f;
+        const float k = -std::expm1(-dt/.018f);
+        horizontal += k*((std::clamp)(dx/dt,-14.f,14.f)-horizontal);
+        vertical += k*((std::clamp)(dy/dt,-10.f,10.f)-vertical);
+        const float speed = std::sqrt(horizontal*horizontal + vertical*vertical);
+        const float gain = .35f+.65f*Ease((speed-1.5f)/4.5f);
+        const float frequency = std::sqrt(stiffness/mass);
+        const float settle = (std::clamp)(.32f*damping,.25f,.50f);
+        yaw.Advance(gain*Bound(horizontal*.036f,5.6f*rad),24.f*frequency,settle,dt);
+        pitch.Advance(gain*Bound(vertical*.030f,4.2f*rad),24.f*frequency,settle,dt);
+        roll.Advance(-Bound(horizontal*.088f,11.5f*rad),30.f*frequency,
+            (std::clamp)(.24f*damping,.22f,.43f),dt);
+    }
+};
+
 struct ClassicRig
 {
     FollowView eye{};
@@ -32,9 +61,9 @@ struct ClassicRig
     }
 
     Pose Update(const Input& in, float dt, float heading, float pitch, float walkGain,
-                bool creep = false, float aimRate = 25.f, float aiming = 1.f)
+                bool creep = false, float aimRate = 25.f, float aiming = 1.f, float centering = 1.f)
     {
-        eye.Update(heading,pitch,dt,aimRate,aiming);
+        eye.Update(heading,pitch,dt,aimRate,aiming,centering);
         if (!in.body)
         {
             gait = {};

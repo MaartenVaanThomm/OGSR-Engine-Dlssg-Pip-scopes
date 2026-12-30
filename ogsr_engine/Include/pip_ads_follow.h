@@ -24,7 +24,7 @@ struct FollowView
     // Absolute X-Ray setHPB angles in radians. Shift along the resulting
     // right/up axes in metres. speed is the angular follow rate in 1/s.
     float heading{}, pitch{}, roll{}, x{}, y{}, speed{4.f};
-    float hipX{}, hipY{};
+    float hipX{}, hipY{}, ironX{}, ironY{};
     PupilTravel extra{};
 
     void Reset() { *this = FollowView{}; }
@@ -50,7 +50,7 @@ struct FollowView
         previousP = Wrap(previousP+dp);
     }
 
-    void Update(float aimHeading, float aimPitch, float seconds, float aimRate = 25.f, float aiming = 1.f)
+    void Update(float aimHeading, float aimPitch, float seconds, float aimRate = 25.f, float aiming = 1.f, float centering = 1.f)
     {
         if (seconds == 0.f)
             return; // Freeze the complete filter history during pause.
@@ -120,6 +120,11 @@ struct FollowView
         x = float(-.006 * side.Track(dx, responseXY));
         y = float(.0033 * lift.Track(dy, responseXY));
 
+        // Irons share the measured eye box. Only their return to the sight line is tunable.
+        const double rateIron = std::isfinite(centering) ? std::clamp(double(centering), .5, 4.) : 1.;
+        ironX = float(-.006 * ironSide.Track(dx, responseXY, true, rateIron));
+        ironY = float(.0033 * ironLift.Track(dy, responseXY, true, rateIron));
+
         // Keep the original tracking histories intact. Only the part of the
         // filtered demand outside the old +/-1 range can reach the stops.
         const auto excess = [](double t) { return t - std::clamp(t, -1., 1.); };
@@ -142,14 +147,15 @@ private:
     {
         double prior{}, goal{}, position{};
 
-        double Track(double error, double alpha, bool bounded = true)
+        double Track(double error, double alpha, bool bounded = true, double returning = 1.)
         {
             const bool sameSide = error * prior > 0.;
             if (sameSide && std::abs(error) < std::abs(prior) && position * error >= 0.)
             {
                 // Transport the offset with the closing angle. Cancel any
                 // outstanding outward travel without snapping on reversal.
-                position *= (std::max)(1. - alpha, error / prior);
+                const double retain = (std::max)(1. - alpha, error / prior);
+                position *= returning == 1. ? retain : std::pow(retain, returning);
                 goal = position;
             }
             else
@@ -228,6 +234,6 @@ private:
     double previousH{}, previousP{}, smoothH{}, smoothP{};
     double leanDemand{}, lean{}, bankDegrees{}, headRate{2.};
     Orientation eye{}, head{};
-    Offset side{}, lift{}, pupilSide{}, pupilLift{}, hipSide{}, hipLift{};
+    Offset side{}, lift{}, pupilSide{}, pupilLift{}, hipSide{}, hipLift{}, ironSide{}, ironLift{};
 };
 } // namespace pipads

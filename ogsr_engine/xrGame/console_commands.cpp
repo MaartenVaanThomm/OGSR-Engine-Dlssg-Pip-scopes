@@ -1885,6 +1885,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_safe_remember", &g_safe_remember, 0, 1);
     CMD4(CCC_Integer, "g_canted_dot", &g_canted_dot, 0, 1);
     CMD4(CCC_Float, "g_pip_ads_aim_smoothing", &g_pip_ads_aim_smoothing, 1.f, 60.f);
+    CMD4(CCC_Float, "g_iron_center_speed", &g_iron_center_speed, .5f, 4.f);
     CMD4(CCC_Float, "g_pip_ads_raise_scale", &g_pip_ads_raise_scale, .5f, 3.f);
     CMD4(CCC_Float, "g_pip_ads_lower_scale", &g_pip_ads_lower_scale, .5f, 3.f);
     CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);

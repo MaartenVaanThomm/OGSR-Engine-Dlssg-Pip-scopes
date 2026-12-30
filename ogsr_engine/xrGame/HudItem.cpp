@@ -511,7 +511,7 @@ void CHudItem::PlayAnimSprintEnd()
 
 bool CHudItem::TryPlayAnimIdle()
 {
-    if (const auto* gun = smart_cast<CWeapon*>(this); gun && (gun->lowReady.requested || gun->IsCanted()))
+    if (const auto* gun = smart_cast<CWeapon*>(this); gun && gun->IsCanted())
     {
         SprintType = false;
         return false;
@@ -790,7 +790,7 @@ void CHudItem::UpdateCollision(Fmatrix& trans)
 void CHudItem::UpdateInertion(Fmatrix& trans)
 {
     const auto* gun = smart_cast<CWeapon*>(this);
-    const float pitchWeight = gun ? 1.f-gun->cant.Blend() : 1.f;
+    const float pitchWeight = gun ? (1.f-gun->cant.Blend())*(1.f-gun->lowReady.phase) : 1.f;
     if (CImmersionMotion::IsEnabled())
     {
         inert_st_last_dir = trans.k;
@@ -1278,10 +1278,10 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             part.rotateZ(rot.z);
             target.mulA_43(part);
             target.translate_over(aim);
-            part.rotateZ(-35.f * PI / 180.f);
+            part.rotateZ(53.4f * PI / 180.f);
             target.mulA_43(part);
-            target.c.x += .040f;
-            target.c.y -= .045f;
+            target.c.x -= .0355f;
+            target.c.y -= .0422f;
 
             Fvector pos;
             pos.lerp(current_difference[0],target.c,w);

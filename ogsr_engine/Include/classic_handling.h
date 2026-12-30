@@ -1,21 +1,23 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include "pip_ads_rig.h"
 
 namespace pipads
 {
 struct Handling
 {
-    float hip{}, iron{}, scope{};
-    float Total() const { return hip + iron + scope; }
-    float Ordinary() const { return hip + iron; }
+    float hip{}, iron{}, scope{}, canted{};
+    float Total() const { return Ordinary() + scope; }
+    float Ordinary() const { return hip + iron + canted; }
 };
 
-inline Handling BlendHandling(bool useHip, bool useIron, bool useScope, float zoom)
+inline Handling BlendHandling(bool useHip, bool useIron, bool useScope, float zoom, float cant = 0.f)
 {
     const float t = (std::clamp)(zoom,0.f,1.f);
     const float a = t*t*(3.f-2.f*t);
-    return {useHip ? 1.f-a : 0.f, useIron && !useScope ? a : 0.f, useScope ? a : 0.f};
+    const float side = (1.f-a)*(std::clamp)(cant,0.f,1.f);
+    return {useHip ? 1.f-a-side : 0.f, useIron && !useScope ? a : 0.f, useScope ? a : 0.f, side};
 }
 
 inline float HudRayRatio(float worldDegrees, float hudFov)
@@ -58,20 +60,17 @@ inline float CantDispersion(float hip, float aimed)
     return hip + .60f*(aimed-hip);
 }
 
-// Independent of optical zoom. Preference lives on the item, key ownership lasts one aim.
+// Aim owns press and release. The alternate key only switches an existing aim.
 struct Cant
 {
-    bool preferred{}, active{}, direct{};
+    bool preferred{}, active{};
     float phase{};
-    void Begin(bool fromKey)
-    {
-        preferred = active = true;
-        direct = fromKey;
-    }
-    void End() { active = direct = false; }
+    bool CanSwitch(bool zoomed) const { return zoomed || active; }
+    void Begin() { preferred = active = true; }
+    void End() { active = false; }
     void Release(bool alternate, bool toggle)
     {
-        if (!toggle && active && direct == alternate) End();
+        if (!toggle && !alternate) End();
     }
     void Normal() { preferred = false; End(); }
     void Holster() { End(); phase = 0.f; }
@@ -83,13 +82,72 @@ struct Cant
     float Blend() const { return phase*phase*(3.f-2.f*phase); }
 };
 
+// Per-item follow and transition motion. This never participates in input
+// ownership, so residual oscillation after raising cannot eat a fire press.
+struct Carry
+{
+    float heading{}, pitch{}, sprint{}, remaining{};
+    bool following{}, lowered{};
+    Axis yaw{}, lift{}, roll{};
+    unsigned seed{0x71293u};
+
+    float Variation()
+    {
+        // Independent of the simulation RNG and of the number of rendered frames.
+        seed = seed*1664525u+1013904223u;
+        return .76f+.48f*float(seed >> 16)/65535.f;
+    }
+
+    void Step(bool down, bool running, float eyeH, float eyeP, float dt)
+    {
+        if (!(dt > 0.f)) return;
+        if (dt > .1f)
+        {
+            *this = {};
+            lowered = down;
+            sprint = running ? 1.f : 0.f;
+            dt = .1f;
+        }
+        const float target = running ? 1.f : 0.f;
+        sprint += (std::clamp)(target-sprint,-9.f*dt,9.f*dt);
+        // Keep the gun below the line of sight even when looking up at rest.
+        const float chest = eyeP*(eyeP > 0.f ? .22f : .58f);
+        const float lag = std::remainder(heading-eyeH,6.2831853f);
+        heading = eyeH+(following ? (std::clamp)(lag*std::exp(-9.f*dt),-.42f,.42f) : 0.f);
+        pitch = chest+(following ? (pitch-chest)*std::exp(-10.f*dt) : 0.f);
+        following = true;
+        if (down != lowered)
+        {
+            lowered = down;
+            const float direction = down ? 1.f : -1.f;
+            yaw.v += direction*.92f*Variation();
+            lift.v += direction*.78f*Variation();
+            roll.v -= direction*2.35f*Variation();
+            remaining = 1.f;
+        }
+        yaw.Advance(0.f,20.f,.38f,dt);
+        lift.Advance(0.f,22.f,.40f,dt);
+        roll.Advance(0.f,27.f,.32f,dt);
+        remaining = (std::max)(0.f,remaining-dt);
+    }
+
+    void Rest()
+    {
+        const unsigned next = seed;
+        *this = {};
+        seed = next;
+    }
+};
+
 struct LowReady
 {
+    Carry carry{};
     bool requested{};
     float phase{};
     bool Active() const { return requested || phase > 0.f; }
     void Holster(bool remember)
     {
+        carry.Rest();
         requested = remember && requested;
         phase = 0.f;
     }

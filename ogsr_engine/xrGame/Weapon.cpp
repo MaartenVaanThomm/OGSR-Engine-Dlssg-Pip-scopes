@@ -1259,6 +1259,7 @@ bool CWeapon::Action(s32 cmd, u32 flags)
         const bool start = (flags & CMD_START) != 0;
         const bool toggle = psActorFlags.is(AF_WPN_AIM_TOGGLE);
         const bool alternate = cmd == kCANTED_AIM;
+        if (alternate && !cant.CanSwitch(IsZoomed())) return true;
         if (!start && (alternate || cant.active))
         {
             cant.Release(alternate,toggle);
@@ -1268,8 +1269,6 @@ bool CWeapon::Action(s32 cmd, u32 flags)
         {
             if (toggle)
                 cant.End();
-            else
-                cant.direct = false; // RMB takes over a held alternate key
             return true;
         }
         const u32 state = GetState();
@@ -1292,7 +1291,7 @@ bool CWeapon::Action(s32 cmd, u32 flags)
                 {
                     const bool switching = IsZoomed();
                     if (switching) OnZoomOut();
-                    cant.Begin(alternate && !switching);
+                    cant.Begin();
                     if (state == eSprintStart || state == eSprintEnd)
                         SwitchState(eIdle);
                     else if (!switching && state == eIdle)

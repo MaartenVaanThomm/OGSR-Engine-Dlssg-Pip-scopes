@@ -31,6 +31,7 @@ extern float r__scope_edge_falloff;
 extern pipads::FocusSettings g_pip_focus;
 extern float g_pip_tunnel_time;
 extern float g_pip_ads_aim_smoothing;
+extern float g_iron_center_speed;
 extern float g_pip_ads_raise_scale;
 extern float g_pip_ads_lower_scale;
 
@@ -66,6 +67,7 @@ struct Sample
     bool trace{}, classic{};
     float headRoll{};
     float hipYawHold{}, hipPitchHold{};
+    float turnYaw{}, turnPitch{}, turnRoll{};
     Fvector common{}; // shared head and arm translation in HUD space
 };
 bool Read(const CHudItem* item, Sample& out);

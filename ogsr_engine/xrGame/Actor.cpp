@@ -840,7 +840,7 @@ void CActor::UpdateCL()
                 else if (pInput && !psActorFlags.is(AF_WPN_AIM_TOGGLE) && !Device.Paused())
                 {
                     // A menu can consume the release. Respect either key for the owning action.
-                    const auto action = pWeapon->cant.direct ? kCANTED_AIM : kWPN_ZOOM;
+                    constexpr auto action = kWPN_ZOOM;
                     const int primary = get_action_dik(action);
                     const auto* secondary = g_key_bindings.at(action).m_keyboard[1];
                     if (!(primary > 0 && pInput->iGetAsyncKeyState(primary)) &&

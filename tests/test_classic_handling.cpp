@@ -151,28 +151,25 @@ TEST(ClassicHandling, LowReadyIsPerItemAndOptional)
 TEST(ClassicHandling, CantKeepsOnlyThePreferredModeBetweenUses)
 {
     pipads::Cant rifle, other;
-    rifle.Begin(true);
+    CHECK(!rifle.CanSwitch(false));
+    CHECK(rifle.CanSwitch(true));
+    rifle.Begin();
     rifle.Step(.125f,.25f);
     CHECK_NEAR(rifle.Blend(),.5f,.0001f);
-    rifle.Release(false,false);
-    CHECK(rifle.active);
     rifle.Release(true,false);
-    CHECK(!rifle.active && rifle.preferred);
-    rifle.Begin(false);
-    rifle.Release(true,false);
-    CHECK(rifle.active);
+    CHECK(rifle.active && rifle.CanSwitch(false));
     rifle.Step(.5f,.25f);
     CHECK_EQ(rifle.Blend(),1.f);
     rifle.Release(false,false);
-    CHECK(!rifle.active && rifle.preferred);
-    rifle.Begin(true);
-    rifle.Release(true,true);
+    CHECK(!rifle.active && rifle.preferred && !rifle.CanSwitch(false));
+    rifle.Begin();
+    rifle.Release(false,true);
     CHECK(rifle.active);
     rifle.Holster();
     CHECK_EQ(rifle.Blend(),0.f);
-    CHECK(rifle.preferred && !rifle.active && !rifle.direct);
+    CHECK(rifle.preferred && !rifle.active && !rifle.CanSwitch(false));
     CHECK(!other.preferred);
-    rifle.Begin(false);
+    rifle.Begin();
     rifle.Normal();
     CHECK(!rifle.active && !rifle.preferred);
 }
@@ -206,4 +203,123 @@ TEST(ClassicHandling, HipFilterAttenuatesSpikesWithoutPermanentDrift)
         CHECK_EQ(x.Step(.8f,.2f),0.f);
         CHECK_EQ(x.previous,0.f);
     }
+}
+
+TEST(ClassicHandling, CantTransfersHipWeightToAdsWithoutOpticalZoom)
+{
+    const auto full = pipads::BlendHandling(true,false,true,0.f,1.f);
+    CHECK_EQ(full.hip,0.f);
+    CHECK_EQ(full.scope,0.f);
+    CHECK_EQ(full.canted,1.f);
+    CHECK_EQ(full.Ordinary(),1.f);
+    CHECK_EQ(pipads::BlendHandling(false,false,false,0.f,1.f).canted,1.f);
+    for (int i=0; i<=100; ++i)
+    {
+        const float u = float(i)*.01f;
+        const auto blend = pipads::BlendHandling(true,true,false,u,1.f-u);
+        CHECK_NEAR(blend.Total(),1.f,1.e-6f);
+        CHECK_NEAR(blend.iron+blend.canted,1.f-blend.hip,1.e-6f);
+        CHECK_EQ(blend.scope,0.f);
+    }
+}
+
+TEST(ClassicHandling, IronReturnOnlyAcceleratesTheClosingEyeOffset)
+{
+    for (int fps : {60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::FollowView normal, quick;
+        float peak = 0.f;
+        bool faster = false;
+        for (int i=0; i<fps*3; ++i)
+        {
+            const float t = (std::min)(.4f,dt*float(i));
+            normal.Update(-t,.3f*t,dt,25.f,1.f,1.f);
+            quick.Update(-t,.3f*t,dt,25.f,1.f,1.5f);
+            CHECK_EQ(normal.x,normal.ironX);
+            CHECK_EQ(normal.y,normal.ironY);
+            CHECK_EQ(quick.x,normal.x);
+            CHECK_EQ(quick.y,normal.y);
+            CHECK_EQ(quick.roll,normal.roll);
+            CHECK_EQ(quick.heading,normal.heading);
+            CHECK_EQ(quick.pitch,normal.pitch);
+            CHECK_EQ(quick.extra.x,normal.extra.x);
+            CHECK_EQ(quick.hipX,normal.hipX);
+            CHECK(std::abs(quick.ironX) <= .006001f && std::abs(quick.ironY) <= .003301f);
+            peak = (std::max)(peak,std::abs(quick.ironX));
+            if (t >= .4f && std::abs(normal.x) > .0005f && std::abs(quick.ironX) < .75f*std::abs(normal.x))
+                faster = true;
+        }
+        CHECK(peak > .005f);
+        CHECK(faster);
+        CHECK(std::abs(quick.ironX) < .00001f);
+        CHECK(std::abs(quick.ironY) < .00001f);
+    }
+}
+
+TEST(ClassicHandling, HipFlickReversesLeadAndRollAfterMouseStops)
+{
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::HipTurn turn;
+        for (int i=0; i<fps/10; ++i)
+            turn.Step(5.f*dt,0.f,dt,1.f,.65f,1.3f);
+        CHECK(turn.yaw.x > .02f && turn.roll.x < -.06f);
+        float recoilYaw = 0.f, recoilRoll = 0.f;
+        for (int i=0; i<fps*2; ++i)
+        {
+            turn.Step(0.f,0.f,dt,1.f,.65f,1.3f);
+            recoilYaw = (std::min)(recoilYaw,turn.yaw.x);
+            recoilRoll = (std::max)(recoilRoll,turn.roll.x);
+        }
+        CHECK(recoilYaw < -.01f && recoilRoll > .05f);
+        CHECK_NEAR(turn.yaw.x,0.f,.00001f);
+        CHECK_NEAR(turn.roll.x,0.f,.00001f);
+        CHECK_EQ(turn.pitch.x,0.f);
+        turn.Step(.04f,0.f,dt,1.f,1.f,1.f);
+        turn.Step(.04f,0.f,.5f,1.f,1.f,1.f);
+        CHECK_EQ(turn.yaw.x,0.f);
+        CHECK_EQ(turn.roll.v,0.f);
+    }
+}
+
+TEST(ClassicHandling, SafeLagsEyesKeepsSprintAndReboundsBothWays)
+{
+    pipads::LowReady low;
+    auto& carry = low.carry;
+    const float dt = 1.f/120.f;
+    low.Toggle(true);
+    low.Step(true,dt,.3f);
+    carry.Step(low.requested,false,3.13f,0.f,dt);
+    CHECK(carry.roll.v < 0.f && carry.yaw.v > 0.f);
+    const auto first = carry.seed;
+    carry.Step(true,false,-3.13f,1.3f,dt);
+    CHECK(carry.heading < -3.13f && carry.heading > -3.16f);
+    CHECK(carry.pitch > 0.f && carry.pitch < .1f);
+    for (int i=0; i<180; ++i)
+    {
+        low.Step(true,dt,.3f);
+        carry.Step(low.requested,true,-2.f,1.3f,dt);
+    }
+    CHECK_EQ(carry.sprint,1.f);
+    CHECK(low.requested && low.phase == 1.f);
+    CHECK(carry.pitch < .3f);
+    CHECK_EQ(carry.seed,first);
+    for (int i=0; i<30; ++i) carry.Step(true,false,-2.f,1.3f,dt);
+    CHECK_EQ(carry.sprint,0.f);
+    CHECK(low.requested);
+    low.Toggle(true);
+    carry.Step(false,false,-2.f,0.f,dt);
+    CHECK(carry.roll.v > 0.f && carry.yaw.v < 0.f);
+    CHECK(carry.seed != first);
+    for (int i=0; i<80; ++i)
+    {
+        low.Step(true,dt,.3f);
+        carry.Step(false,false,-2.f,0.f,dt);
+    }
+    CHECK(carry.remaining > 0.f);
+    CHECK(!low.RaiseForFire());
+    low.Holster(true);
+    CHECK(!carry.following && carry.remaining == 0.f && carry.roll.v == 0.f);
 }
