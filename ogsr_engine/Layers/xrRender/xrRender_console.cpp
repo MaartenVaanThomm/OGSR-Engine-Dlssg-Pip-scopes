@@ -278,6 +278,7 @@ float ps_r_water_waves{1.f}; // Waves of all waters, their height and speed: 0 -
 int ps_r_helmet_glass{1}; // The glass of the helmet on the actor's head, docs/HELMET_GLASS.md
 float ps_r_helmet_glass_power{1.f};
 float ps_r_nv_blur{2.f}; // Night vision of helmets blurs what is closer than this, m. docs/NIGHT_VISION.md
+int ps_r_nv_edge{60}; // Size of the edge of its picture that the lens wraps, %. docs/NIGHT_VISION.md
 int ps_r_helmet_tint{40}; // How far down the tint of its glass reaches, % of the screen
 float ps_r_fog_near{1.f}; // Mist around the player in the weathers with the key near_fog
 float ps_r_lamp_softness{}; // Size of lamps for the width of their shadows' edges, 0 - the old filter
@@ -1117,6 +1118,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_helmet_glass_power", &ps_r_helmet_glass_power, 0.f, 1.5f);
     CMD4(CCC_Integer, "r_helmet_tint", &ps_r_helmet_tint, 0, 100);
     CMD4(CCC_Float, "r_nv_blur", &ps_r_nv_blur, 0.f, 15.f);
+    CMD4(CCC_Integer, "r_nv_edge", &ps_r_nv_edge, 0, 150);
     CMD4(CCC_Float, "r_lamp_softness", &ps_r_lamp_softness, 0.f, 3.f);
     CMD4(CCC_Float, "r_smoke_light", &ps_r_smoke_light, 0.f, 1.f);
     CMD4(CCC_Float, "r_ssr_dry", &ps_r_ssr_dry, 0.f, 1.f);

@@ -32,7 +32,7 @@ The numbers are in `DEVICES` and `COLORS` of `helmet_nv.ps` and in `helmet_nv_li
 
 The night vision is a part of the helmet, so it has the shape of its glass (`docs/HELMET_GLASS.md`): with the tactical helmet, the Sphere and the exoskeleton it fills the visor, with other helmets and in third person it is a circle. Beyond it there is the ordinary view, much darker, with a faint shine of the picture on the edge.
 
-The lens wraps the picture along its edge (`bend`, `width`), on top of what the glass of the helmet does. The strength is close to the limit at which things near the edge would be seen twice, `2 * bend < width`.
+The lens wraps the picture along its edge (`bend`, `width`), on top of what the glass of the helmet does. The strength is close to the limit at which things near the edge would be seen twice, `2 * bend < width`, so `r_nv_edge` scales both. At 100 the edge is 0.16 of the height of the screen wide with the tactical helmet and the Sphere, 0.18 with the exoskeleton and 0.23 in the circle.
 
 Order of the passes:
 
@@ -50,3 +50,4 @@ The device is focused on the distance. What is closer than `r_nv_blur` loses sha
 |---|---|---|
 | `r_nv` | 1 | 0: the effect of the original game. Works at once, also while the night vision is on |
 | `r_nv_blur` | 2 | what is closer is blurred, 0 to 15 m, 0: nothing |
+| `r_nv_edge` | 60 | size of the edge that the lens wraps, 0 to 150 %, 0: none |

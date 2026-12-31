@@ -7,7 +7,7 @@ Texture2D s_zbuffer;
 Texture2D s_glass_edge; // The shapes of helmet_glass.ps
 
 uniform float4 nv_setup; // x - generation, y - how far it has started, 0 to 1, z - what is closer than this is blurred, m, w - kind of the helmet's glass
-uniform float4 nv_depth; // xy - from the z-buffer to metres
+uniform float4 nv_depth; // xy - from the z-buffer to metres, z - size of the edge that the lens wraps
 
 #define TACTICAL_HELMET 3
 #define EXOSKELETON 4
@@ -132,8 +132,8 @@ float4 main(p_screen I) : SV_Target
     }
 
     // The lens wraps the picture along its edge. 2 * bend < width: more would show things twice
-    const float t = saturate(1.0 - d / width);
-    float2 p = screen - n * bend * t * t;
+    const float t = saturate(1.0 - d / max(width * nv_depth.z, 1e-4));
+    float2 p = screen - n * bend * nv_depth.z * t * t;
     const float inside = visor ? smoothstep(-0.0016, 0.0016, d) * (0.5 + 0.5 * smoothstep(0.0, 0.045, d)) : smoothstep(-0.043, 0.057, d);
     const float outside = visor ? smoothstep(0.0016, -0.0016, d) : 1.0 - inside;
 

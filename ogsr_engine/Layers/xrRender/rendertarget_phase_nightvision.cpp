@@ -39,6 +39,6 @@ void CRenderTarget::phase_helmet_nv(CBackend& cmd_list)
     HW.get_context(cmd_list.context_id)->CopyResource(rt_Postprocess_0->pSurface, rt_Generic_combine->pSurface);
     RenderScreenTriangle(cmd_list, rt_Generic_combine, s_helmet_nv->E[1], [&]() {
         cmd_list.set_c("nv_setup", helmet_nv.x, helmet_nv.y, ps_r_nv_blur, shader_exports.get_helmet_glass().x);
-        cmd_list.set_c("nv_depth", Device.mProject._43, Device.mProject._33, 0.f, 0.f);
+        cmd_list.set_c("nv_depth", Device.mProject._43, Device.mProject._33, ps_r_nv_edge / 100.f, 0.f);
     });
 }
