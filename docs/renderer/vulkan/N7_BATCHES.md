@@ -1,10 +1,10 @@
 # N7 M2–M4 · Batch tracker
 
-**Author: Claude Opus 5.6 (Claude Code), Vulkan lead through 28 December · Resumption by GPT-6.3 Astra (Codex), Vulkan lead · Updated 30 December 2026**
+**Author: Claude Opus 5.6 (Claude Code), Vulkan lead through 28 December · Resumption by GPT-6.3 Astra (Codex), Vulkan lead · Updated 31 December 2026**
 
 [Plan and approval criteria](N7_PLAN.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md)
 
-**7 of 8 batches approved · Vulkan 31/36 · V6 resumed on 29 December 2026** ([checkpoint](#checkpoint-paused-on-28-december-2026))
+**7 of 8 batches complete · Vulkan 31/36 · V6 passed our tests, waiting for the owner’s playtest** ([checkpoint](#checkpoint-paused-on-28-december-2026))
 
 | Batch | Content | Owner | Status | Revision | Decision and evidence |
 |---|---|---|---|---|---|
@@ -15,7 +15,7 @@
 | V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla run still owed in V6. Runs and scores (rev 1 and 2): `V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224`. |
 | V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae` | Final stock and torch sets passed: worst gated class 0.07% of pixels outside tolerance on any scored frame, R4 repeats identical, planted faults detected. Earlier scores FAILED (tree hemisphere, point light colour, stalker offset) and stay on record. The sky is reported, not gated. Vanilla run still owed in V6 |
 | V5 | Effects and first-person weapon (M3, and M4's comparison) | Workers A, B, C and D | Approved | frozen build C5: exe `694472c23` (`4536dca8`), module `36ff7c707` (`f624583e`); criteria revision 11 `af71b133e` | [Result and limits](N7_M3.md). Six views passed against ordinary R4, Vulkan repeats byte-identical, all planted faults detected, validation 0/0 in 29 runs. `torch` FAILED on C3 and `sun` on C4; both stay on record. Freeze checks B3 and C not met. Completes M3. M4 waits for the preview, the owner's play session and the gap list in V6. GA only. `D:\VKN7\v5c5` |
-| V6 | Preview, evidence and external review. Closes M4 | Vulkan lead | Active | `51a6b2fac` (branch `vulkan-n7-v6-c2`, not approved) | Cycle 1 failed on the held weapon. Cycle 2 has no frozen build and no scored result. Must pass on vanilla |
+| V6 | Preview, evidence and independent review | Vulkan lead | Waiting for the owner's playtest | `7152f25be` on `vulkan-n7-v6-c3` | [Cycle 3 passed our tests on vanilla Cordon](#cordon-results-on-31-december-2026). Cycles 1 and 2 failed and remain on record. M4 is open. |
 
 **Parallel tracks** (not batches; offscreen results earn no milestone credit):
 
@@ -25,6 +25,17 @@
 | P2 | Offscreen particles, glass, distortion | Worker D | Finished. All passes are wired in and approved with V5 | V5 |
 
 **Statuses:** Not started · Waiting (name what for) · Active · Ready for review · Returned · Approved · Failed
+
+## Cordon results on 31 December 2026
+
+**N7 passed our tests, waiting for the owner's playtest.** The Tech Lead accepted the cycle 3 result subject to independent review. Claude Opus 5.6 reviewed the results, seals, pins, carry-over and rulings and found no blocker. GPT-6.3 Astra inspected every selected picture and recorded the failures and qualifications. The count stays at 3 of 4 N7 milestones and 31 of 36 overall. R4 remains the default.
+
+- [Comparison and rulings](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_CYCLE3_RESULTS.md). All 42 runs were sealed. All 24 Vulkan repeat frames matched exactly. All four planted faults were detected. V3, option changes, saves, the Cordon walk and the six smoke checks passed on the original build.
+- [Picture inspection](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_CYCLE3_PICTURES.md). Only weapon pixels in firing frames 995 and 1005 use the corrected R4 reference. Against the shipped R4 weapon shadow, both fail the 2% limit and tile checks. The lamp view uses shipped R4 throughout.
+- [Known gaps](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_OMISSIONS.md). No water was visible. The tests cover dry Cordon only. Scope lenses, rain, terrain parallax, F12 screenshots and save pictures are among the omissions. The plain walk peaked at 370 ms near the bunker exit. The owner still needs to check controls, menus, combat, saving and any freeze over half a second.
+- The player executable is `6893A4E0` from `51a6b2fac`. Its cycle 2 replay failed because computer uptime changed the sound clock and NPC poses in both renderers. Cycle 3 used `D8BCDD3C` with that reference-only fault fixed. Both use Vulkan DLL `2DA80038`. No interactive test ran the new clock path. The Vulkan, R4 and second Vulkan rehearsals used the player's pair.
+
+The entries below record earlier checkpoints. The results above supersede their outstanding test requests.
 
 ## Resumed on 29 December 2026
 
@@ -146,10 +157,10 @@ User decision, 23 December 2026 (relayed by the lead): intermediate N7 work (V1 
 
 | ID | File:line and revision | What fails or is assumed on vanilla | How found | Likely fix | Batch | Status |
 |---|---|---|---|---|---|---|
-| VF-1 | `ogsr_engine/Layers/xrRenderPC_R4/vk_level_textures.h:383` at `3cbf630b8` | Opens `shaders.ltx` only; vanilla has `shaders.xr` | `base1` run (`shaders_ltx_missing`) and code reading | Use DX12's loader (`level_texture_loader.h:212-214` at `d1c6ee9f0`, handles both). Do not patch the old route | V3, to be confirmed by a vanilla run | Open |
-| VF-2 | `ogsr_engine/Layers/xrRenderPC_R4/vk_static_material.h:184` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3, to be confirmed by a vanilla run | Open |
-| VF-3 | `ogsr_engine/Layers/xrRenderPC_R4/vk_model_material.h:164` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3, to be confirmed by a vanilla run | Open |
-| VF-4 | `deffer_terrain_high_flat.ps:395-398`, `ogsr_engine/Include/level_gloss.h:69-70` at `971d52659` | Not specific to vanilla. With `r_terrain_parallax_enable on` (default off, off in both installs), near terrain needs four height maps, `ssfx_terrain_pom`, `ssfx_terrain_offset` and a parallax loop that the Vulkan route lacks. With `-n7_interactive` it is accepted and stored with the wrong depth | Code reading (B) | N7: refuse the setting by name on every submit route, `-n7_interactive` included. Drawing it: N8 . The refusal is in the V6 code only and has no game proof yet. On C3, switching it on in play was fatal instead of dropping views (B3), and starting with it on was refused as `static_gloss_bind_failed` instead of `terrain_parallax` (C). `-level_deferred` needs no refusal | V6 | Open |
+| VF-1 | `ogsr_engine/Layers/xrRenderPC_R4/vk_level_textures.h:383` at `3cbf630b8` | Opens `shaders.ltx` only; vanilla has `shaders.xr` | `base1` run (`shaders_ltx_missing`) and code reading | Use DX12's loader (`level_texture_loader.h:212-214` at `d1c6ee9f0`, handles both). Do not patch the old route | V3 and V6 | Verified on vanilla through the shared loader at `level_texture_loader.h:213`. Day Vulkan loaded `shaders.xr`. The old path stays retired. |
+| VF-2 | `ogsr_engine/Layers/xrRenderPC_R4/vk_static_material.h:184` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3 and V6 | Verified on vanilla through the shared loader at `level_texture_loader.h:213`. Day Vulkan loaded `shaders.xr`. The old path stays retired. |
+| VF-3 | `ogsr_engine/Layers/xrRenderPC_R4/vk_model_material.h:164` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3 and V6 | Verified on vanilla through the shared loader at `level_texture_loader.h:213`. Day Vulkan loaded `shaders.xr`. The old path stays retired. |
+| VF-4 | `deffer_terrain_high_flat.ps:395-398`, `ogsr_engine/Include/level_gloss.h:69-70` at `971d52659` | Not specific to vanilla. With `r_terrain_parallax_enable on` (default off, off in both installs), near terrain needs four height maps, `ssfx_terrain_pom`, `ssfx_terrain_offset` and a parallax loop that the Vulkan route lacks. With `-n7_interactive` it is accepted and stored with the wrong depth | Code reading (B) | Strict runs refuse by name. Interactive play shows ordinary terrain and reports the omitted effect. | V6 | C3 failed B3 and C. Both reloads later passed on the player build. Drawing the effect remains open for N8. |
 
 ## DX12 changes to re-import at the final pin
 
@@ -187,6 +198,7 @@ Add the newest entry first, after every batch report and every lead decision. In
 
 | Date | Batch | Entry |
 |---|---|---|
+| 2026-12-31 | V6 | Technical result accepted. [Cordon results](#cordon-results-on-31-december-2026). Gemini 4 Neon reviewed the reference-only clock fix. Claude Opus 5.6 independently checked the results. GPT-6.3 Astra resolved the documentation findings. No new vanilla dependency found. N7 remains open for the owner's session. |
 | 2026-12-30 | V6 | GPT-6.3 Astra (Codex) built `fa5f33bec`, `0c7ba03a9` and `51a6b2fac`. Short diagnostics recovered the picture after resizing and after both terrain reloads. The earlier stuck and black pictures remain failed controls. Claude Opus 5.6 reviewed the changes. See [candidate evidence](#candidate-checks-on-30-december-2026). Local logs and pictures are under `D:/VKN7/V6c2/resume-29`. Both faults await clean validation. No freeze or score. |
 | 2026-12-29 | V6 | Source changes through `35538a708` include background window handling for Vulkan and R4. Review found a second camera reset on menu exit, stale cursor clipping, a transient size that could pass B2, and changes to system accessibility settings during background R4 runs. All four have source fixes. The Tech Lead accepted missing screenshots and debug window outlines for N7. CPU checks at intermediate revisions passed (1,635 C++ tests, 837 Python tests including 12 skips). The revised options checker passed 50 tests. No new GA assumptions, engine build, freeze or score. |
 | 2026-12-29 | V6 | Resumed at `7f4296fcb`. GPT-6.3 Astra (Codex) took over as Vulkan lead. No new build, vanilla result or approval. |
