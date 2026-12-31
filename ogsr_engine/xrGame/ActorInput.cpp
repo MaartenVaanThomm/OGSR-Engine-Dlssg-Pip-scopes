@@ -370,11 +370,12 @@ void CActor::IR_OnMouseMove(int dx, int dy)
         return;
     }
 
-    const bool freeLook = !m_input_external_handler && cam_Active() == cam_FirstEye() && IsFocused() &&
-        pipads::UnarmedLook(this);
-    // Keep the normal FOV ratio for binocular zoom. Ignore tool-specific
-    // inertia here so the mouse and the eye receive the same angular delta.
-    const float LookFactor = freeLook ? 1.f : GetLookFactor();
+    const float loose = !m_input_external_handler && cam_Active() == cam_FirstEye() && IsFocused() ?
+        pipads::LookWeight(this) : 0.f;
+    // Keep binocular FOV scaling. Only interpolate the gain when switching
+    // ownership, never the mouse displacement or the control direction.
+    const float gain = (loose < 1.f ? (1.f-loose)/GetLookFactor() : 0.f) +
+        loose*pipads::UnarmedSensitivity(g_unarmed_sens);
 
     extern int ps_r_3dss_pip;
     extern float ps_r_3dss_pip_zoom_sens;
@@ -383,8 +384,7 @@ void CActor::IR_OnMouseMove(int dx, int dy)
     extern float g_3dss_pip_aim_k; // [PiP okular v4] czulosc zmienia sie plynnie razem z ruchem broni do oka
     const float pip_fov = g_fov + (g_3dss_pip_fov - g_fov) * ps_r_3dss_pip_zoom_sens * g_3dss_pip_aim_k;
     const float eff_fov = (ps_r_3dss_pip && g_3dss_pip_fov > 1.f) ? pip_fov : C->f_fov;
-    float scale = (eff_fov / g_fov) * psMouseSens * psMouseSensScale / 50.f / LookFactor;
-    if (freeLook) scale *= pipads::UnarmedSensitivity(g_unarmed_sens);
+    const float scale = (eff_fov / g_fov) * psMouseSens * psMouseSensScale / 50.f * gain;
     const float beforeYaw = C->yaw, beforePitch = C->pitch;
     if (dx)
     {

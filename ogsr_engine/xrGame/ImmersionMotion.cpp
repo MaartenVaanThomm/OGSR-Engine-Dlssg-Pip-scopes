@@ -95,6 +95,7 @@ int g_hip_classic{1};
 int g_unarmed_classic{1};
 float g_unarmed_sens{1.f};
 float g_safe_height{0.f};
+pipads::HipSettings g_hip_spring{};
 int g_safe_remember{1};
 int g_safe_on_draw{0};
 int g_canted_dot{1};
@@ -139,9 +140,9 @@ struct Runtime
     u16 id{u16(-1)};
     const CHudItem* owner{};
     int mode{};
-    float yaw{}, pitch{}, pendingYaw{}, pendingPitch{};
+    float yaw{}, pitch{};
     float lastHeight{}, lastRoll{}, heightRate{}, leanRate{}, lastX{}, lastY{};
-    u32 lastContact{}, cameraTick{};
+    u32 lastContact{};
     float dx{}, dy{};
     int rawX{}, rawY{}, events{};
     Fvector position{}, velocity{}, acceleration{};
@@ -154,15 +155,38 @@ struct Runtime
 };
 static Runtime runtime;
 
-struct FreeLook
+// The camera belongs to the viewer. Changing the HUD item only resets the
+// weapon rig, never the filter, accumulated input or torso direction.
+struct ViewHistory
 {
     const CActor* owner{};
+    const CInventoryItem* tool{};
     u32 frame{u32(-1)}, tick{}, cameraTick{};
     Fvector position{};
     FollowView eye{};
+    Carry body{};
+    LookMix sensitivity{};
     float yaw{}, pitch{};
+    const CWeapon* displayed{};
+    Fvector offset{}, residual{};
+    bool presented{};
+
+    void MatchTravel(const CWeapon* gun, Fvector& travel)
+    {
+        // A newly attached rig has no previous stride. Fade just the difference
+        // in world translation, never the actual control direction or recoil.
+        if (presented && displayed != gun) residual.sub(offset,travel);
+        if (residual.square_magnitude() > .0000000001f)
+        {
+            travel.add(residual);
+            LimitTravel(Device.vCameraPosition,travel);
+        }
+        presented = true;
+        displayed = gun;
+        offset = travel;
+    }
 };
-static FreeLook unarmed;
+static ViewHistory viewer;
 
 static bool UseClassic()
 {
@@ -201,20 +225,43 @@ bool Firearm(const CWeapon* weapon)
         !smart_cast<const CWeaponBinoculars*>(weapon);
 }
 
-// Detectors can occupy the off hand while a compatible item stays active.
+static bool HandTool(CActor* actor)
+{
+    const auto* item = actor->inventory().ActiveItem();
+    if (!item) return false;
+    // CoP placeholder only. Steer the detector with the same eye in the port.
+    // if (item->BaseSlot() == DETECTOR_SLOT || actor->IsDetectorActive()) return true;
+    const auto* weapon = smart_cast<const CWeapon*>(item);
+    return item->BaseSlot() == BOLT_SLOT || (weapon &&
+        (smart_cast<const CWeaponKnife*>(weapon) || smart_cast<const CWeaponBinoculars*>(weapon)));
+}
+
 bool UnarmedLook(CActor* actor)
 {
-    auto* item = actor->inventory().ActiveItem();
+    const auto* item = actor->inventory().ActiveItem();
     if (!item) return true;
     if (!g_unarmed_classic) return false;
+    if (HandTool(actor)) return true;
     const auto* weapon = smart_cast<const CWeapon*>(item);
-    if (weapon && (smart_cast<const CWeaponKnife*>(weapon) || smart_cast<const CWeaponBinoculars*>(weapon)))
-        return true;
-    if (item->BaseSlot() == BOLT_SLOT || item->BaseSlot() == DETECTOR_SLOT)
-        return true;
-    if (weapon && (weapon->IsZoomed() || weapon->IsCanted() || weapon->GetZRotatingFactor() > .001f))
-        return false;
-    return actor->IsDetectorActive();
+    return weapon && (weapon->lowReady.requested || weapon->lowReady.stowing) &&
+        !weapon->IsZoomed() && !weapon->IsCanted();
+}
+
+float LookWeight(CActor* actor)
+{
+    if (viewer.owner == actor && viewer.sensitivity.ready && Device.dwTimeGlobal-viewer.tick <= 100u)
+        return viewer.sensitivity.Weight();
+    return UnarmedLook(actor) ? 1.f : 0.f;
+}
+
+const Carry& SafeCarry(const Carry& fallback)
+{
+    return g_unarmed_classic && viewer.frame == Device.dwFrame && viewer.body.following ? viewer.body : fallback;
+}
+
+const Carry* ToolCarry(const CHudItem* item)
+{
+    return item && viewer.frame == Device.dwFrame && viewer.tool == &item->item() ? &viewer.body : nullptr;
 }
 
 bool IronEnabled(const CWeapon* weapon)
@@ -236,18 +283,16 @@ const Fmatrix* ShotView(const CHudItem* item)
 
 void Mouse(int dx, int dy, float horizontal, float vertical)
 {
-    if (unarmed.owner)
+    if (viewer.owner)
     {
-        unarmed.yaw += horizontal;
-        unarmed.pitch += vertical;
+        viewer.yaw += horizontal;
+        viewer.pitch += vertical;
     }
     if (!runtime.owner) return;
     runtime.rawX += dx;
     runtime.rawY += dy;
     runtime.dx += horizontal;
     runtime.dy += vertical;
-    runtime.pendingYaw += horizontal;
-    runtime.pendingPitch += vertical;
     ++runtime.events;
 }
 
@@ -307,40 +352,47 @@ static Fmatrix FollowRotation(const Fmatrix& basis, const FollowView& eye, float
     return view;
 }
 
-static void PresentUnarmed(CActor* actor, bool betweenUpdates)
+static bool AdvanceView(CActor* actor, bool betweenUpdates, float heading, float elevation, float aiming)
 {
-    auto& state = unarmed;
+    auto& state = viewer;
     const auto now = Device.dwTimeGlobal;
     const auto position = actor->XFORM().c;
     if (state.owner != actor || now-state.tick > 100u || position.distance_to_sqr(state.position) > 6.25f)
     {
-        state = FreeLook{};
+        state = ViewHistory{};
         state.owner = actor;
     }
     if (!betweenUpdates) state.cameraTick = now;
-    float heading{}, elevation{};
-    Device.vCameraDirection.getHP(heading,elevation);
-    if (state.frame != Device.dwFrame)
+    if (state.frame == Device.dwFrame) return true;
+    const float fixed = ImmersionReplay::FixedDt();
+    const float dt = fixed > 0.f ? fixed : Device.fTimeDelta;
+    if (!(dt > .00001f && dt <= .1f)) { state = ViewHistory{}; return false; }
+    state.tick = now;
+    state.frame = Device.dwFrame;
+    state.position = position;
+    if (!betweenUpdates)
     {
-        const float fixed = ImmersionReplay::FixedDt();
-        const float dt = fixed > 0.f ? fixed : Device.fTimeDelta;
-        if (!(dt > .00001f && dt <= .1f)) { state = FreeLook{}; return; }
-        state.tick = now;
-        state.frame = Device.dwFrame;
-        state.position = position;
-        if (!betweenUpdates)
-        {
-            state.eye.CarryCamera(heading,elevation,-state.yaw,-state.pitch);
-            state.yaw = state.pitch = 0.f;
-        }
-        state.eye.Update(heading,elevation,dt,ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f),0.f);
+        state.eye.CarryCamera(heading,elevation,-state.yaw,-state.pitch);
+        state.yaw = state.pitch = 0.f;
     }
+    state.eye.Update(heading,elevation,dt,ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f),
+                     aiming,g_iron_center_speed);
+    state.body.Follow(state.eye.heading,state.eye.pitch,dt);
+    state.sensitivity.Step(UnarmedLook(actor),dt);
+    state.residual.mul(std::exp(-dt/.050f));
+    return true;
+}
+
+static void PresentUnarmed(float heading, float elevation)
+{
+    auto& state = viewer;
     Fmatrix basis;
     basis.set(Device.vCameraRight,Device.vCameraTop,Device.vCameraDirection,Fvector{});
     const auto view = FollowRotation(basis,state.eye,heading,elevation,1.f);
     Fvector travel;
     travel.mul(view.i,state.eye.hipX).mad(view.j,state.eye.hipY);
     LimitTravel(Device.vCameraPosition,travel);
+    state.MatchTravel(nullptr,travel);
     Device.vCameraPosition.add(travel);
     Device.vCameraDirection.set(view.k);
     Device.vCameraRight.set(view.i);
@@ -353,9 +405,8 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     auto& r = runtime;
     if (betweenUpdates)
     {
-        const bool hands = unarmed.owner == actor;
-        if ((!r.owner && !hands) || (hands ? unarmed.frame : r.frame) == Device.dwFrame || Device.Paused() ||
-            Device.dwTimeGlobal-(hands ? unarmed.cameraTick : r.cameraTick) > 100u || Device.dwPrecacheFrame) return;
+        if (viewer.owner != actor || viewer.frame == Device.dwFrame || Device.Paused() ||
+            Device.dwTimeGlobal-viewer.cameraTick > 100u || Device.dwPrecacheFrame) return;
         // Restore the clean manager pose on every intermediate frame. Starting at
         // the eye presented last frame would integrate the same offset repeatedly.
         Fmatrix clean;
@@ -371,16 +422,6 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     const bool blocked = !actor->g_Alive() || actor->Holder() || actor->IsTalking() || !g_player_hud ||
         g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
         (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver());
-    // A pistol beside the detector already shares the hip eye. Keep its shot view.
-    if (!blocked && g_immersion_motion && g_unarmed_classic && UnarmedLook(actor) && !HipEnabled(weapon) && !Device.Paused() &&
-        !Device.dwPrecacheFrame && g_player_hud->script_anim_offset_factor <= .001f)
-    {
-        if (r.owner) r = Runtime{};
-        PresentUnarmed(actor,betweenUpdates);
-        return;
-    }
-    if (unarmed.owner) unarmed = FreeLook{};
-
     const bool scope = Enabled(weapon);
     const bool iron = IronEnabled(weapon);
     const float progress = !weapon ? 0.f : (scope || iron) ? weapon->PipVisual().size : weapon->GetZRotatingFactor();
@@ -389,11 +430,30 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     const bool hip = HipEnabled(weapon);
     const float cantWeight = weapon && g_immersion_motion && g_immersion_wpn_scale > 0.f ? weapon->cant.Blend() : 0.f;
     const auto handling = BlendHandling(hip,iron,scope,progress,cantWeight);
-    if (blocked || !weapon || !weapon->HudItemData() || g_player_hud->attached_item(0) != weapon->HudItemData() ||
-        (classic && g_player_hud->script_anim_offset_factor > .001f) ||
-        (handling.Total() <= 0.f && !optical && !(iron && weapon->IsZoomed())))
+    const bool attached = !blocked && weapon && weapon->HudItemData() &&
+        g_player_hud->attached_item(0) == weapon->HudItemData();
+    const bool hands = !blocked && g_immersion_motion && g_unarmed_classic &&
+        g_player_hud->script_anim_offset_factor <= .001f &&
+        ((!hip && UnarmedLook(actor)) || (hip && !attached));
+    const bool armed = attached && (!classic || g_player_hud->script_anim_offset_factor <= .001f) &&
+        (handling.Total() > 0.f || optical || (iron && weapon->IsZoomed()));
+    if (!hands && !armed)
     {
         if (r.owner) r = Runtime{};
+        if (viewer.owner) viewer = ViewHistory{};
+        return;
+    }
+    const Fvector aim = Device.vCameraDirection;
+    float heading{}, elevation{};
+    aim.getHP(heading,elevation);
+    const float aiming = hands || !classic ? 0.f : hip ? Ease(progress)+handling.canted : 1.f;
+    if (Device.Paused() || Device.dwPrecacheFrame ||
+        !AdvanceView(actor,betweenUpdates,heading,elevation,aiming)) return;
+    viewer.tool = hands && HandTool(actor) ? active : nullptr;
+    if (hands)
+    {
+        if (r.owner) r = Runtime{};
+        PresentUnarmed(heading,elevation);
         return;
     }
 
@@ -422,10 +482,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     }
     else if (r.sample.classic != classic)
     {
-        // A legacy PiP pose may share a transition with Classic hip. Keep the look history.
-        const auto look = r.classic.eye;
         r.classic = {};
-        r.classic.eye = look;
         r.rig = {};
         r.sample = {};
         r.geometryFrame = u32(-1);
@@ -442,10 +499,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     r.sample.classic = classic;
     r.sample.handling = handling;
     r.shotView = Device.mView;
-    if (!betweenUpdates) r.cameraTick = now;
-    const Fvector aim = Device.vCameraDirection;
-    float heading{}, elevation{};
-    if (classic || hip) aim.getHP(heading,elevation);
+    r.classic.eye = viewer.eye;
     // A second scheduler invocation may publish again, but never charges another step.
     if (r.frame != Device.dwFrame && dt > .00001f && dt <= .1f && !Device.Paused())
     {
@@ -462,10 +516,10 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         if (classic && handling.hip > 0.f && weapon->lowReady.phase < 1.f)
         {
             const float mass = ComputeMassFactor(weapon);
-            const float strength = std::sqrt(mass)*ReadImmersionFloat(g_immersion_wpn_scale,1.f,0.f,2.5f);
+            const float strength = g_hip_spring.strength*std::sqrt(mass)*ReadImmersionFloat(g_immersion_wpn_scale,1.f,0.f,2.5f);
             const float bank = ReadImmersionFloat(g_immersion_wpn_roll,1.f,0.f,2.5f);
             r.turn.Step(r.dx,r.dy,dt,mass,ReadImmersionFloat(g_immersion_wpn_stiffness,1.f,.4f,2.5f),
-                ReadImmersionFloat(g_immersion_wpn_damping,1.f,.5f,1.8f));
+                ReadImmersionFloat(g_immersion_wpn_damping,1.f,.5f,1.8f),g_hip_spring);
             r.sample.turnYaw = clampr(strength*r.turn.yaw.x,-deg2rad(8.f),deg2rad(8.f));
             r.sample.turnPitch = clampr(strength*r.turn.pitch.x,-deg2rad(6.5f),deg2rad(6.5f));
             r.sample.turnRoll = clampr(strength*bank*r.turn.roll.x,-deg2rad(15.f),deg2rad(15.f));
@@ -529,12 +583,6 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         in.accelX = right.dotproduct(r.acceleration);
         in.accelZ = ahead.dotproduct(r.acceleration);
         in.mount = progress;
-        const float aimRate = ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f);
-        if ((classic || hip) && !betweenUpdates)
-        {
-            r.classic.eye.CarryCamera(heading,elevation,-r.pendingYaw,-r.pendingPitch);
-            r.pendingYaw = r.pendingPitch = 0.f;
-        }
         if (r.sample.classic)
         {
             // The stride fit already filters speed. Use the clean horizontal
@@ -544,8 +592,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
             in.forward = -s*vel.x+c*vel.z;
             // Use the same crouch distinction as the actor's collision box.
             const bool creep = in.crouch && !isActorAccelerated(flags,actor->IsZoomAimingMode());
-            r.output = r.classic.Update(in,dt,heading,elevation,g_pip_ads_walk_image,creep,
-                aimRate,hip ? Ease(progress)+handling.canted : 1.f,g_iron_center_speed);
+            r.output = r.classic.UpdatePose(in,dt,heading,elevation,g_pip_ads_walk_image,creep);
             if (optical && g_pip_ads_log && XrLogMode())
             {
                 const auto& eye = r.classic.eye;
@@ -558,7 +605,6 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         }
         else
         {
-            if (hip) r.classic.eye.Update(heading,elevation,dt,aimRate,0.f);
             r.output = r.rig.Update(in,dt);
         }
         if (optical && g_pip_ads_log && XrLogMode())
@@ -593,7 +639,6 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         r.lastX = r.output.carryX;
         r.lastY = r.output.carryY;
         r.dx = r.dy = 0.f;
-        if (!classic && !hip) r.pendingYaw = r.pendingPitch = 0.f;
         r.events = r.rawX = r.rawY = 0;
     }
     // Do not publish zero-initialised heading on a paused or stalled
@@ -669,6 +714,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     }
     if (k > 0.f || handling.hip > 0.f || ((sample.classic || cam > 0.f) && progress > 0.f))
     {
+        viewer.MatchTravel(weapon,sample.eyeOffset);
         Device.vCameraPosition.add(sample.eyeOffset);
         Device.vCameraDirection.set(view.k);
         Device.vCameraRight.set(view.i);
@@ -721,7 +767,7 @@ int CImmersionMotion::SlotForItem(const CHudItem* item) const
 void CImmersionMotion::Reset()
 {
     pipads::runtime = pipads::Runtime{};
-    pipads::unarmed = pipads::FreeLook{};
+    pipads::viewer = pipads::ViewHistory{};
     m_initialized = false;
     // R7: the hook-time anchor is intentionally left alone -- the next hook call measures the real
     // gap since the last one and re-inits on a true discontinuity (> 0.25 s).
@@ -1282,7 +1328,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float lim_z_dn = 0.038f + ((is_pip_scope ? 0.0075f : 0.014f) - 0.038f) * z;
     const float lim_z_up = 0.032f + ((is_pip_scope ? 0.0065f : 0.012f) - 0.032f) * z;
 
-    const float legacy = present ?
+    const float legacy = pipads::ToolCarry(item) ? 0.f : present ?
         1.f-(ads.classic ? ads.handling.Total() : pipads::Ease(zoom_f)) : 1.f;
     const float out_yaw = legacy * clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
     const float out_pitch = legacy * clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);

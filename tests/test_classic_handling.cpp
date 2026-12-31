@@ -497,3 +497,119 @@ TEST(ClassicHandling, GrozaSleeveMovesOnlyInsideTheFrameOrOnTheCantedRight)
     CHECK_EQ(right.y,-.08f);
     CHECK_EQ(right.z,0.f);
 }
+
+TEST(ClassicHandling, HipSpringControlsSeparateDriveAndSettling)
+{
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::HipSettings low{}, high{}, damp{}, stiff{};
+        low.sensitivity = .5f;
+        high.sensitivity = 2.f;
+        damp.damping = 1.65f;
+        stiff.stiffness = 2.f;
+        pipads::HipTurn regular, quiet, eager, heavy, fast;
+        for (int i=0; i<fps/3; ++i)
+        {
+            quiet.Step(2.f*dt,0.f,dt,1.f,1.f,1.f,low);
+            eager.Step(1.f*dt,0.f,dt,1.f,1.f,1.f,high);
+        }
+        CHECK_EQ(quiet.roll.x,0.f);
+        CHECK(eager.roll.x < -.005f);
+        regular.Step(6.f*dt,0.f,dt,1.f,1.f,1.f);
+        heavy.Step(6.f*dt,0.f,dt,1.f,1.f,1.f,damp);
+        fast.Step(6.f*dt,0.f,dt,1.f,1.f,1.f,stiff);
+        CHECK(heavy.yaw.x < regular.yaw.x);
+        CHECK(fast.yaw.x > regular.yaw.x);
+        CHECK_EQ(heavy.horizontal,regular.horizontal);
+        CHECK_EQ(fast.horizontal,regular.horizontal);
+        for (int i=0; i<fps*2; ++i)
+            heavy.Step(0.f,0.f,dt,1.f,1.f,1.f,damp);
+        CHECK_NEAR(heavy.yaw.x,0.f,.00001f);
+        CHECK_NEAR(heavy.roll.x,0.f,.00001f);
+    }
+}
+
+TEST(ClassicHandling, SwitchingItemsKeepsOneContinuousEye)
+{
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::FollowView shared, uninterrupted;
+        pipads::Carry body;
+        pipads::Input input{};
+        input.body = false;
+        for (int frame=0; frame<fps; ++frame)
+        {
+            const float h = -1.8f*float(frame)*dt;
+            const float p = .5f*float(frame)*dt;
+            uninterrupted.Update(h,p,dt,25.f,0.f);
+            shared.Update(h,p,dt,25.f,0.f);
+            body.Follow(shared.heading,shared.pitch,dt);
+            if (frame % 3 == 0) continue; // detached HUD
+            pipads::ClassicRig fresh;
+            fresh.eye = shared;
+            fresh.UpdatePose(input,dt,h,p,1.f,false);
+            CHECK_EQ(fresh.eye.heading,uninterrupted.heading);
+            CHECK_EQ(fresh.eye.pitch,uninterrupted.pitch);
+            CHECK_EQ(fresh.eye.roll,uninterrupted.roll);
+            CHECK_EQ(fresh.eye.hipX,uninterrupted.hipX);
+            if (frame > fps/2)
+            {
+                CHECK(body.heading > shared.heading);
+                CHECK(body.pitch < shared.pitch);
+            }
+        }
+    }
+}
+
+TEST(ClassicHandling, SensitivityCanReverseWithoutResetting)
+{
+    pipads::LookMix mix;
+    mix.Step(true,.016f);
+    CHECK_EQ(mix.Weight(),1.f);
+    mix.Step(false,.045f);
+    CHECK_NEAR(mix.Weight(),.5f,.00001f);
+    mix.Step(true,.015f);
+    CHECK(mix.Weight() > .5f && mix.Weight() < 1.f);
+    mix.Step(true,.05f);
+    CHECK_EQ(mix.Weight(),1.f);
+    mix.Step(false,.10f);
+    CHECK_EQ(mix.Weight(),0.f);
+}
+
+TEST(ClassicHandling, GripUsesCantClockIncludingQuickReversals)
+{
+    for (int fps : {30,60,120,240})
+    {
+        pipads::Cant cant;
+        cant.Begin();
+        float rise{}, fall{1.f}, rate{3.f};
+        const float dt = 1.f/float(fps);
+        for (int frame=0; frame<fps; ++frame)
+        {
+            if (frame == fps/8 || frame == fps/2 || frame == fps*3/4)
+            {
+                if (cant.active) cant.End(); else cant.Begin();
+                std::swap(rise,fall);
+                rate = 3.f;
+            }
+            cant.Step(dt,.25f);
+            cant.GripWeights(rise,fall,rate);
+            CHECK_NEAR(rise+fall,1.f,1.e-6f);
+            CHECK_NEAR(cant.active ? rise : fall,cant.Blend(),1.e-6f);
+            CHECK(rise >= 0.f && fall >= 0.f);
+            if (fall > .01f) CHECK(fall-rate*dt > 0.f);
+        }
+        CHECK_NEAR(cant.Blend(),0.f,1.e-5f);
+    }
+}
+
+TEST(ClassicHandling, RightSleeveOnlyUsesTheCantedModelFamily)
+{
+    CHECK_EQ(pipads::CantArmWeight("wpn_groza_hud.ogf"),1.f);
+    CHECK_EQ(pipads::CantArmWeight("wpn_l85_hud.ogf"),.90f);
+    CHECK_EQ(pipads::CantArmWeight("weapons/svu/wpn_svu_hud"),.85f);
+    CHECK_EQ(pipads::CantArmWeight("wpn_lr300_hud"),0.f);
+    CHECK_EQ(pipads::CantArmWeight("wpn_sig550_hud"),0.f);
+}

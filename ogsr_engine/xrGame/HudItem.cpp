@@ -810,7 +810,7 @@ void CHudItem::UpdateInertion(Fmatrix& trans)
         // S9: the dynamic sway below is owned by ImmersionMotion; keep the static hip-fire pitch
         // framing (looking steeply up/down) so it is not lost while the module is on. Per-item
         // opt-outs (S8) skip even this, exactly like vanilla.
-        if (HudInertionEnabled() && HudInertionAllowed())
+        if (HudInertionEnabled() && HudInertionAllowed() && !pipads::ToolCarry(this))
         {
             float pitch = angle_normalize_signed(trans.k.getP());
             pitch *= GetInertionFactor()*pitchWeight;

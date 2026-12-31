@@ -792,8 +792,32 @@ player_hud::player_hud()
     }
 }
 
+void player_hud::CantArm::Apply(IKinematics* bones) const
+{
+    const auto arm = pipads::ReadArm(bones,false,anchor);
+    pipads::SolveArm(*bones,arm,anchor,mounted,mounted,Fvector{},0.f,false,0.f,weight);
+}
+
+void player_hud::ReapplyCantArm(IKinematics* bones)
+{
+    // PlayCycle may invalidate the pose after the final HUD pass. Re-solve
+    // against the freshly evaluated bones, never the previous frame's wrist.
+    const auto* arm = static_cast<const CantArm*>(bones->GetUpdateCallbackParam());
+    if (arm && arm->frame == Device.dwFrame) arm->Apply(bones);
+}
+
+void player_hud::ClearCantArm()
+{
+    if (!m_model || m_cant_arm.frame == u32(-1)) return;
+    auto* bones = m_model->dcast_PKinematics();
+    if (bones->GetUpdateCallback() == ReapplyCantArm && bones->GetUpdateCallbackParam() == &m_cant_arm)
+        bones->Callback(nullptr,nullptr);
+    m_cant_arm.frame = u32(-1);
+}
+
 player_hud::~player_hud()
 {
+    ClearCantArm();
     if (m_model)
     {
         IRenderVisual* v = m_model->dcast_RenderVisual();
@@ -827,6 +851,7 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
 
     if (script_override_arms) return;
 
+    ClearCantArm();
     const bool b_reload = m_model != nullptr || m_model_2 != nullptr;
     if (m_model)
     {
@@ -1026,6 +1051,19 @@ static Fmatrix HipRotation(float yaw, float pitch, float roll)
     return turn;
 }
 
+static Fmatrix BodyFollow(const Fmatrix& camera, const pipads::Carry& carry, float safe)
+{
+    // HUD uses the clean control basis. Follow the visible eye instead.
+    float h{}, p{};
+    camera.k.getHP(h,p);
+    Fmatrix clean, chest, inv, follow;
+    clean.setHPB(h,p,0.f);
+    chest.setHPB(h+safe*std::remainder(carry.heading-h,float(PI_MUL_2)),p+safe*(carry.pitch-p),0.f);
+    inv.invert(clean);
+    follow.mul_43(inv,chest);
+    return follow;
+}
+
 static Fmatrix LoweredPose(const Fmatrix& camera, const hud_item_measures& measures,
                           const pipads::Carry& carry, float safe, float w)
 {
@@ -1043,16 +1081,42 @@ static Fmatrix LoweredPose(const Fmatrix& camera, const hud_item_measures& measu
     local.rotation(rotation);
     local.c.mul(measures.loweredPosition,w);
 
-    // HUD uses the clean control basis. Follow the visible eye instead.
-    float h{}, p{};
-    camera.k.getHP(h,p);
-    Fmatrix clean, chest, inv, follow;
-    clean.setHPB(h,p,0.f);
-    chest.setHPB(h+safe*std::remainder(carry.heading-h,float(PI_MUL_2)),p+safe*(carry.pitch-p),0.f);
-    inv.invert(clean);
-    follow.mul_43(inv,chest);
-    local.mulA_43(follow);
+    local.mulA_43(BodyFollow(camera,carry,safe));
     return local;
+}
+
+// Only HUDs with a separate aimed grip move the weapon anchor during cant.
+// Use the same phase as the rigid transform. Do not retime shots or reloads.
+static void SyncCantGrip(IKinematicsAnimated& model, u16 part, const player_hud_motion& aim,
+                         const pipads::Cant& cant)
+{
+    const u32 count = model.LL_PartBlendsCount(part);
+    if (count < 2) return;
+    CBlend* incoming = nullptr;
+    CBlend* outgoing = nullptr;
+    for (u32 i = 0; i < count; ++i)
+    {
+        auto* clip = model.LL_PartBlend(part,i);
+        if (!clip || clip->channel != 0) continue;
+        const bool aimed = std::any_of(aim.m_animations.begin(),aim.m_animations.end(),
+            [clip](const motion_descr& m) {
+                return m.mid.idx == clip->motionID.idx && m.mid.slot == clip->motionID.slot;
+            });
+        if (!aimed && clip->stop_at_end) return;
+        if (clip->blend_state() == CBlend::eAccrue && aimed == cant.active)
+            incoming = clip;
+        else if (clip->blend_state() == CBlend::eFalloff && aimed != cant.active)
+            outgoing = clip;
+    }
+    if (!incoming || !outgoing) return;
+    // Rapid reversals can leave an older copy of the same idle in the stack.
+    for (u32 i = 0; i < count; ++i)
+    {
+        auto* clip = model.LL_PartBlend(part,i);
+        if (clip && clip != outgoing && clip->channel == 0 && clip->blend_state() == CBlend::eFalloff)
+            clip->blendAmount = 0.f;
+    }
+    cant.GripWeights(incoming->blendAmount,outgoing->blendAmount,outgoing->blendFalloff);
 }
 
 void player_hud::update(const Fmatrix& cam_trans)
@@ -1063,7 +1127,10 @@ void player_hud::update(const Fmatrix& cam_trans)
     need_update_collision = !need_update_collision;
     bool need_update_collision_local = need_update_collision;
     if (need_update_collision)
+    {
+        ClearCantArm();
         this->update(cam_trans);
+    }
 
     Fmatrix trans = cam_trans;
     Fmatrix trans_b = cam_trans;
@@ -1258,12 +1325,39 @@ void player_hud::update(const Fmatrix& cam_trans)
     if (hasHands || script_anim_item_model)
     {
         m_model->UpdateTracks();
+        m_model_2->UpdateTracks();
+        const bool changingGrip = gun && att->m_has_separated_hands && scriptFree && !gun->IsZoomed() &&
+            !gun->IsGrenadeMode() && gun->GetState() == CHUDState::eIdle &&
+            (gun->IsCanted() ? gun->cant.phase < 1.f : gun->cant.phase > 0.f);
+        if (gun && scriptFree && !gun->IsZoomed() && gun->GetState() == CHUDState::eIdle &&
+            (changingGrip || m_cant_grip == att))
+        {
+            const bool gl = gun->IsGrenadeLauncherAttached();
+            if (att->find_motion(gl ? "anm_idle_aim_start_w_gl" : "anm_idle_aim_start"))
+            {
+                auto* aim = att->find_motion(gl ? "anm_idle_aim_w_gl" : "anm_idle_aim");
+                const char* variant = gun->IsMisfire() ? (gl ? "anm_idle_aim_jammed_w_gl" : "anm_idle_aim_jammed") :
+                    gun->GetAmmoElapsed() == 0 ? (gl ? "anm_idle_aim_empty_w_gl" : "anm_idle_aim_empty") : nullptr;
+                if (variant)
+                    if (auto* alt = att->find_motion(variant)) aim = alt;
+                if (aim)
+                {
+                    SyncCantGrip(*m_model,2,*aim,gun->cant);
+                    if (!m_attached_items[1])
+                    {
+                        SyncCantGrip(*m_model,0,*aim,gun->cant);
+                        SyncCantGrip(*m_model_2,0,*aim,gun->cant);
+                        SyncCantGrip(*m_model_2,1,*aim,gun->cant);
+                    }
+                }
+            }
+        }
+        // Keep the final endpoint for both passes, including phase zero on release.
+        if (need_update_collision_local) m_cant_grip = changingGrip ? att : nullptr;
         m_model->dcast_PKinematics()->CalculateBones_Invalidate();
         m_model->dcast_PKinematics()->CalculateBones(TRUE);
-
-        m_model_2->UpdateTracks();
         m_model_2->dcast_PKinematics()->CalculateBones_Invalidate();
-        m_model_2->dcast_PKinematics()->CalculateBones(TRUE);       
+        m_model_2->dcast_PKinematics()->CalculateBones(TRUE);
     }
 
     for (script_layer* anm : m_script_layers)
@@ -1425,25 +1519,31 @@ void player_hud::update(const Fmatrix& cam_trans)
         // with the lowered gun turns a vertical step into a lateral swing.
         const float turn = classic ? sample.handling.hip*(1.f-safe) : 0.f;
         const bool turning = turn > 0.f && (sample.turnYaw != 0.f || sample.turnPitch != 0.f || sample.turnRoll != 0.f);
-        if (gun && scriptFree && (safe > 0.f || transition > 0.f || turning))
+        const auto* tool = att && scriptFree ? pipads::ToolCarry(att->m_parent_hud_item) : nullptr;
+        if (tool || (gun && scriptFree && (safe > 0.f || transition > 0.f || turning)))
         {
-            const auto& carry = gun->lowReady.carry;
-            const float lowered = safe-vanillaSprint;
             Fmatrix local, inv, world;
-            if (safe > 0.f)
-            {
-                local = LoweredPose(cam_trans,att->m_measures,carry,safe,lowered);
-                local.c.y += lowered*pipads::SafeHeight(gun)*.01f;
-            }
+            if (tool)
+                local = BodyFollow(cam_trans,*tool,1.f);
             else
-                local.identity();
-            // The same footfall as at the hip, with a slight pendulum about the lowered grip.
-            const float stride = classic ? lowered : 0.f;
-            const auto& pose = sample.pose;
-            local.mulB_43(HipRotation(
-                turn*sample.turnYaw+transition*carry.yaw.x+stride*pose.roll*4.f,
-                turn*sample.turnPitch+transition*carry.lift.x+stride*pose.pitch*2.f,
-                turn*sample.turnRoll+transition*carry.roll.x*sample.rollScale-stride*pose.yaw*5.f*sample.rollScale));
+            {
+                const auto& carry = gun->lowReady.carry;
+                const float lowered = safe-vanillaSprint;
+                if (safe > 0.f)
+                {
+                    local = LoweredPose(cam_trans,att->m_measures,pipads::SafeCarry(carry),safe,lowered);
+                    local.c.y += lowered*pipads::SafeHeight(gun)*.01f;
+                }
+                else
+                    local.identity();
+                // The same footfall as at the hip, with a slight pendulum about the lowered grip.
+                const float stride = classic ? lowered : 0.f;
+                const auto& pose = sample.pose;
+                local.mulB_43(HipRotation(
+                    turn*sample.turnYaw+transition*carry.yaw.x+stride*pose.roll*4.f,
+                    turn*sample.turnPitch+transition*carry.lift.x+stride*pose.pitch*2.f,
+                    turn*sample.turnRoll+transition*carry.roll.x*sample.rollScale-stride*pose.yaw*5.f*sample.rollScale));
+            }
             inv.invert(cam_trans);
             world.mul_43(cam_trans,local);
             world.mulB_43(inv);
@@ -1580,14 +1680,12 @@ void player_hud::update(const Fmatrix& cam_trans)
             }
             const bool solve = g_pip_ads_ik && amount > .0001f;
             const float share = (stock.supported || (classic && g_pip_ads_stock)) ? blend : 0.f;
-            const bool groza = solve && classic && (turn > 0.f || sample.handling.canted > 0.f) &&
-                pipads::GrozaHud(att->m_visual_name.c_str());
+            const bool groza = solve && turn > 0.f && pipads::GrozaHud(att->m_visual_name.c_str());
             const float guardHip = groza ? turn : 0.f;
-            const float tuck = groza ? sample.handling.canted : 0.f;
             const float hudDegrees = psHUD_FOV <= 1.f ? Device.fFOV*psHUD_FOV : psHUD_FOV;
             const float tangent = groza ? std::tan(clampr(hudDegrees,15.f,120.f)*PI/360.f) : 0.f;
             const bool ikR = solve && right && pipads::SolveArm(*right,chainR,anchor,m_transform,torsoR,bendR,
-                classic ? .24f*share : 0.f,stock.supported,guardHip,tuck,tangent);
+                classic ? .24f*share : 0.f,stock.supported,guardHip,0.f,tangent);
             const bool ikL = solve && left && pipads::SolveArm(*left,chainL,BI_NONE,m_transform_2,torsoL,bendL,
                 .24f*share,false,guardHip,0.f,tangent);
 
@@ -1715,6 +1813,24 @@ void player_hud::update(const Fmatrix& cam_trans)
                     Device.dwFrame,progress,int(ikR),int(ikL),unsigned(anchor),pivot.x,pivot.y,pivot.z,
                     pose.x,pose.y,pose.z,pose.yaw,pose.pitch,pose.roll,error.x,error.y,error.z,
                     sample.aim.x,sample.aim.y,sample.aim.z,sample.aim.w);
+            }
+        }
+
+        // Sleeve placement follows the visible cant, even on frames without
+        // a camera sample. It cannot change the grip or the weapon anchor.
+        if (scriptFree && gun && g_pip_ads_ik && gun->cant.phase > 0.f && att->m_has_separated_hands)
+        {
+            const float weight = gun->cant.Blend()*pipads::CantArmWeight(att->m_visual_name.c_str());
+            if (weight > 0.f)
+            {
+                auto* bones = m_model->dcast_PKinematics();
+                m_cant_arm.mounted = m_transform;
+                m_cant_arm.anchor = m_ancors.empty() ? BI_NONE : m_ancors[0];
+                m_cant_arm.weight = weight;
+                m_cant_arm.frame = Device.dwFrame;
+                m_cant_arm.Apply(bones);
+                if (!bones->GetUpdateCallback())
+                    bones->Callback(ReapplyCantArm,&m_cant_arm);
             }
         }
     }

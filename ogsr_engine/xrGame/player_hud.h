@@ -475,6 +475,19 @@ public:
     const Fmatrix& XFORM() const { return m_transform; }
 
 private:
+    // Only valid for the right hand model and the current HUD frame.
+    struct CantArm
+    {
+        Fmatrix mounted;
+        u32 frame{u32(-1)};
+        u16 anchor{u16(-1)};
+        float weight{};
+        void Apply(IKinematics* bones) const;
+    } m_cant_arm;
+    const attachable_hud_item* m_cant_grip{};
+    static void ReapplyCantArm(IKinematics* bones);
+    void ClearCantArm();
+
     static void Thumb0Callback(CBoneInstance* B);
     static void Thumb01Callback(CBoneInstance* B);
     static void Thumb02Callback(CBoneInstance* B);

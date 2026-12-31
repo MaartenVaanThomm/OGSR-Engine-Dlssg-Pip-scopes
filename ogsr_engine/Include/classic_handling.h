@@ -6,6 +6,11 @@
 
 namespace pipads
 {
+struct HipSettings
+{
+    float damping{1.f}, stiffness{1.f}, sensitivity{1.f}, strength{1.f};
+};
+
 struct Handling
 {
     float hip{}, iron{}, scope{}, canted{};
@@ -25,6 +30,24 @@ inline float UnarmedSensitivity(float scale)
 {
     return std::isfinite(scale) ? (std::clamp)(scale,.25f,3.f) : 1.f;
 }
+
+// Crossfade sensitivity, not mouse samples. A mid-transition reversal
+// continues from the same gain without adding input latency.
+struct LookMix
+{
+    float phase{};
+    bool ready{};
+
+    void Step(bool freeLook, float dt)
+    {
+        const float target = freeLook ? 1.f : 0.f;
+        const float span = (std::max)(dt,0.f)/.09f;
+        phase = ready ? phase+(std::clamp)(target-phase,-span,span) : target;
+        ready = true;
+    }
+
+    float Weight() const { return Ease(phase); }
+};
 
 inline float HudRayRatio(float worldDegrees, float hudFov)
 {
@@ -64,6 +87,14 @@ struct HipFilter
 inline bool GrozaHud(std::string_view visual)
 {
     return visual.find("wpn_groza_hud") != std::string_view::npos;
+}
+
+inline float CantArmWeight(std::string_view visual)
+{
+    if (GrozaHud(visual)) return 1.f;
+    if (visual.find("wpn_l85_hud") != std::string_view::npos) return .90f;
+    if (visual.find("wpn_svu_hud") != std::string_view::npos) return .85f;
+    return 0.f;
 }
 
 // Camera-relative positions in metres. Only move a sleeve when its upper
@@ -140,6 +171,18 @@ struct Cant
         phase = (std::clamp)(phase + (active ? delta : -delta),0.f,1.f);
     }
     float Blend() const { return phase*phase*(3.f-2.f*phase); }
+
+    // Only the two weights are synchronised. Clip time and event markers
+    // continue at their native rate. A reversal swaps the clip roles.
+    void GripWeights(float& incoming, float& outgoing, float& falloff) const
+    {
+        const float aimed = Blend();
+        incoming = active ? aimed : 1.f-aimed;
+        outgoing = 1.f-incoming;
+        // A native fade must not delete the outgoing clip before the next
+        // sample near the slow end of the curve. PlayCycle resets its rate.
+        falloff = (std::min)(falloff,(std::max)(.1f,4.f*outgoing));
+    }
 };
 
 // Per-item follow and transition motion. This never participates in input
@@ -166,6 +209,16 @@ struct Carry
         return t*t*(2.f-t);
     }
 
+    void Follow(float eyeH, float eyeP, float dt)
+    {
+        // Keep the gun below the line of sight even when looking up at rest.
+        const float chest = eyeP*(eyeP > 0.f ? .22f : .58f);
+        const float lag = std::remainder(heading-eyeH,6.2831853f);
+        heading = eyeH+(following ? (std::clamp)(lag*std::exp(-9.f*dt),-.42f,.42f) : 0.f);
+        pitch = chest+(following ? (pitch-chest)*std::exp(-10.f*dt) : 0.f);
+        following = true;
+    }
+
     void Step(bool down, float sprintWeight, float eyeH, float eyeP, float dt)
     {
         if (!(dt > 0.f)) return;
@@ -178,12 +231,7 @@ struct Carry
         }
         const float target = Unit(sprintWeight);
         sprint += (std::clamp)(target-sprint,-9.f*dt,9.f*dt);
-        // Keep the gun below the line of sight even when looking up at rest.
-        const float chest = eyeP*(eyeP > 0.f ? .22f : .58f);
-        const float lag = std::remainder(heading-eyeH,6.2831853f);
-        heading = eyeH+(following ? (std::clamp)(lag*std::exp(-9.f*dt),-.42f,.42f) : 0.f);
-        pitch = chest+(following ? (pitch-chest)*std::exp(-10.f*dt) : 0.f);
-        following = true;
+        Follow(eyeH,eyeP,dt);
         if (down != lowered)
         {
             lowered = down;

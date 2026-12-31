@@ -1,5 +1,5 @@
 #pragma once
-#include "pip_ads_rig.h"
+#include "classic_handling.h"
 #include "pip_ads_follow.h"
 #include "pip_ads_stride.h"
 
@@ -23,7 +23,8 @@ struct HipTurn
     Axis yaw{}, pitch{}, roll{};
     float horizontal{}, vertical{};
 
-    void Step(float dx, float dy, float dt, float mass, float stiffness, float damping)
+    void Step(float dx, float dy, float dt, float mass, float stiffness, float damping,
+              const HipSettings& settings = {})
     {
         if (!(dt > .00001f && dt <= .1f) || !std::isfinite(dx) || !std::isfinite(dy))
         {
@@ -34,19 +35,19 @@ struct HipTurn
         const float k = -std::expm1(-dt/.018f);
         horizontal += k*((std::clamp)(dx/dt,-14.f,14.f)-horizontal);
         vertical += k*((std::clamp)(dy/dt,-10.f,10.f)-vertical);
-        const float speed = std::sqrt(horizontal*horizontal + vertical*vertical);
+        const float speed = settings.sensitivity*std::sqrt(horizontal*horizontal + vertical*vertical);
         // Gate only the drive. A flick still rings down after the mouse stops.
         // At small speeds even an abrupt change of direction must stay quiet.
         const float trigger = Ease((speed-1.35f)/1.15f);
         const float gain = trigger*(.35f+.65f*Ease((speed-1.5f)/4.5f));
-        const float frequency = std::sqrt(stiffness/mass);
+        const float frequency = std::sqrt(stiffness*settings.stiffness/mass);
         // Keep a small counterturn after a hard stop, without a second swing.
         // Heavier items take longer to move. The eye never sees this spring.
-        const float settle = (std::clamp)(.52f+.13f*damping,.55f,.88f);
+        const float settle = settings.damping*(std::clamp)(.52f+.13f*damping,.55f,.88f);
         yaw.Advance(gain*Bound(horizontal*.027f,4.2f*rad),22.f*frequency,settle,dt);
         pitch.Advance(gain*Bound(vertical*.022f,3.2f*rad),22.f*frequency,settle,dt);
         roll.Advance(-trigger*Bound(horizontal*.044f,6.4f*rad),25.f*frequency,
-            (std::clamp)(.47f+.14f*damping,.52f,.86f),dt);
+            settings.damping*(std::clamp)(.47f+.14f*damping,.52f,.86f),dt);
     }
 };
 
@@ -69,6 +70,12 @@ struct ClassicRig
                 bool creep = false, float aimRate = 25.f, float aiming = 1.f, float centering = 1.f)
     {
         eye.Update(heading,pitch,dt,aimRate,aiming,centering);
+        return UpdatePose(in,dt,heading,pitch,walkGain,creep);
+    }
+
+    // The local actor has already stepped the eye, even on frames without an item.
+    Pose UpdatePose(const Input& in, float dt, float heading, float pitch, float walkGain, bool creep)
+    {
         if (!in.body)
         {
             gait = {};
