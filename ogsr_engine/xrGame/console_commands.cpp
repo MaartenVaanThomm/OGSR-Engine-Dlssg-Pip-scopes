@@ -3,6 +3,8 @@
 #include "../xr_3da/xr_ioc_cmd.h"
 #include "../xr_3da/CustomHUD.h"
 #include "ai_stealth.h"
+#include "Inventory.h"
+#include "Torch.h"
 #include "../xr_3da/FDemoRecord.h"
 #include "../xr_3da/FDemoPlay.h"
 #include "xrMessages.h"
@@ -1053,6 +1055,22 @@ public:
     // }
 };
 #endif
+
+extern int r_nv;
+
+// The night vision that is on changes at once
+class CCC_NightVision : public CCC_Integer
+{
+public:
+    CCC_NightVision(LPCSTR N) : CCC_Integer(N, &r_nv, 0, 1) {}
+    void Execute(LPCSTR args) override
+    {
+        CCC_Integer::Execute(args);
+        const auto torch = g_actor ? smart_cast<CTorch*>(g_actor->inventory().ItemFromSlot(TORCH_SLOT)) : nullptr;
+        if (torch && torch->GetNightVisionStatus() && torch->GetNightVision())
+            torch->GetNightVision()->Restart();
+    }
+};
 
 class CCC_PHIterations : public CCC_Integer
 {
@@ -2435,6 +2453,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_ai_witness", &g_ai_witness, 0, 1);
     CMD4(CCC_Integer, "g_ai_quests", &g_ai_quests, 0, 1);
     CMD1(CCC_LocalPropsStats, "local_props_stats");
+    CMD1(CCC_NightVision, "r_nv");
     CMD4(CCC_Integer, "g_shells_3d", &g_shells_3d, 0, 1);
     CMD4(CCC_Integer, "g_shells_3d_npc", &g_shells_3d_npc, 0, 1);
     CMD4(CCC_Float, "g_shells_3d_npc_dist", &g_shells_3d_npc_dist, 0.f, 200.f);

@@ -398,6 +398,7 @@ class ShExports final
     Fvector pda_params{}, actor_params{}, actor_params2{}, laser_params{};
     Fvector4 dof_params{};
     Fvector2 helmet_glass{}; // The helmet on the actor's head: x - kind of its glass, 0 - none, y - condition. docs/HELMET_GLASS.md
+    int night_vision{}; // Generation of the night vision that is on, 0 - none or the effect of the original game. docs/NIGHT_VISION.md
 
     // [zoom_rotate_factor, NULL, NULL, NULL] - Параметры худа оружия
     Fvector4 hud_params{};
@@ -435,6 +436,9 @@ public:
 
     void set_helmet_glass(const Fvector2& v) { helmet_glass = v; };
     const Fvector2& get_helmet_glass() const { return helmet_glass; }
+
+    void set_night_vision(int v) { night_vision = v; }
+    int get_night_vision() const { return night_vision; }
 
     const Fvector4& get_hud_params() const { return hud_params; }
     const Fvector4& get_cam_inertia_smooth() const { return cam_inertia_smooth; }

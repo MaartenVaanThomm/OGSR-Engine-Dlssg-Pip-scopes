@@ -195,6 +195,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         HW.get_context(cmd_list.context_id)->CopyResource(rt_Generic_0->pSurface, rt_Generic_scene_scratch->pSurface);
     }
 
+    if (s_helmet_nv)
+        phase_helmet_nv_light(cmd_list);
+
     const bool need_heatvision = (ps_pnv_mode == 2 || ps_pnv_mode == 3);
     const bool need_3dss = !dsgraph.mapScopeHUDSorted.empty();
 
@@ -318,6 +321,10 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         cmd_list.set_Stencil(FALSE);
         g_pGamePersistent->Environment().RenderFlares(cmd_list, FALSE, ps_r2_ls_flags_ext.test(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare, TRUE);
     }
+
+    // The device sees all of the above: bloom, flares, drops and cracks on the glass of the helmet
+    if (s_helmet_nv)
+        phase_helmet_nv(cmd_list);
 
     //	PP-if required
     {

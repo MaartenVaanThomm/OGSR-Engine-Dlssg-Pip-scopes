@@ -1,0 +1,204 @@
+// Night vision of helmets: the picture of the device, docs/NIGHT_VISION.md
+// Written by Claude Opus 5.6
+
+#include "common.h"
+
+Texture2D s_zbuffer;
+Texture2D s_glass_edge; // The shapes of helmet_glass.ps
+
+uniform float4 nv_setup; // x - generation, y - how far it has started, 0 to 1, z - what is closer than this is blurred, m, w - kind of the helmet's glass
+uniform float4 nv_depth; // xy - from the z-buffer to metres
+
+#define TACTICAL_HELMET 3
+#define EXOSKELETON 4
+
+// Lengths are in heights of the screen
+static const float HALF_16_9 = 16.0 / 18.0;
+static const float CIRCLE = 0.857;
+static const float NEAR_BLUR = 0.0085; // radius for things right at the eye
+#define TAPS 28
+
+struct Device
+{
+    float gain;
+    float limit; // how much bright surroundings lower the gain
+    float contrast;
+    float noise, grain; // strength and size of the grains
+    float sparks; // share of the places with a spark
+    float lines;
+    float halo, halo_size; // around lamps
+    float edge_blur, edge_width; // sharpness lost at the edge
+};
+
+static const Device DEVICES[3] = {
+    {32.0, 0.06, 0.62, 0.150, 1.0 / 560.0, 0.00110, 0.09, 0.70, 0.075, 0.0050, 0.42},
+    {36.0, 0.30, 0.48, 0.065, 1.0 / 820.0, 0.00022, 0.00, 0.40, 0.042, 0.0028, 0.22},
+    {48.0, 0.55, 0.44, 0.022, 1.0 / 1080.0, 0.00002, 0.00, 0.16, 0.022, 0.0010, 0.08},
+};
+
+// From dark to bright
+static const float3 COLORS[3][6] = {
+    {float3(17, 32, 17), float3(28, 56, 31), float3(33, 90, 41), float3(45, 140, 58), float3(66, 200, 86), float3(188, 252, 198)},
+    {float3(14, 31, 15), float3(32, 62, 33), float3(51, 101, 53), float3(80, 146, 82), float3(130, 198, 132), float3(218, 250, 218)},
+    {float3(21, 38, 42), float3(33, 57, 64), float3(39, 83, 94), float3(56, 113, 127), float3(108, 175, 193), float3(208, 244, 252)},
+};
+
+float3 ramp(int device, float y)
+{
+    const float x = saturate(y) * 5.0;
+    const int i = min((int)x, 4);
+    return lerp(COLORS[device][i], COLORS[device][i + 1], x - i) / 255.0;
+}
+
+// The tube is more sensitive to red than the eye
+float light_of(float3 c)
+{
+    c = max(c, 0.0);
+    return dot(c * c, float3(0.36, 0.46, 0.18));
+}
+
+float2 to_tc(float2 p) { return p * float2(screen_res.y / screen_res.x, 1.0) + 0.5; }
+float light_at(float2 p) { return light_of(s_image.SampleLevel(smp_rtlinear, to_tc(p), 0).rgb); }
+float glow_at(float2 p) { return light_of(s_blur_8.SampleLevel(smp_rtlinear, to_tc(p), 0).rgb); }
+
+float3 random3(int3 cell)
+{
+    uint3 v = asuint(cell) * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return v * (1.0 / 4294967296.0);
+}
+
+float grain_at(int2 cell, int frame)
+{
+    const float3 r = random3(int3(cell, frame));
+    return r.x + r.y - 1.0;
+}
+
+float grain(float2 p, float size, int frame)
+{
+    const float2 g = (p + 2.0) / size;
+    const int2 c = floor(g);
+    const float2 f = smoothstep(0.0, 1.0, g - c);
+    return lerp(lerp(grain_at(c, frame), grain_at(c + int2(1, 0), frame), f.x), lerp(grain_at(c + int2(0, 1), frame), grain_at(c + int2(1, 1), frame), f.x), f.y);
+}
+
+float spark(float2 p, float share, int frame)
+{
+    static const float SIZE = 1.0 / 240.0;
+    const float2 g = (p + 2.0) / SIZE;
+    const int2 c = floor(g);
+    const float3 r = random3(int3(c, frame + 7919));
+    const float2 e = g - c - 0.25 - 0.5 * r.xy;
+    return r.z < share ? exp(-dot(e, e) * 22.0) * (0.35 + 0.65 * r.z / share) : 0.0;
+}
+
+// The device is focused on the distance: 1 at the eye, 0 from nv_setup.z on. A 3D scope restores the depth of the world in its lens, so its picture stays sharp
+float near_blur(float2 p)
+{
+    const int3 pixel = int3(saturate(to_tc(p)) * render_res.xy, 0);
+    const float depth = s_zbuffer.Load(pixel).x;
+    const float z = depth < 0.02 ? s_position.Load(pixel).z : nv_depth.x / (depth - nv_depth.y); // the weapon has a depth range of its own
+    return 1.0 - smoothstep(0.0, max(nv_setup.z, 0.001), z);
+}
+
+float4 main(p_screen I) : SV_Target
+{
+    const int index = clamp((int)nv_setup.x - 1, 0, 2);
+    const Device device = DEVICES[index];
+    const int kind = (int)nv_setup.w;
+    const float half_width = 0.5 * screen_res.x / screen_res.y;
+    const float2 screen = (I.tc0 - 0.5) * float2(2.0 * half_width, 1.0);
+    const int frame = (int)(timers.x * 40.0) & 0xFFFF;
+
+    // Distance to the edge of the picture, > 0 inside. It fills the glass of the helmet, or a circle where the helmet has none
+    const bool visor = kind == TACTICAL_HELMET || kind == EXOSKELETON;
+    float d = CIRCLE - length(screen);
+    float2 p = screen;
+    if (visor)
+    {
+        const float2 a = float2(max(abs(screen.x) + HALF_16_9 - half_width, 0.0), screen.y);
+        d = s_glass_edge.SampleLevel(smp_rtlinear, float2(((kind == TACTICAL_HELMET ? 1.0 : 2.0) + clamp(a.x / HALF_16_9, 0.5 / 480.0, 1.0 - 0.5 / 480.0)) / 3.0, a.y + 0.5), 0).x;
+    }
+    else
+    {
+        // The lens squeezes the picture towards its edge, but never from outside of the screen
+        const float t = saturate(1.0 - d / 0.24);
+        const float2 r = abs(screen) / float2(half_width, 0.5);
+        p *= 1.0 + 0.085 * (0.35 * pow(t, 1.5) + 0.65 * pow(t, 4.0)) * (1.0 - pow(max(r.x, r.y), 6.0));
+    }
+    const float inside = visor ? smoothstep(-0.0016, 0.0016, d) * (0.5 + 0.5 * smoothstep(0.0, 0.045, d)) : smoothstep(-0.043, 0.057, d);
+    const float outside = visor ? smoothstep(0.0016, -0.0016, d) : 1.0 - inside;
+
+    // The first generation: a few lines slip aside every few seconds
+    if (device.lines > 0.0)
+    {
+        const float3 slip = random3(int3((int)(timers.x * 9.0), 11, 5));
+        if (slip.x < 0.02 && abs(p.y - (slip.y - 0.5)) < 0.03)
+            p.x += 0.016 * (random3(int3((int)(p.y * 240.0), 3, frame)).x - 0.5);
+    }
+
+    // Sharpness. Close things spread over what is behind them
+    const float edge_blur = device.edge_blur * pow(saturate(1.0 - d / device.edge_width), 2.0);
+    float close = near_blur(p);
+    for (int k = 0; k < 8; k++)
+    {
+        float s, c;
+        sincos(k * 0.785398, s, c);
+        close = max(close, near_blur(p + float2(c, s) * NEAR_BLUR * (k & 1 ? 1.0 : 0.5)));
+    }
+    float light = light_at(p);
+    const float radius = max(close * NEAR_BLUR, edge_blur);
+    const float turn = 6.2832 * random3(int3(I.hpos.xy, frame)).x;
+    [branch] if (radius * screen_res.y > 0.5)
+    {
+        float sum = 0.0;
+        for (int i = 0; i < TAPS; i++)
+        {
+            float s, c;
+            sincos(i * 2.39996 + turn, s, c);
+            const float r = radius * sqrt((i + 0.5) / TAPS);
+            const float2 q = p + float2(c, s) * r;
+            sum += saturate((max(near_blur(q) * NEAR_BLUR, edge_blur) - r) * screen_res.y + 1.0) * (light_at(q) - light);
+        }
+        light += sum / TAPS;
+    }
+
+    // Bright surroundings lower the gain
+    float around = 0.0;
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 6; x++)
+            around += min(light_of(s_blur_8.SampleLevel(smp_rtlinear, float2((x + 0.5) / 6.0, (y + 0.5) / 4.0), 0).rgb), 0.25) / 24.0;
+    const float gain = device.gain / (1.0 + device.limit * device.gain * around);
+
+    // Halos around lamps and a weak reflection of them at the edge of the lens
+    float halo = 0.0;
+    for (int j = 0; j < 40; j++)
+    {
+        const float r = sqrt((j + 0.5) / 40.0);
+        float s, c;
+        sincos(j * 2.39996 + turn, s, c);
+        halo += (1.0 - r * r) * max(glow_at(p + float2(c, s) * device.halo_size * r) * gain - 1.5, 0.0) / 20.0;
+    }
+    float signal = light * gain + device.halo * (1.0 - exp(-1.8 * halo));
+    signal += 0.25 * device.halo * (1.0 - exp(-0.12 * max(glow_at(-0.85 * p) * gain - 2.5, 0.0))) * smoothstep(0.16, 0.02, d);
+
+    float bright = pow(1.0 - exp(-signal), device.contrast);
+    bright += device.noise * grain(p, device.grain, frame) * (1.0 - 0.6 * bright);
+    bright += spark(p, device.sparks, frame / 2);
+    if (device.lines > 0.0)
+        bright *= (1.0 - device.lines * (0.5 + 0.5 * sin(p.y * 6.2832 * 250.0))) * (1.0 + 0.045 * sin(p.y * 5.0 - timers.x * 2.5)) * (0.98 + 0.04 * random3(int3(frame, 1, 2)).x);
+
+    const float started = nv_setup.y * nv_setup.y;
+    const float3 picture = ramp(index, bright * started) * started * inside;
+
+    // Beyond the picture there is the ordinary view, darker, with the shine of the picture on the edge of the glass
+    const float3 image = s_image.Load(int3(I.hpos.xy, 0)).rgb;
+    const float3 shine = ramp(index, pow(1.0 - exp(-around * gain), device.contrast)) * started * outside * (visor ? 0.55 * exp(min(d, 0.0) / 0.012) : 0.10 * exp(-pow((d + 0.030) / 0.010, 2.0)));
+    return float4(lerp(image, picture + image * outside * (visor ? 0.50 : 0.22) + shine, saturate(4.0 * nv_setup.y)), 1.0);
+}

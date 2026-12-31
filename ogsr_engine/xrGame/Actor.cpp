@@ -927,6 +927,9 @@ void CActor::UpdateCL()
             }
         }
         shader_exports.set_helmet_glass(glass);
+
+        const auto torch = smart_cast<CTorch*>(inventory().ItemFromSlot(TORCH_SLOT));
+        shader_exports.set_night_vision(torch && torch->GetNightVision() && g_Alive() ? torch->GetNightVision()->Generation() : 0);
     }
 
     UpdateHelmetVisual();

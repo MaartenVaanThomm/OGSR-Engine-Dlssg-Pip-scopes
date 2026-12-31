@@ -1,0 +1,29 @@
+// Night vision of helmets: its infrared lamp, docs/NIGHT_VISION.md
+// Written by Claude Opus 5.6
+//
+// So weak that the eye sees nothing of it, the device amplifies it. Without it nothing could be seen in rooms with no light at all
+
+#include "common.h"
+
+uniform float4 nv_setup; // x - generation, y - how far it has started, 0 to 1
+
+static const float LIGHT[3] = {0.40, 0.30, 0.28};
+static const float RANGE[3] = {9.0, 14.0, 22.0}; // m, half of the light is left there
+
+float4 main(p_screen I) : SV_Target
+{
+    float4 color = s_image.Load(int3(I.hpos.xy, 0));
+    const float3 P = gbuffer_load_position(I.tc0, I.hpos.xy);
+
+    [branch] if (P.z > SKY_EPS)
+    {
+        const int device = clamp((int)nv_setup.x - 1, 0, 2);
+        const float facing = saturate(dot(gbuffer_load_normal(I.tc0), -normalize(P)));
+        const float beam = exp(-0.7 * dot(P.xy, P.xy) / (P.z * P.z));
+        const float albedo = dot(s_diffuse.Load(int3(I.hpos.xy, 0)).rgb, LUMINANCE_VECTOR);
+        const float light = LIGHT[device] * nv_setup.y * albedo * (0.3 + 0.7 * facing) * beam / (1.0 + dot(P, P) / (RANGE[device] * RANGE[device]));
+        color.rgb = pow(pow(max(color.rgb, 0.0), 2.2) + pow(light, 2.2), 1.0 / 2.2);
+    }
+
+    return color;
+}

@@ -43,7 +43,7 @@ void CRenderTarget::phase_helmet_glass(CBackend& cmd_list)
 
     if (kind != dome)
     {
-        RenderScreenTriangle(cmd_list, rt_Generic_combine, s_helmet_glass->E[0], [&]() { cmd_list.set_c("helmet_glass", glass.x, ps_r_helmet_glass_power, ps_r_helmet_tint / 100.f, 0.f); });
+        RenderScreenTriangle(cmd_list, rt_Generic_combine, s_helmet_glass->E[0], [&]() { cmd_list.set_c("helmet_glass", glass.x, ps_r_helmet_glass_power, ps_r_helmet_tint / 100.f, s_helmet_nv && shader_exports.get_night_vision() ? 1.f : 0.f); });
         HW.get_context(cmd_list.context_id)->CopyResource(rt_Postprocess_0->pSurface, rt_Generic_combine->pSurface);
     }
 

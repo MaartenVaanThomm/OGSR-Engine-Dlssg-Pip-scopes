@@ -104,6 +104,8 @@ class CNightVisionEffector
 {
     CActor* m_pActor;
     HUD_SOUND_COLLECTION m_sounds;
+    shared_str m_sect;
+    int m_generation{}; // of the picture made by shaders, 0 - the effect of the original game. docs/NIGHT_VISION.md
 
 public:
     enum EPlaySounds
@@ -117,6 +119,8 @@ public:
     void Start(const shared_str& sect, CActor* pA, bool play_sound = true);
     void Stop(const float factor, bool play_sound = true);
     bool IsActive();
+    int Generation() const { return m_generation; }
+    void Restart(); // after a change of r_nv
     void OnDisabled(CActor* pA, bool play_sound = true);
     void PlaySounds(EPlaySounds which);
 };

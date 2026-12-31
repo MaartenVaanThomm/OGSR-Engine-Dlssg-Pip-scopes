@@ -5,7 +5,7 @@
 
 Texture2D s_glass_edge; // A tile for each kind: x - distance to the edge, > 0 in the glass, yz - direction out of the glass, w - strength along the edge
 
-uniform float4 helmet_glass; // x - kind, y - strength, z - part of the screen with the tint, from the top
+uniform float4 helmet_glass; // x - kind, y - strength, z - part of the screen with the tint, from the top, w - 1: night vision is on
 
 #define GAS_MASK 1
 #define STEEL_HELMET 2
@@ -46,7 +46,10 @@ float4 main(p_screen I) : SV_Target
     const float2 p = (I.tc0 - 0.5) * float2(2.0 * half_width, 1.0);
 
     // The tint fades softly from the top of the screen to nothing at helmet_glass.z
-    const float tint = power * (1.0 - smoothstep(0.0, max(helmet_glass.z, 1e-4), p.y + 0.5));
+    // Night vision has a colour of its own, with it the tint is left only on the glass around its picture
+    float tint = power * (1.0 - smoothstep(0.0, max(helmet_glass.z, 1e-4), p.y + 0.5));
+    if (kind == STEEL_HELMET)
+        tint *= 1.0 - helmet_glass.w;
 
     if (kind == STEEL_HELMET)
     {
@@ -88,6 +91,7 @@ float4 main(p_screen I) : SV_Target
     const float blur = power * (d > 0.0 ? 0.0010 * (kind == EXOSKELETON ? 1.0 : along) * pow(t, 6.0) : outside * (0.0006 + 0.0065 * smoothstep(0.0, 0.26, o)));
 
     const float in_glass = smoothstep(-0.0016, 0.0016, d);
+    tint *= 1.0 - helmet_glass.w * in_glass;
     float3 color = 0.0;
     if (in_glass > 0.0)
         color += in_glass * refracted(p, n, inside_offset, ca, blur);

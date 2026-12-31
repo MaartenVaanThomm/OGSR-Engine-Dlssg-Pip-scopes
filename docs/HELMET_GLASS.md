@@ -38,4 +38,4 @@ helm_respirator = 1
 
 `helmet_glass.ps` draws kinds 1 to 4 in linear light, so highlights above white stay with HDR10. The shapes are in `textures\shaders\helmet_glass.dds`, three tiles of 480 x 540 in 16-bit floats for the right half of a 16:9 screen, the left half is a mirror: x - distance to the edge in heights of the screen, above 0 in the glass, yz - direction out of the glass, w - strength along the edge. On wider or narrower screens the shapes keep their distance to the sides.
 
-`CRenderTarget::phase_helmet_glass` runs before night vision and before the interface. `ogsr_gasmask.ps` gets the condition and the water in `mask_control.xy`, the old commands `r2_mask_control` and `r2_visor_refl_control` work as before.
+`CRenderTarget::phase_helmet_glass` runs before night vision and before the interface. With the night vision of the helmet on, the tint is left only around its picture (`docs/NIGHT_VISION.md`). `ogsr_gasmask.ps` gets the condition and the water in `mask_control.xy`, the old commands `r2_mask_control` and `r2_visor_refl_control` work as before.

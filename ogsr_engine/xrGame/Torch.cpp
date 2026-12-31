@@ -486,10 +486,25 @@ CNightVisionEffector::CNightVisionEffector(const shared_str& section) : m_pActor
     m_sounds.LoadSound(section.c_str(), "snd_night_vision_broken", "NightVisionBrokenSnd", false, SOUND_TYPE_ITEM_USING);
 }
 
+int r_nv = 1; // Night vision of helmets made by shaders, 0 - the effect of the original game
+
+static int nv_generation(const shared_str& sect)
+{
+    static const auto devices = [] {
+        string_path fn;
+        FS.update_path(fn, "$game_config$", "night_vision.ltx");
+        return FS.exist(fn) ? xr_new<CInifile>(fn) : nullptr;
+    }();
+    return r_nv && devices && devices->line_exist("night_vision", sect.c_str()) ? devices->r_s32("night_vision", sect.c_str()) : 0;
+}
+
 void CNightVisionEffector::Start(const shared_str& sect, CActor* pA, bool play_sound)
 {
     m_pActor = pA;
-    AddEffector(m_pActor, effNightvision, sect);
+    m_sect = sect;
+    m_generation = nv_generation(sect);
+    if (!m_generation)
+        AddEffector(m_pActor, effNightvision, sect);
     if (play_sound)
     {
         PlaySounds(eStartSound);
@@ -502,9 +517,11 @@ void CNightVisionEffector::Stop(const float factor, bool play_sound)
     if (!m_pActor)
         return;
     CEffectorPP* pp = m_pActor->Cameras().GetPPEffector((EEffectorPPType)effNightvision);
-    if (pp)
+    if (pp || m_generation)
     {
-        pp->Stop(factor);
+        if (pp)
+            pp->Stop(factor);
+        m_generation = 0;
         if (play_sound)
             PlaySounds(eStopSound);
 
@@ -513,12 +530,21 @@ void CNightVisionEffector::Stop(const float factor, bool play_sound)
     }
 }
 
+void CNightVisionEffector::Restart()
+{
+    if (!IsActive())
+        return;
+    Stop(100000.f, false);
+    Start(m_sect, m_pActor, false);
+    PlaySounds(eIdleSound);
+}
+
 bool CNightVisionEffector::IsActive()
 {
     if (!m_pActor)
         return false;
     CEffectorPP* pp = m_pActor->Cameras().GetPPEffector((EEffectorPPType)effNightvision);
-    return (pp != nullptr);
+    return (pp != nullptr) || m_generation;
 }
 
 void CNightVisionEffector::OnDisabled(CActor* pA, bool play_sound)
