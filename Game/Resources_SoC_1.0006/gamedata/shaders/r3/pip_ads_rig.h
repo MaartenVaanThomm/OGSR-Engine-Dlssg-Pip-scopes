@@ -16,7 +16,7 @@ uniform float4 pip_ads_warp;   // fisheye, outer field, start radius, exponent
 uniform float4 pip_ads_motion; // master warp, shared image and ink throw in radii, scene blur radius at 1080p
 uniform float4 pip_ads_capture; // valid rectangle centre, display / target dimensions
 uniform float4 pip_ads_objective; // projected HUD position, plane depth and fit flag
-uniform float4 pip_ads_pupil_extra; // xy: excess travel in metres, z: sustained angular eye offset
+uniform float4 pip_ads_pupil_extra; // xy: excess travel (m), z: sustained turn, w: current turn travel (m)
 
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
@@ -51,8 +51,8 @@ float ads_pupil_gain(float power)
     return clamp((objective+eye)/(objective/max(power,1.0)+eye),1.0,10.0);
 }
 
-// A soft exit pupil and a separate, sharper field stop move in opposite
-// directions. Their illuminated regions can become completely disjoint.
+// The sharp field stop always keeps its own circular contour. On a
+// pronounced turn a second soft aperture covers it from the opposite side.
 void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float distanceToGlass, float aa, float2 extra)
 {
     float opening = saturate(pip_ads_meta.y);
@@ -60,7 +60,8 @@ void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float di
     float seat = opening*(1-smoothstep(.72,1.03,axial));
     // Project the relative displacement to a 101.6 mm reference relief.
     // 10.5 mm sets the scale of the field model, not a threshold on raw XY.
-    float2 displacement = (eye+extra)*(.1016/max(distanceToGlass,.005))*(ads_pupil_gain(pip_ads_stage.z)/.0105);
+    float gain = (.1016/max(distanceToGlass,.005))*(ads_pupil_gain(pip_ads_stage.z)/.0105);
+    float2 displacement = (eye+extra)*gain;
     float2 q = 2*(uv-.5);
     float r = length(q);
     float extent = length(displacement);
@@ -69,18 +70,26 @@ void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float di
     const float exitRadius = .59;
     const float pupilRadius = .285;
     float separation = length(displacement+field*q);
+    // Both soft stops have the same radii, field scale and axis. Slide
+    // the second one in from outside the clear area. By the time its
+    // shadow reaches the sharp edge the centres are mirror images.
+    float turn = min(extent,pip_ads_pupil_extra.w*gain);
+    float onset = lerp(.42,.32,saturate(pip_ads_pupil_extra.z));
+    float closing = smoothstep(onset,.69,turn);
+    if (closing > 0)
+    {
+        float opposite = length(field*q-closing*displacement);
+        // Overlap decreases monotonically. Taking the darker of the two
+        // masks avoids double dimming the centre or moving full extinction.
+        separation = max(separation,opposite);
+    }
     float light = ads_overlap(separation,exitRadius,pupilRadius);
 
     float rim = 1-smoothstep(.985-aa,1.005+aa,r);
     float stopRadius = lerp(.08,1.02,opening)/(1+.58*axial);
     float stopDistance = length(q-travel*displacement);
     float edge = .013+aa;
-    // Feather the field stop inwards as the displaced pupil closes.
-    // Keep the sharp leading edge on small corrections and never extend
-    // support past the original cutoff, even under oblique projection.
-    float closing = smoothstep(.32,.83,extent)*smoothstep(.06,.68,pip_ads_pupil_extra.z);
-    float feather = closing*min(stopRadius,2*pupilRadius);
-    float stop = 1-smoothstep(stopRadius-edge-feather,stopRadius+edge,stopDistance);
+    float stop = 1-smoothstep(stopRadius-edge,stopRadius+edge,stopDistance);
     o.transmission = light*(seat*stop*rim);
 
     o.opticalEye = float3(eye,dz);

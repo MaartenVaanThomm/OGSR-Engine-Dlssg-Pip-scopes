@@ -1,6 +1,7 @@
 #include "mini_test.h"
 #include "../ogsr_engine/Include/classic_handling.h"
 #include "../ogsr_engine/Include/pip_ads_classic.h"
+#include "../ogsr_engine/Include/pip_ads_mount.h"
 
 TEST(ClassicHandling, IndependentSwitchesAndNoOpticsOnIrons)
 {
@@ -165,55 +166,111 @@ TEST(ClassicHandling, AlternateAtRestOnlyPreselectsNextAim)
     CHECK(!rifle.active && !rifle.preferred);
 }
 
-TEST(ClassicHandling, AimSettleIsSingleTimedAndReversible)
+TEST(ClassicHandling, AimSettleFollowsTheActualHandPose)
 {
     using Hit = pipads::AimSettle;
     using M = Hit::Mode;
     for (int fps : {30,60,120,240})
+    for (float duration : {.18f,.25f,.48f})
+    for (float rate : {.5f,1.f,1.8f})
+    for (auto from : {M::Rest,M::Scope,M::Iron,M::Cant})
+    for (auto to : {M::Rest,M::Scope,M::Iron,M::Cant})
     {
         const float dt = 1.f/float(fps);
-        for (auto from : {M::Rest,M::Scope,M::Cant})
-            for (auto to : {M::Rest,M::Scope,M::Cant})
+        const auto normal = [](M m) { return m == M::Scope || m == M::Iron; };
+        pipads::Cant grip;
+        pipmount::Controller path;
+        for (int n=0;n<2*fps;++n)
+            path.Step(normal(from),dt,duration,rate);
+        Hit hit;
+        hit.mode = from;
+        grip.phase = from == M::Cant ? 1.f : 0.f;
+        hit.Step(from,dt,grip.Blend(),normal(from) ? 1.f : 0.f);
+        grip.active = to == M::Cant;
+        const bool keep = normal(from) && to == M::Cant;
+        const bool changes = from != to && (from == M::Cant || to == M::Cant ||
+            (from == M::Scope && to == M::Rest) || (from == M::Rest && to == M::Scope));
+        float high = 0.f, low = 0.f, start = -1.f, previous = -1.f;
+        for (int i=1;i<=2*fps;++i)
+        {
+            grip.Step(dt,duration);
+            path.Step(normal(to),dt,duration,rate);
+            const float mount = (std::min)(path.frame.lateral,path.frame.vertical);
+            const float weight = Hit::Weight(to,grip.Blend(),mount);
+            hit.Step(to,dt,grip.Blend(),mount);
+            const auto value = hit.Sample();
+            if (hit.impulse.roll != 0.f && start < 0.f)
             {
-                Hit hit;
-                hit.mode = from;
-                float high = 0.f, low = 0.f;
-                for (int i=0;i<2*fps;++i)
+                start = float(i)*dt-hit.age;
+                if (keep)
                 {
-                    hit.Step(to,dt);
-                    const auto value = hit.Sample();
-                    if (i < fps/4) CHECK_EQ(value.roll,0.f);
-                    high = (std::max)(high,value.roll);
-                    low = (std::min)(low,value.roll);
-                    hit.Step(to,0.f);
-                    CHECK_EQ(hit.Sample().roll,value.roll);
+                    CHECK_NEAR(start,.315f,.00001f);
+                    CHECK_EQ(hit.impulse.wristLag,.05f);
                 }
-                CHECK_EQ(hit.Sample().roll,0.f);
-                CHECK_EQ(hit.Sample().y,0.f);
-                if (from == to) CHECK_EQ(high-low,0.f);
                 else
                 {
-                    CHECK(high > .003f && low < -.003f);
-                    CHECK(high-low < .05f);
-                    if (from != M::Rest && to != M::Rest)
-                        CHECK(high-low < .025f);
-                    else
-                        CHECK(high-low > .026f);
+                    CHECK(previous < .92f && weight >= .92f);
+                    CHECK_EQ(hit.impulse.wristLag,0.f);
+                    if (duration == .25f && fps >= 60 && (from == M::Rest || to == M::Rest) &&
+                        (from == M::Cant || to == M::Cant))
+                        CHECK(start > .195f && start < .216f);
                 }
             }
-        pipads::Cant rifle;
-        for (int i=0;i<fps/5;++i) rifle.settle.Step(M::Cant,dt);
-        for (int i=0;i<fps/3;++i)
-        {
-            rifle.settle.Step(M::Rest,dt);
-            CHECK_EQ(rifle.settle.Sample().roll,0.f);
+            if (keep && float(i)*dt < .365f) CHECK_EQ(value.roll,0.f);
+            previous = weight;
+            high = (std::max)(high,value.roll);
+            low = (std::min)(low,value.roll);
+            hit.Step(to,0.f,0.f,0.f);
+            CHECK_EQ(hit.Sample().roll,value.roll);
         }
-        rifle.Holster();
-        for (int i=0;i<fps;++i)
+        CHECK_EQ(hit.Sample().roll,0.f);
+        CHECK_EQ(hit.Sample().y,0.f);
+        if (!changes) CHECK_EQ(high-low,0.f);
+        else
         {
-            rifle.settle.Step(M::Rest,dt);
-            CHECK_EQ(rifle.settle.Sample().roll,0.f);
+            CHECK(start > 0.f && high > .003f && low < -.003f);
+            CHECK(high-low < .05f);
+            if (from != M::Rest && to != M::Rest)
+                CHECK(high-low < .025f);
+            else
+                CHECK(high-low > .025f);
         }
+    }
+}
+
+TEST(ClassicHandling, SettleDoesNotReplayOnReversalOrHolster)
+{
+    using M = pipads::AimSettle::Mode;
+    pipads::Cant rifle;
+    auto& hit = rifle.settle;
+    const float dt = 1.f/120.f;
+    hit.Step(M::Cant,dt,.03f,0.f);
+    hit.Step(M::Rest,dt,0.f,0.f);
+    for (int i=0;i<120;++i)
+    {
+        hit.Step(M::Rest,dt,0.f,0.f);
+        CHECK_EQ(hit.Sample().roll,0.f);
+    }
+    // A long wait in a partial pose cannot start the second animation.
+    for (int i=0;i<120;++i)
+    {
+        hit.Step(M::Cant,dt,.8f,0.f);
+        CHECK_EQ(hit.Sample().y,0.f);
+    }
+    hit.Step(M::Rest,dt,.25f,0.f);
+    CHECK_EQ(hit.Sample().roll,0.f);
+    hit.Step(M::Rest,dt,.05f,0.f);
+    for (int i=0;i<6;++i) hit.Step(M::Rest,dt,0.f,0.f);
+    CHECK(hit.Sample().roll < -.01f);
+    rifle.Holster();
+    CHECK_EQ(hit.Sample().roll,0.f);
+    hit.Step(M::Scope,dt,0.f,1.f);
+    hit.Step(M::Cant,dt,.2f,.9f);
+    hit.Step(M::Cant,.5f,1.f,0.f);
+    for (int i=0;i<120;++i)
+    {
+        hit.Step(M::Cant,dt,1.f,0.f);
+        CHECK_EQ(hit.Sample().roll,0.f);
     }
 }
 

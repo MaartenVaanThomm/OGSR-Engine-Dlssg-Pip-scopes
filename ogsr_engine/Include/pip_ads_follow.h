@@ -14,7 +14,7 @@ struct PupilTravel
     PupilTravel ForPreset(int level) const
     {
         // Only the two least sensitive stops need extra travel.
-        // Progressive feathering is common to all four.
+        // The second soft aperture is available at all four settings.
         return level == 1 || level == 2 ? *this : PupilTravel{0.f,0.f,closing};
     }
 };

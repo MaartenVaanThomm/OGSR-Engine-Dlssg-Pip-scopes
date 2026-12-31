@@ -138,66 +138,100 @@ inline float CantDispersion(float hip, float aimed)
     return hip + .60f*(aimed-hip);
 }
 
-// The short settling movement belongs to the view model only. One clock
-// per weapon. Neither a mouse event nor a preselection starts this clock.
+// The last part of the visible pose change drives the settling movement.
+// This is stepped once per weapon, before either HUD pass.
 struct AimSettle
 {
     enum class Mode { Rest, Iron, Scope, Cant };
     struct Motion { float x{}, y{}, z{}, roll{}, wristLag{}; };
     Mode mode{Mode::Rest};
-    float wait{}, age{1.f};
     Motion pending{}, impulse{};
+    float lastCant{}, lastMount{}, age{1.f}, wait{}, release{};
+    bool armed{};
 
-    void Step(Mode next, float dt)
+    // HudItem blends the mounted position first, then blends that pose
+    // towards the canted grip. Use the same weights on reversals.
+    static float Weight(Mode target, float side, float mount)
+    {
+        if (target == Mode::Cant) return side;
+        return (1.f-side)*(target == Mode::Rest ? 1.f-mount : mount);
+    }
+
+    void Step(Mode next, float dt, float side, float mount)
     {
         if (dt == 0.f) return;
+        const float before = Weight(next,lastCant,lastMount);
+        const float now = Weight(next,side,mount);
         if (!(dt > 0.f && dt <= .4f))
         {
             *this = {};
             mode = next;
+            lastCant = side;
+            lastMount = mount;
             return;
         }
+        lastCant = side;
+        lastMount = mount;
+        constexpr float contact = .92f;
         if (next != mode)
         {
             const bool exchange = next != Mode::Rest && mode != Mode::Rest;
             const bool lowering = next == Mode::Rest;
             const bool cant = next == Mode::Cant || mode == Mode::Cant;
-            // Do not queue a second hit when reversing a partial raise.
+            const bool intoCant = exchange && next == Mode::Cant;
+            // Cancel a pending hit on a reversal and let any live tail
+            // disappear under the new motion. A tiny tap has no impact.
+            if (age < .55f && release <= 0.f) release = .075f;
+            armed = before < contact && (cant || next == Mode::Scope || mode == Mode::Scope);
             wait = 0.f;
-            if (cant || next == Mode::Scope || mode == Mode::Scope)
+            if (armed)
             {
                 const float sign = next == Mode::Cant ? 1.f : -1.f;
                 const float roll = exchange ? .01745f : cant ? .030f : lowering ? .023f : .035f;
-                const float side = lowering ? .0034f : next == Mode::Cant ? .0023f : .00135f;
-                pending = {-sign*side, lowering ? .0075f : exchange ? .0012f : .0024f,
-                           lowering ? .003f : .0017f, sign*roll,
-                           exchange ? .05f : lowering ? .14f : cant ? .24f : 0.f};
-                wait = exchange ? .315f : lowering ? .40f : .35f;
+                const float horizontal = lowering ? .0034f : next == Mode::Cant ? .0023f : .00135f;
+                const float weight = 1.f-before;
+                pending = {-sign*horizontal*weight, (lowering ? .0075f : exchange ? .0012f : .0024f)*weight,
+                           (lowering ? .003f : .0017f)*weight, sign*roll*weight, intoCant ? .05f : 0.f};
+                // Preserve the approved iron/scope -> cant timing and shape.
+                if (intoCant) wait = .315f;
             }
             mode = next;
         }
-        // Keep the previous tail continuous until the next impact.
         age = (std::min)(1.f,age+dt);
+        if (release > 0.f)
+        {
+            release -= dt;
+            if (release <= 0.f) age = 1.f;
+        }
+        if (!armed) return;
         if (wait > 0.f)
         {
             wait -= dt;
-            if (wait <= 0.f)
-            {
-                age = -wait;
-                impulse = pending;
-            }
+            if (wait > 0.f) return;
+            age = -wait;
         }
+        else
+        {
+            if (now < contact || before >= contact) return;
+            // Interpolate the threshold crossing between the two HUD samples.
+            age = dt*(now-contact)/(now-before);
+        }
+        impulse = pending;
+        armed = false;
+        release = 0.f;
     }
 
     Motion Sample() const
     {
         if (age >= .50f+impulse.wristLag) return {};
-        // Analytic response to a single impulse. Opposite roll peak after
-        // 126 ms. The vertical component has a slower return than the wrist.
         const auto fade = [](float t) { return (std::clamp)((.5f-t)*10.f,0.f,1.f); };
         const float t = (std::max)(0.f,age-impulse.wristLag);
-        const float wrist = 1.65f*std::exp(-9.f*t)*std::sin(25.f*t)*fade(t);
-        const float lift = 1.93f*std::exp(-8.f*age)*std::sin(15.f*age)*fade(age);
+        // Ramp velocity in during the last few frames of the main stroke.
+        // Lift and roll share contact. Only the original ADS -> cant is offset.
+        float blend = impulse.wristLag > 0.f ? 1.f : Ease(age/.032f);
+        if (release > 0.f) blend *= Ease(release/.075f);
+        const float wrist = 1.65f*std::exp(-9.f*t)*std::sin(25.f*t)*fade(t)*blend;
+        const float lift = 1.93f*std::exp(-8.f*age)*std::sin(15.f*age)*fade(age)*blend;
         return {impulse.x*wrist,impulse.y*lift,impulse.z*lift,impulse.roll*wrist};
     }
 };

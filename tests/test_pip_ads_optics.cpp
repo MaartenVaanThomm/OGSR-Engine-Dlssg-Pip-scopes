@@ -194,11 +194,11 @@ public:
     }
 
     Frame Direct(float power, float x, float y=0.f, float z=0.f, bool fit=true, bool mirror=false, float opening=1.f,
-                 pipads::PupilTravel extra={})
+                 pipads::PupilTravel extra={}, float turnDistance=0.f)
     {
         Packet c{{-x,y,z,1},{0,0,0,mirror ? 5.f : 1.f},
             {mirror ? -x : x,y,z,fit ? .012f : 0.f},{0,opening,0,4},{0,3,power,.18f}};
-        c.pupilExtra = {extra.x,extra.y,extra.closing,0};
+        c.pupilExtra = {extra.x,extra.y,extra.closing,turnDistance};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -844,35 +844,49 @@ TEST(PipOptics, DirectStopsAndSensitivity)
     }
 }
 
-TEST(PipOptics, ClosingSoftensTheSharpCrescentInwards)
+TEST(PipOptics, ThirdCrescentCoversTheUnmodifiedSharpStop)
 {
     OpticsProbe probe;
-    const auto slope = [](const Frame& data) {
-        float peak = 0.f;
-        for (unsigned x=7; x<59; ++x)
-            peak = (std::max)(peak,data[64*side+x+1].a-data[64*side+x].a);
-        return peak;
-    };
+    const auto at = [](const Frame& data,unsigned x) { return data[64*side+x].a; };
     for (int level : {1,2,3,4})
     {
         const float power = pipads::PupilPower(level);
-        const float mm = .001f*.105f/.1016f;
-        const float shift = 7.f*mm*(24.f/power+2.76f)/26.76f;
-        const auto start = probe.Direct(power,shift);
-        const auto closing = pipads::PupilTravel{0,0,1}.ForPreset(level);
-        const auto held = probe.Direct(power,shift,0,0,true,false,1,closing);
-        const auto mirror = probe.Direct(power,-shift,0,0,false,true,1,closing);
-        CHECK(slope(start) > .05f);
-        CHECK(slope(held) < .55f*slope(start));
-        for (unsigned y=0;y<side;++y)
-            for (unsigned x=0;x<side;++x)
-            {
-                const auto i = y*side+x;
-                CHECK(held[i].a <= start[i].a+.00001f);
-                CHECK_NEAR(held[i].a,mirror[y*side+side-1-x].a,.001f);
-            }
-        const auto aligned = probe.Direct(power,0.f,0,0,true,false,1,closing);
-        CHECK_NEAR(aligned[64*side+64].a,1.f,.00001f);
+        const float unit = .0105f*.105f/.1016f*(24.f/power+2.76f)/26.76f;
+        const auto held = pipads::PupilTravel{0,0,1}.ForPreset(level);
+        const float shift = .5f*unit;
+        const auto hard = probe.Direct(power,shift);
+        const auto gait = probe.Direct(power,shift,0,0,true,false,1,held);
+        const auto partial = probe.Direct(power,shift,0,0,true,false,1,held,shift);
+        const float t = (.5f-.32f)/(.69f-.32f);
+        const auto opposite = probe.Direct(power,-shift*t*t*(3.f-2.f*t));
+        // At this excursion the original pupil is fully lit over the
+        // narrow field-stop edge. Its contour must survive under the shadow.
+        CHECK(at(partial,16) < at(hard,16)-.05f);
+        for (unsigned x=14;x<=19;++x)
+            CHECK_NEAR(at(partial,x),at(hard,x)*at(opposite,x),.002f);
+        for (unsigned x=0;x<side;++x)
+        {
+            CHECK_EQ(at(gait,x),at(hard,x));
+            if (x >= 64) CHECK_NEAR(at(partial,x),at(hard,x),.00001f);
+        }
+        // At full engagement the two soft circles are mirror images
+        // even on the first frame of a fast turn. No double dimming.
+        const float deep = .74f*unit;
+        const auto one = probe.Direct(power,deep);
+        const auto both = probe.Direct(power,deep,0,0,true,false,1,{},deep);
+        const auto vertical = probe.Direct(power,0,deep,0,true,false,1,held,deep);
+        const auto mirror = probe.Direct(power,-deep,0,0,false,true,1,held,deep);
+        CHECK(at(both,64) > .01f);
+        CHECK(at(both,44) < at(both,64));
+        for (unsigned x=0;x<side;++x)
+        {
+            CHECK_NEAR(at(both,x),at(both,127-x),.001f);
+            CHECK_NEAR(at(both,x),vertical[x*side+64].a,.001f);
+            CHECK_NEAR(at(both,x),at(mirror,127-x),.001f);
+            if (x >= 64) CHECK_NEAR(at(both,x),at(one,x),.00001f);
+        }
+        const auto aligned = probe.Direct(power,0,0,0,true,false,1,held,0);
+        CHECK_NEAR(at(aligned,64),1.f,.00001f);
     }
 }
 

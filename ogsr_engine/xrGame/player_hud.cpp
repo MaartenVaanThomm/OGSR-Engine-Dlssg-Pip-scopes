@@ -1763,7 +1763,11 @@ void player_hud::update(const Fmatrix& cam_trans)
                 {
                     const int preset = pipads::Blackout(gun);
                     const auto extra = sample.pupilExtra.ForPreset(preset);
-                    shader_exports.set_custom_params("pip_ads_pupil_extra",Fvector4{extra.x,extra.y,extra.closing,0.f});
+                    // A fast turn can reach the opposite edge before the
+                    // sustained response rises. Exclude gait and axial motion.
+                    const float turnDistance = std::hypot(sample.turnEye.dotproduct(Device.vCameraRight)+extra.x,
+                                                          sample.turnEye.dotproduct(Device.vCameraTop)+extra.y);
+                    shader_exports.set_custom_params("pip_ads_pupil_extra",Fvector4{extra.x,extra.y,extra.closing,turnDistance});
                     captureStage.set(sample.trace ? 1.f : 0.f,gun->PipSeated() ? 3.f : 2.f,
                                      pipads::PupilPower(preset),0.f);
                     capture = true;

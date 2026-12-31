@@ -862,8 +862,13 @@ void CActor::UpdateCL()
             else
             {
                 using Mode = pipads::AimSettle::Mode;
+                // The wrist follows the actual hand offsets. The PiP size
+                // and the tunnel have independent tails after the hands land.
+                const auto& pose = pWeapon->PipVisual();
+                const float mount = pWeapon->HasPipVisual() ? (std::min)(pose.lateral,pose.vertical) :
+                    pWeapon->GetZRotatingFactor();
                 settle.Step(pWeapon->IsCanted() ? Mode::Cant : !pWeapon->IsZoomed() ? Mode::Rest :
-                    pipads::Enabled(pWeapon) ? Mode::Scope : Mode::Iron,dt);
+                    pipads::Enabled(pWeapon) ? Mode::Scope : Mode::Iron,dt,pWeapon->cant.Blend(),mount);
             }
         }
         else
