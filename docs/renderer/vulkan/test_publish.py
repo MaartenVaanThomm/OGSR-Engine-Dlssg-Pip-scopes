@@ -23,6 +23,9 @@ class ResearchTrackerTests(unittest.TestCase):
         before, research = render(self.snapshot, self.revision, True).split('<div id="research">')
         after, updated = render(changed, self.revision, True).split('<div id="research">')
         self.assertEqual(before, after)
+        release = "https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/vulkan-n7-vanilla-20261231"
+        self.assertIn(f'href="{release}"', after)
+        self.assertNotIn(release, updated)
         self.assertIn('class="score">27 of 32<', research)
         self.assertIn('class="score">28 of 32<', updated)
         self.assertIn(SNAPSHOT_URL, updated)

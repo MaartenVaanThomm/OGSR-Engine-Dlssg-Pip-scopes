@@ -75,7 +75,8 @@ def render_view(source, revision, sequence, *, vulkan, native=False):
             view="native", switch='<a class="switch" href="#research">Research tracker ↗</a>',
             title="Native Vulkan · Cordon", plan="VULKAN_REAL_LEVELS_PLAN.md", plan_label="Level plan",
             group="N0–N8 · Delivery", unit="Level checks",
-            secondary=f"N9–N10 · {extra} of {count} follow-up checks<br>{history_link}",
+            secondary=(f'<a href="{REPO}/releases/tag/vulkan-n7-vanilla-20261231">Download N7 preview · Windows x64 ↗</a><br>'
+                       f'N9–N10 · {extra} of {count} follow-up checks<br>{history_link}'),
             note="N3, N5 and N7 are previews. N8 requires playable Cordon with the full agreed profile. "
                  "The ring excludes the second map and performance checks.",
             record="VULKAN_NATIVE_PROGRESS.md", record_label="Checklist", history="Tracker history",
