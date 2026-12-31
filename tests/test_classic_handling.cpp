@@ -516,9 +516,17 @@ TEST(ClassicHandling, HipSpringControlsSeparateDriveAndSettling)
         }
         CHECK_EQ(quiet.roll.x,0.f);
         CHECK(eager.roll.x < -.005f);
-        regular.Step(6.f*dt,0.f,dt,1.f,1.f,1.f);
-        heavy.Step(6.f*dt,0.f,dt,1.f,1.f,1.f,damp);
-        fast.Step(6.f*dt,0.f,dt,1.f,1.f,1.f,stiff);
+        // Compare equal durations. At 240 Hz the first filtered sample of
+        // this flick is only 1.24 rad/s, still inside the quiet zone.
+        for (int i=0; i<fps/30; ++i)
+        {
+            regular.Step(6.f*dt,0.f,dt,1.f,1.f,1.f);
+            heavy.Step(6.f*dt,0.f,dt,1.f,1.f,1.f,damp);
+            fast.Step(6.f*dt,0.f,dt,1.f,1.f,1.f,stiff);
+            if (fps == 240 && i == 0) CHECK_EQ(regular.yaw.x,0.f);
+        }
+        CHECK_NEAR(regular.horizontal,5.058322f,.00001f);
+        CHECK(regular.yaw.x > 0.f);
         CHECK(heavy.yaw.x < regular.yaw.x);
         CHECK(fast.yaw.x > regular.yaw.x);
         CHECK_EQ(heavy.horizontal,regular.horizontal);

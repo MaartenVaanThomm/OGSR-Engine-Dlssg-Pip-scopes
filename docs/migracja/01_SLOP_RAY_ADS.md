@@ -27,7 +27,7 @@ Dla cięższego ruchu można zacząć od `g_hip_damping 1.35`, `g_hip_stiffness 
 
 Przy przejściu między biodrem i canted zmiana chwytu korzysta z tej samej fazy co obrót broni. Dotyczy to zestawów z osobnymi animacjami chwytu, w tym AKS-74U, Grozy, IL86, PKM, SIG 550, SWD i SWU. LR300 zachowuje dotychczasowe przejście. Przy `g_pip_ads_ik 1` pozycja prawego łokcia Grozy, IL86 i SWU zależy od faktycznego kąta przechylenia również po ponownym przeliczeniu kości w tej samej klatce.
 
-Zobacz `ogsr_engine/Include/classic_handling.h:92–98,175–186`, `ogsr_engine/xrGame/player_hud.cpp:795–816,1090–1120,1327–1360,1819–1835` i `tests/test_classic_handling.cpp:501–615`. Testy obliczeń nie zastępują oceny płynności w grze.
+Zobacz `ogsr_engine/Include/classic_handling.h:92–98,175–186`, `ogsr_engine/xrGame/player_hud.cpp:795–816,1090–1120,1327–1360,1819–1835` i `tests/test_classic_handling.cpp:501–623`. Testy obliczeń nie zastępują oceny płynności w grze.
 
 ## Sterowanie i pozycja safe po [buildzie 560](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/984829e11a7e070d31681e5a3f9344724b476df5)
 
