@@ -46,10 +46,9 @@ public:
     // handoff is atomic. While active, fTimer_Value/fTimer_Delta advance by the fixed step scaled
     // with psSoundTimeFactor (the wall Timer keeps the same factor, so slowmo semantics match) and
     // freeze while the replay clock holds (pause/menu/loading), exactly like the iPaused path with
-    // a zero delta. Entry starts from a constant base when no emitters are alive (reproducible
-    // across runs whatever the load time was) and anchors continuously otherwise, so there is no
-    // backward jump on entry either. After deactivation the wall clock continues from the fixed
-    // value through a frozen offset. No hardware state, feedback pointers or outcomes change.
+    // a zero delta. The first update starts at the fixed base even if sounds were queued while
+    // loading. On re-entry with live emitters, preserve their timeline. After deactivation the
+    // wall clock continues from the fixed value through a frozen offset.
     std::atomic<bool> m_referenceActive{false}; // published by the game thread
     std::atomic<u32> m_referenceMs{0}; // published by the game thread, fixed Device.dwTimeGlobal
     std::atomic<float> m_referenceMirrorSec{0.f}; // absolute timeline value, mirrored for game-thread readers
@@ -57,6 +56,7 @@ public:
     u32 m_referenceLastMs{0}; // sound thread only, last consumed fixed value
     float m_referenceAccumSec{0.f}; // sound thread only, continuous timeline accumulator
     bool m_referenceWasActive{false}; // sound thread only
+    bool m_referenceHasUpdated{false}; // sound thread only, survives deactivation
 
 public:
     // Game-thread publisher (called from ImmersionReplay, the tiny reference-time bridge).

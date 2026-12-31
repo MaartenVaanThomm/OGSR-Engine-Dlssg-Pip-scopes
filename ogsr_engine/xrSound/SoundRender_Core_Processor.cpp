@@ -43,17 +43,14 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
         const u32 refMs = reference_time_ms();
         if (!m_referenceWasActive)
         {
-            // First fixed frame: a constant base when nothing is alive, so the first timestamp
-            // is identical across runs whatever wall time loading took; a continuous anchor when
-            // emitters already exist (same-process re-entry), so the timeline never jumps back.
-            // Either way every later comparison and every play_time() only sees fixed steps.
-            m_referenceAccumSec = s_emitters.empty() ? static_cast<float>(immersion_sim::ReferenceBaseMs) / 1000.f : fTimer_Value;
+            // Queued emitters do not imply a running timeline. Before the first update the
+            // constructor's fTimer_Value can still be PC uptime, too large for precise 10 ms ticks.
+            const bool resume = m_referenceHasUpdated && !s_emitters.empty();
+            m_referenceAccumSec = resume ? fTimer_Value : static_cast<float>(immersion_sim::ReferenceBaseMs) / 1000.f;
             m_referenceLastMs = refMs;
             m_referenceWasActive = true;
             new_tm = m_referenceAccumSec;
-            // First fixed frame reports a zero delta, never the wall-to-base gap: with no emitters
-            // the accumulator starts at the constant base (reproducible whatever loading took),
-            // and downstream smoothing (volume, environment lerp) must not see a large spike.
+            // Do not feed the wall-to-base gap into volume or environment smoothing.
             firstFixed = true;
         }
         else
@@ -219,6 +216,8 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
 
     // Events
     update_events();
+    if (firstFixed)
+        m_referenceHasUpdated = true;
 
     bLocked = FALSE;
 }
