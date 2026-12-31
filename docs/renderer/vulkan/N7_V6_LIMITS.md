@@ -8,6 +8,20 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. 
 
 **Status of cycle 2 (28 December 2026):** [cycle 1](#cycle-1-28-december-2026) failed and its colour has been opened. The frames, `fault_from`, minimums, limits and view scripts carry over unchanged. One criterion changed after a failed score: see [Cycle 2](#cycle-2-28-december-2026). The pins and the step 4 signature are void until the lead signs the new freeze. Steps 4 to 9 are repeated in full, including the R4 references.
 
+## Cycle 3 (31 December 2026)
+
+**Cycle 2 failed. Its colour was opened after the six blind reports, R4 highlight repeat and blind record passed.** The byte repeats and fault controls failed for day and night. Shots failed the tile limit even with the signed weapon correction. Keep all 42 runs and the failures. No replacement or waiver applies. The owner has yet to play the interactive route.
+
+The Tech Lead (Claude Opus 5.6) authorised a third cycle because the shared reference replay gave different NPC poses across a power-of-two change in PC uptime. The first fixed sound update could inherit uptime from a timer read before the timer was started. There were already 115 emitters, all with zero timestamps. Starting the accumulator at 32,000 or 33,000 seconds reproduced the two R4 outcomes byte for byte. The first setting also reproduced the original Vulkan day capture. See [the replay investigation](N7_V6_CLOCK.md).
+
+* Only the reference sound clock changes in the engine. The first reference activation starts at 10 seconds. A later activation preserves the running timeline with live emitters after a completed reference update. Address-ordered vision samples remain an open issue. Reversing the order affected one sighting in the probe but changed none of its 56 R4 planes. No vision change is included.
+* Repeat all 42 official captures and six empty-entry measurements from the new engine source. Keep every view script, selected play, fault start, class minimum, comparison rule, threshold, scorer and both Vulkan DLLs. Recheck the minimums on the new frames. Only the executable changes among the scored binaries. Use the four unscored launcher trials for the changed capture launchers. No trial substitutes for an official row.
+* The cycle 3 Vulkan colour stays closed until all six new blind checks and the R4 highlight repeat pass and the new blind record verifies. Compare every scored frame after that, including both shots references. Report the depth residuals separately even if all gates pass.
+* The new capture and measurement launchers use separate output roots. The Tech Lead approved a 40 GiB free-space floor on D for the new proof and cycle 3 tickets. Check free space inside each lease and stop the queue between rows below that floor. Use NTFS compression on new capture folders. This changes launcher storage only. No timing claims come from compressed captures.
+* The [cycle 2 player checks](N7_V6_CYCLE2_INPUTS.md) and their timing results stand on the original pair. The 28 non-reference commands never took the changed branch. V3 used reference mode and passed separately on the original pair. Its result applies to that pair only. The owner kit keeps the original executable and release DLL. A passed rehearsal does not replace the owner's session.
+
+Recorded by GPT-6.3 Astra (Codex), Vulkan lead, before the cycle 3 signature.
+
 ## Order of signing
 
 | # | Step |

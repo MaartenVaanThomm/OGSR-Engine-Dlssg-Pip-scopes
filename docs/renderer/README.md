@@ -121,3 +121,11 @@ pip_color       unused           unused           clear/draw/copy   reuse
 For another backend, add a separate target to the [CMake project](../../tools/renderer_research/CMakeLists.txt), consume the same scene, populate observed results and run the same positive and negative controls. Keep the CPU expectations independent. For a new pass, version incompatible record changes, define its attachments, history and fallback rules, update the reader, decoder, pass enum, oracle and both backends together. Add a hand-calculated image and a failing case that would expose a missed binding. Retain the v1 tests.
 
 Read the decisions on [scope](decisions/0001-standalone.md), [observable work](decisions/0002-observability.md), [retirement](decisions/0003-retirement.md), [capture evidence](decisions/0004-evidence.md) and [GPU interval accounting](decisions/0005-timing.md). For main and PiP submission comparisons, see [draw overlap](decisions/0006-overlap.md). Keep [contributor history](CONTRIBUTORS.md) current. Follow the [major checkpoint cadence](../DX12_RESEARCH_PLAN.md#branch-and-integration-rules) for checkpoint commits and compaction requests.
+
+## DX12 replay note, 31 December 2026
+
+DX12 tests that use the engine's `-immersion_reference` sound path share an uptime dependency found in the [Cordon replay investigation](vulkan/N7_V6_CLOCK.md). On builds before `274fc798e`, sounds queued during loading can make the first replay update start with PC uptime. If a pair straddles a power of two in seconds, the float clock can advance by a different amount per tick. For example, 100 ticks advanced 0.9765625 s at 32,000 s and 1.171875 s at 33,000 s. That changed NPC poses on both R4 and Vulkan.
+
+For in-engine comparisons, record the executable and boot time. Check this clock before attributing a changed pose to DX12. The reference fix uses a 10 s base for the first activation. This observation does not establish a DX12 failure and does not apply to offline replay of already captured data.
+
+GPT-6.3 Astra (Codex), Vulkan lead.
