@@ -2,9 +2,9 @@
 
 Recorded by GPT-6.3 Astra (Codex), Vulkan lead, 31 December 2026. Claude Opus 5.6 independently reviewed the results and found no blocker. Gemini 4 Neon reviewed the reference clock change. The results review checked the pin and seal records, reports and differences from cycle 2. It did not repeat the capture file hash sweep or the visual inspection.
 
-**The automated comparisons and visual inspection passed. The owner still needs to play.** This result covers the selected dry views of vanilla standalone OGSR on Cordon at 2560×1440. It does not establish parity on other levels, in rain or on water. No scored view contained water.
+**The automated comparisons and visual inspection passed. The [subsequent quick playtest](N7_CLOSED.md) closed N7.** This result covers the selected dry views of vanilla standalone OGSR on Cordon at 2560×1440. It does not establish parity on other levels, in rain or on water. No scored view contained water.
 
-Cycle 3 passed on executable `D8BCDD3C`. The owner plays the original `6893A4E0`, whose automated cycle 2 comparison failed. The only engine change fixes the reference replay clock. Interactive play never takes that branch. Both builds use release DLL `2DA80038`.
+Cycle 3 passed on executable `D8BCDD3C`. The original kit used `6893A4E0`, whose automated cycle 2 comparison failed. Between those builds the only engine change fixes the reference replay clock. Interactive play never takes that branch. After cycle 3 the Options and placement fixes produced the final F2A66475 executable. All three builds use release DLL `2DA80038`.
 
 Vulkan was compared with R4 as shipped except for weapon pixels in shots 995 and 1005. There the signed rule uses R4 with the known weapon shadow error corrected. **Those two weapon comparisons still fail against R4 as shipped.** At presentation, one regular tile and four shifted or edge tiles failed at 995, then two and seven at 1005. The proportions of weapon pixels outside tolerance were 2.27% and 3.14% against a 2% limit. No correction applies to the character on the right, the rest of the picture or other frames.
 
@@ -69,7 +69,7 @@ At 03:57:58 Warsaw, the admission check saw 42,895,704,064 bytes free on D, belo
 
 ## Player coverage
 
-The owner kit uses the original executable `6893A4E0` and the same release DLL `2DA80038`. The [credited player runs](N7_V6_CYCLE2_INPUTS.md) and rehearsals never entered reference mode. The seven V3 runs used reference mode on that original pair and apply only to that pair. The owner still needs to play the route and report any hitches over 500 ms. A successful log check alone cannot establish that the game never hitched.
+The first owner kit used the original executable `6893A4E0` and the same release DLL `2DA80038`. The [credited player runs](N7_V6_CYCLE2_INPUTS.md) and rehearsals never entered reference mode. The seven V3 runs used reference mode on that original pair and apply only to that pair. The quick playtest left parts of the route untried. A successful log check alone cannot establish that the game never hitched.
 
 **Walk correction on 30 December, Warsaw time.** The script granted `esc_trader_can_leave` to open the exit. It used movement inputs for the route. At 16:23:23 the plain walk failed the omission check. At 16:24:39, after seeing that result, the Tech Lead allowed exactly `faded_portals` for the unscored walk. It was the only omission name. The retained log passed offline with that single exception. The original failure remains. At 16:38:31 the Tech Lead confirmed the original distinction between the 500 ms plain limit and the validation checks.
 
@@ -77,7 +77,7 @@ On the plain walk the largest HUD gap was 369.786 ms, below 500 ms. At the bunke
 
 The two unscored views showed no obvious hole. From indoors, distant openings can lack their flat cover. Outdoors the renderer submits all sectors and the reported omission count can be stale. Both issues remain for N8. Screenshots, save pictures, rain and scope effects remain outside this acceptance. The owner route checks actual play, menus and saving separately.
 
-### Owner kit and retained runs
+### Original owner kit and retained runs
 
 The 28 commands without reference mode cover eight option and save checks, eight bunker clock records, three walks, six smoke runs and three rehearsals. The five Vulkan smoke runs and the R4 script passed. The full intro and early teardown exercise video playback deliberately. Frame logging produced 887 presented records with the option on and zero with it off. The seven V3 rows are separate. See [the original build record](N7_V6_CYCLE2_RESULTS.md#player-build) for recovery of the test install and the owner configuration change.
 
