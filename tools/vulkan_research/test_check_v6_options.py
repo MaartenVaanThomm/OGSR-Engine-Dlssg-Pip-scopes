@@ -13,7 +13,7 @@ sys.dont_write_bytecode = True
 import check_v6_options as check
 import make_v6_options_script as maker
 
-PARTS = {'R': 1, 'A': 23, 'B1': 39, 'B2': 16, 'G': 4}
+PARTS = {'R': 1, 'A': 23, 'B1': 39, 'B2': 16, 'G': 2}
 # The run ltx values the script restores, as far as the list names them.
 VALUES = dict(pair.split('=', 1) for pair in (
     '_preset=Default;ai_use_torch_dynamic_lights=off;cam_inert=0.;fov=67.5;g_actor_shadow=off;g_dof_reload=off;'
@@ -74,8 +74,8 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
                 body += [(f'R5VK collect DRAWN AGAIN {v}', 0) for v in ('night_vision', 'heat_vision')]
                 if value != '0':
                     body.append((f'R5VK collect NOT DRAWN {"night" if value == "1" else "heat"}_vision', 0))
-            if command == 'rs_detail':
-                grass = 0 if kind == 'read' or value == 'off' else 14
+            if part == 'G':
+                grass = 7 if name == 'grass_density' and value == '0.2' else 14
             if name == 'texture_filter' and value in ('4', '-1', '16'):
                 detail = {'4': 'aniso=4 bias=-0.5', '-1': 'aniso=4 bias=-1', '16': 'aniso=16 bias=-1'}[value]
                 body.append((f'{check.FILTER}{detail}, level has 16 -0.5; reload the level', 0))
@@ -175,8 +175,7 @@ class Checker(unittest.TestCase):
     def test_named_cases_are_in_the_list(self):
         listed = {name: windows for part in PARTS for name, windows in check.expected(part)}
         self.assertEqual(listed['texture_filter'][:2], ['set r__tf_aniso 4', 'set r__tf_mipbias -1'])
-        self.assertEqual(listed['grass_off_at_start'][0], 'read rs_detail off')
-        self.assertEqual(listed['grass_off_in_play'], ['set rs_detail off', 'set rs_detail on'])
+        self.assertEqual([name for name, _ in check.expected('G')], ['grass_fraction', 'grass_density'])
         self.assertIn('8.5', listed['grass_fraction'][0])
         self.assertIn('r__detail_density', listed['grass_density'][0])
 
@@ -189,10 +188,6 @@ class Checker(unittest.TestCase):
         self.assert_fails(log('B1', without(check.FILTER)), 'want one with aniso=4 bias=-0.5', part='B1')
         self.assert_fails(log('G', without('R5VK collect NOT DRAWN', 'grass_fraction')), 'did not reach the route',
                           part='G')
-        def on_at_start(body):
-            return [(t.replace('value grass_off_at_start rs_detail off', 'value grass_off_at_start rs_detail on'), s)
-                    for t, s in body]
-        self.assert_fails(log('G', on_at_start), 'rs_detail reads "on" at start', part='G')
 
     def test_zero_entries(self):
         self.assert_fails(log('A', lambda body: [('N7OPT done', 0)]), 'entries: 0 in the log')
@@ -223,6 +218,21 @@ class Checker(unittest.TestCase):
             self.assert_fails(log('A', lambda body: body + [line]), line[0])
         self.assert_passes(log('A', lambda body: body + [('LEVELUI error incomplete_selection 0 of 3', 0)]))
         self.assert_fails(log('A'), 'exit=timeout', exit_text='timeout')
+
+    def test_unknown_command_anywhere_fails_every_option_part(self):
+        for part in PARTS:
+            for where, text in (('startup', 'unknown command: bad'),
+                                ('entry', 'UNKNOWN COMMAND: bad'),
+                                ('after_done', 'Unknown Command: bad')):
+                with self.subTest(part=part, where=where):
+                    row = (text, 0)
+                    if where == 'startup':
+                        edit = lambda body: [row] + body
+                    elif where == 'entry':
+                        edit = after('N7OPT entry ', row)
+                    else:
+                        edit = lambda body: body + [row]
+                    self.assert_fails(log(part, edit), text, part=part)
 
     def test_parallax_refusal_fails_even_with_a_visible_hud(self):
         start = 'N7OPT set parallax_at_load r_terrain_parallax_enable off'
@@ -330,6 +340,24 @@ class Checker(unittest.TestCase):
             code.write_text('1', encoding='utf-8')
             self.assertEqual(check.main(['', str(game), str(code), 'A']), 1)
 
+    def test_r4_startup_command_requires_native_swapchain_and_exact_position(self):
+        prefix = '[31.12.26 01:15:37.133] [17792] '
+        start = prefix + 'Starting INPUT device...'
+        unknown = prefix + '! Unknown command: renderer'
+        config = prefix + 'Executing config-script "v4.ltx"...'
+        proof = prefix + 'Disabled via -nodlssg switch (using native D3D11 SwapChain).'
+        good = [start, unknown, config, proof]
+        def result(rows, renderer='R4'):
+            return check.check_owner('\n'.join(rows), '0', renderer)[1]
+        self.assertEqual(result(good), 'PASS')
+        for bad in (good + [unknown], [start, config, unknown, proof],
+                    [start, unknown, proof, config], [start, unknown, proof],
+                    [start, unknown + '2', config, proof], good[:-1],
+                    [start, unknown.replace('17792', '17793'), config, proof],
+                    good + ['R5VK requested=renderer_r5_vk']):
+            self.assertEqual(result(bad), 'FAIL', bad)
+        self.assertEqual(result(good + OWNER_HEAD + [OWNER_FIRST, OWNER_TAIL], 'Vulkan'), 'FAIL')
+
     def test_owner_session_needs_the_renderer_line_and_a_clean_end(self):
         vulkan = '\n'.join(OWNER_HEAD + [OWNER_FIRST, 'R5VK collect NOT DRAWN scope_lens', OWNER_TAIL])
         r4 = f'CommandLine: ["xrEngine.exe" -nodlssg]\n* [DLSS-G Bridge] Disabled ({check.R4_PROOF}).'
@@ -341,6 +369,8 @@ class Checker(unittest.TestCase):
             self.assertTrue(result(text, renderer)[0], result(text, renderer)[1])
             self.assertFalse(result(text, renderer, '1')[0])
             self.assertFalse(result(text + '\nLEVELIVE error x', renderer)[0])
+            for unknown in ('unknown command: bad', 'UNKNOWN COMMAND: bad'):
+                self.assertFalse(result(text + '\n' + unknown, renderer)[0])
         self.assertFalse(result(vulkan.replace(OWNER_FIRST, ''), 'Vulkan')[0])
         self.assertFalse(result('no renderer line at all', 'R4')[0])
         self.assertFalse(result(r4 + '\nR5VK requested=renderer_r5_vk', 'R4')[0])
@@ -554,8 +584,25 @@ class Checker(unittest.TestCase):
                                  else (t, s) for t, s in body]
         # No batch line at all, as the probe had it: world frames and readbacks only.
         self.assert_fails(log('G', without('R5VK sections')), 'no grass batch count', part='G')
-        self.assert_fails(log('G', batches(lambda n: 14)), 'grass batches while off', part='G')
         self.assert_fails(log('G', batches(lambda n: 0)), '0 grass batches', part='G')
+        self.assert_fails(log('G', batches(lambda n: 14)), 'unchanged median grass batches 14', part='G')
+
+    def test_grass_density_prints_medians_and_missing_counts_fail(self):
+        report = self.assert_passes(log('G'), 'G')
+        self.assertIn('grass_density second-half median grass batches: 7, 14', report)
+
+        def missing_first(body):
+            start = at(body, 'N7OPT set grass_density r__detail_density 0.2')
+            end = at(body, 'N7OPT set grass_density r__detail_density 0.6')
+            return (body[:start + 1]
+                    + [row for row in body[start + 1:end] if not row[0].startswith('R5VK sections')]
+                    + body[end:])
+
+        lines, passed = check.check(log('G', missing_first), '0', 'G')
+        self.assertFalse(passed)
+        report = '\n'.join(lines)
+        self.assertIn('no grass batch count', report)
+        self.assertIn('grass_density second-half median grass batches: missing, 14', report)
 
 
 if __name__ == '__main__':

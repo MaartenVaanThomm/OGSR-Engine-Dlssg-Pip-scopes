@@ -9,18 +9,20 @@ An entry is NOT EXERCISED, and the run does not pass, unless the log shows that 
 holds each commanded value; every level restart uploaded the level; parallax_at_load kept the commanded setting,
 logged the missing effect and presented world frames across both loads using ordinary terrain;
 pnv_modes drew past night and heat vision with their lines; texture_filter logged one line per change, each in
-its own command's window, and aniso 4 / bias -1 once in the log; grass_fraction logged its line; in the grass
-entries every frame of a window's second half records 0 grass batches while rs_detail is off and above 0 otherwise.
-Each B2 vid_mode restart must present the commanded extent, different from the extent before that restart.
+its own command's window, and aniso 4 / bias -1 once in the log; grass_fraction logged its line; in both grass
+entries every frame of a window's second half records above 0 grass batches. The two grass_density second halves
+must have distinct median batch counts, printed in the report. Each B2 vid_mode restart must present the commanded
+extent, different from the extent before that restart.
 The night-vision key itself is not tested.
 Exit 0 only if: no entry is missing, short or NOT EXERCISED; no validation message (check_validation.py); no
 refused frame except view_extent between a size change and the next world frame;
 no gap between presented frames over PLAY_GAP, or over RECOVERY from a load or vid_restart, not vid_mode (while a
-view is dropped on purpose the menu over it is the presented frame); no error line up to the end of the log;
-exactly one "N7OPT done" with no N7OPT line after it, and exit 0.
+view is dropped on purpose the menu over it is the presented frame); no error line or case-insensitive
+"Unknown command" anywhere up to the end of the log; exactly one "N7OPT done" with no N7OPT line after it, and exit 0.
 --owner: the automatic part of an owner session's verdict. FAIL (exit 1): no line of the renderer, an unclean
-exit, an error line. OPEN (exit 3, neither pass nor failure: the lead rules before the session counts): no fault,
-but a NOT DRAWN name that is not in v6_owner_allowed.txt. PASS (exit 0). The session runs without
+exit, an error line or case-insensitive "Unknown command" except the single verified R4 startup line. OPEN (exit 3, neither pass nor failure: the lead rules
+before the session counts): no fault, but a NOT DRAWN name that is not in v6_owner_allowed.txt. PASS (exit 0).
+The session runs without
 -vk_validation: a Vulkan log must say validation=0, "R5VK frame log off" and "upload verify=on", with one
 clean teardown line; a missing line or a validation message fails.
 --pins: exit 0 only if every file's SHA-256 stands in the list ("hash *path" lines) under its own path.
@@ -31,6 +33,7 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+from statistics import median
 
 sys.dont_write_bytecode = True
 import check_validation
@@ -58,6 +61,7 @@ STOP = re.compile(r'R5VK collect DRAWN AGAIN (\S+)$')
 FAIL = re.compile(r'(?:result=FAIL|collect submit dropped) .*token=(\S+) .*fatal=(\d)')
 R4_PROOF = 'using native D3D11 SwapChain'
 ERROR = re.compile(r'LEVELIVE error|LEVELUI error(?! incomplete_selection 0 of 3)|! R5VK|fatal=1')
+UNKNOWN = re.compile(r'Unknown command', re.IGNORECASE)
 PLAY_GAP = 3.0   # seconds; the longest gap of the preview runs A and B1 outside a drop or load was 1.7 s
 RECOVERY = 30.0  # seconds for a load or a vid_restart
 
@@ -122,6 +126,8 @@ def parse(lines):
             faults.append(f'{entry or "start"}: no presented frame for {(when - shown).total_seconds():.1f} s')
 
     for line in lines:
+        if UNKNOWN.search(line):
+            faults.append(line.strip())
         when = stamp(line) or last
         last = when
         # An extent belongs only to the adjacent successful present, optionally through its first-present row.
@@ -277,6 +283,16 @@ def same(logged, wanted):
 START_VALUES = {'rs_detail': 'off'}  # what a part's run ltx must hold before the first command
 
 
+def second_half_grass(window):
+    middle = window['start'] + (window['end'] - window['start']) / 2
+    return [n for t, n in window['grass'] if t >= middle]
+
+
+def grass_medians(windows):
+    counts = [second_half_grass(w) for w in windows]
+    return [median(values) if values else None for values in counts]
+
+
 def unexercised(name, windows):
     """Why the log does not show that the entry did what it is for; [] if it does."""
     why = []
@@ -327,17 +343,17 @@ def unexercised(name, windows):
             if len(w['filters']) != bool(wanted) or (wanted and not w['filters'][0].startswith(wanted)):
                 why.append(f'{w["what"]}: texture_filter_change lines {w["filters"]}, want '
                            + (f'one with {wanted[:-1]}' if wanted else 'none'))
-    if name.startswith('grass_'):
+    if name in ('grass_fraction', 'grass_density'):
         for w in windows:
-            off = w['what'] in ('read rs_detail', 'set rs_detail off')
-            middle = w['start'] + (w['end'] - w['start']) / 2
-            counts = [n for t, n in w['grass'] if t >= middle]
+            counts = second_half_grass(w)
             if not counts:
                 why.append(f'{w["what"]}: no grass batch count')
-            elif off and any(counts):
-                why.append(f'{w["what"]}: {max(counts)} grass batches while off')
-            elif not off and not all(counts):
+            elif not all(counts):
                 why.append(f'{w["what"]}: 0 grass batches')
+    if name == 'grass_density':
+        medians = grass_medians(windows)
+        if len(medians) == 2 and all(m is not None for m in medians) and medians[0] == medians[1]:
+            why.append(f'unchanged median grass batches {medians[0]:g} in both second halves')
     if name == 'grass_fraction' and not any('ssfx_grass_interactive' in w['appeared'] for w in windows):
         why.append('no ssfx_grass_interactive line: the fraction did not reach the route')
     return why
@@ -355,6 +371,10 @@ def check(log_text, exit_text, part):
         if why and result not in ('PICTURE LOST', 'not run'):
             result, detail = 'NOT EXERCISED', '; '.join(why)
         out.append(f'{name}: {result}' + (f' ({detail})' if detail else ''))
+        if name == 'grass_density':
+            medians = grass_medians(windows)
+            out.append('grass_density second-half median grass batches: '
+                       + ', '.join('missing' if m is None else f'{m:g}' for m in medians))
         if result in ('PICTURE LOST', 'NOT EXERCISED', 'not run'):
             faults.append(f'{name}: {result}')
     if [name for name, _ in entries] != [name for name, _ in wanted]:
@@ -393,6 +413,24 @@ OWNER_PROOFS = (('R5VK world first presented', re.compile(r'R5VK world first pre
                 ('upload verify=on', re.compile(r'R5VK light image upload verify=on\b')))
 
 
+# EngineAPI.cpp, R4 only. This command runs before config, even on upstream 034e05a.
+def verified_startup(log):
+    lines=log.splitlines()
+    def unique(text):
+        found=[n for n,s in enumerate(lines) if text.lower() in s.lower()]
+        if len(found)!=1: raise ValueError(f'expected one {text}, got {len(found)}')
+        return found[0]
+    n=unique("Unknown command")
+    if n==0 or n-1!=unique("Starting INPUT device..."): raise ValueError("renderer command not at startup")
+    prefix=r'\[\d\d\.\d\d\.\d\d \d\d:\d\d:\d\d\.\d{3}\] \[(\d+)\] '
+    a=re.fullmatch(prefix+r'Starting INPUT device\.\.\.',lines[n-1])
+    b=re.fullmatch(prefix+r'! Unknown command: renderer',lines[n])
+    config=next((k for k,s in enumerate(lines) if "Executing config-script" in s),-1)
+    if not a or not b or a[1]!=b[1] or not n<config<unique("Disabled via -nodlssg switch (using native D3D11 SwapChain).") or "R5VK requested=" in log:
+        raise ValueError("unexpected renderer startup sequence")
+    return n
+
+
 def check_owner(log_text, exit_text, renderer):
     """(report lines, PASS|FAIL|OPEN) of one start of the owner session."""
     lines, faults = log_text.splitlines(), []
@@ -415,7 +453,15 @@ def check_owner(log_text, exit_text, renderer):
         if not any(R4_PROOF in line for line in lines):
             faults.append(f'no "{R4_PROOF}" line')
         faults += [f'Vulkan line: {line.strip()}' for line in lines if 'R5VK ' in line][:3]
-    faults += [line.strip() for line in lines if ERROR.search(line) or FAIL.search(line) or 'FATAL ERROR' in line]
+    startup = None
+    if renderer == 'R4' and UNKNOWN.search(log_text):
+        try:
+            startup = verified_startup(log_text)
+        except ValueError:
+            pass  # Keep all unknown commands fatal.
+    faults += [line.strip() for i, line in enumerate(lines)
+               if ERROR.search(line) or FAIL.search(line) or (i != startup and UNKNOWN.search(line))
+               or 'FATAL ERROR' in line]
     allowed = {line.strip() for line in ALLOWED_NAMES.read_text(encoding='utf-8').splitlines()
                if line.strip() and not line.startswith('#')}
     names = sorted({m[1] for line in lines if (m := re.search(r'R5VK .*NOT DRAWN (\S+)', line))} - allowed)

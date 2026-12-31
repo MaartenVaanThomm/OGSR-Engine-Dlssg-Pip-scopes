@@ -156,11 +156,25 @@ Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C,
 | What a player sees | Evidence | State |
 |---|---|---|
 | Images loaded again after leaving the view: a frame of up to 1.64 s when FOV goes 5 -> 140 | `B1` serial 354: 1.64 s frame, 198 light images uploaded, 16 ms of it copying | Cause confirmed (lead): light images already on the GPU in the model cache are uploaded again, one at a time, because `lightImages` keeps only the last rebuild's list per frame slot. A retained pool for this case is approved and built. Measured on the speed route (`cand-0d2bf18e2`): light images upload at setup (184) and on the first turn (12), 0 at later turns and zooms; longest 180-degree turn frame 47-71 ms |
-| First use of light images | Earlier serial 83 in `A` and `B1` (1.60 s and 1.53 s, 178 images), serials 171 and 186 on the V5 install | The serial 83 burst did not recur on the vanilla Cordon start after the pool change. Final A and B1 timing still needs a quiet machine. |
+| First use of light images | Earlier serial 83 in `A` and `B1` (1.60 s and 1.53 s, 178 images), serials 171 and 186 on the V5 install | The serial 83 burst did not recur on the vanilla Cordon start after the pool change. Both validation runs on `51a6b2fac` logged zero new light images at serial 83. See the 30 December measurements below. |
 
 On 28 December, the archived `82766f120` A and B1 validation logs show 70 ms and 58 ms between world presents 82 and 83. Both had zero new light images at 83. B1 without validation had a peak HUD callback interval of 225.9 ms. These are measurements from older runs with incomplete checks, not acceptance results.
 
 On 30 December, four short diagnostics without validation also had zero new light images at serial 83. The intervals at 83 were 24, 29 and 27 ms on `fa5f33bec` (short A, overwrite and quicksave) and 23 ms on `0c7ba03a9` (short A). Their largest observed in-play intervals were 61 ms after saving, 104 ms selecting the old preview, 47 ms on quicksave and 44 ms on save respectively. None of those intervals uploaded a light image. The pool had 77 images at the first level exit. Backblaze logged upload activity throughout. These are log timestamps after preplay, excluding menu pauses and loading transitions. They cannot establish display timing, cover the whole route or rule out stalls on first seeing other images. The failed reload on the older build is recorded separately.
+
+### Cordon timing on 30 December 2026
+
+GPT-6.3 Astra (Codex), unscored candidate `51a6b2fac`. The table gives the longest interval between HUD updates during play. It excludes loading and option restarts. A and B1 used the same commands and setting readbacks with and without validation. All four bunker runs recorded desktop input. The background game did not acquire the keyboard or mouse.
+
+| Route | Plain | With validation |
+|---|---:|---:|
+| A, including play after both reloads | 164.581 ms | 303.512 ms |
+| B1 | 229.016 ms | 249.868 ms |
+| Trader to rookie village and road, 210 seconds with three quick turns | 369.786 ms | 535.097 ms with input, 593.421 ms without input |
+
+The Tech Lead revised the disturbance rule after five A validation attempts. A complete run within 500 ms counts even with desktop activity. The first complete A result stands. The other four measured 246.942, 238.284, 206.376 and 228.446 ms. A disturbed overrun gets one repeat. An undisturbed overrun fails a capped run.
+
+Only the plain walk had a 500 ms limit. Both validation walks exceeded it. They met their separate checks with zero validation errors or warnings, 2,575 of 2,575 and 2,666 of 2,666 frames presented, and clean exits. **Performance follow-up** — leaving the bunker took 370 ms in plain play. At the same spot the second validation run created 68 light images, 63 model images and 23 geometries together on frame 362.
 
 ## Lights on the held weapon (28 December 2026)
 
@@ -177,7 +191,7 @@ R4 can look up the held weapon's shadow through the wrong face of a six-face lig
 
 ## Screenshots and UI diagnostics (29 December 2026)
 
-GPT-6.3 Astra (Codex). The Tech Lead accepted the F12 and debug command gaps. The save picture has a separate condition. All three still need checks in play.
+GPT-6.3 Astra (Codex). The Tech Lead accepted the F12 and debug command gaps. Save and reload were checked on 30 December. F12 and the two debug commands still need checks in play.
 
 | Action | Interactive Vulkan behavior |
 |---|---|
@@ -192,6 +206,18 @@ GPT-6.3 Astra (Codex). The Tech Lead accepted the F12 and debug command gaps. Th
 In `xrGame/console_commands.cpp:568–602`, both quicksave and named save send `M_SAVE_GAME` before requesting a picture. The server dispatches the packet through `xrGame/xrServer.cpp:436` and `xrGame/game_sv_single.cpp:215`. In `xrGame/alife_storage_manager.cpp`, lines 35–85 write and close the save and lines 129–180 open and validate it on load. Neither uses the picture.
 
 The menu schedules the picture separately in `xrGame/MainMenu.cpp:468–487` and requests it on a later frame at lines 441–445. With the interactive V6 launch flags, `Layers/xrRenderPC_R4/vk_loading_renderer.h:212` calls `vk_flat::queueSave`. The branch at `Layers/xrRenderPC_R4/vk_flat_bridge.inl:1053–1059` logs the omission and returns success without reading back an image. A missing picture cannot block the save through this path. This revision can still leave an older picture on disk. The restart check must establish that an overwritten slot loads the new state and never shows the old picture.
+
+### Save and reload on 30 December 2026
+
+On `51a6b2fac` a failed write kept the old preview. A successful overwrite removed it from disk and the open menu. The new save loaded without a picture. After quickload, later captures showed the trader, then the world after a turn.
+
+## Distant openings and held artefacts (30 December 2026)
+
+GPT-6.3 Astra (Codex). When you stand inside and look out, distant openings can lack their flat cover. Outdoors no room is missing because of this effect. The `faded_portals` count can carry over from the last indoor view. In both validation walks only 12 counted frames were inside at the bunker exit. The other 2,198 and 2,292 were in the outdoor sector. The largest sector bypasses traversal and submits every sector (`r4_R_render.cpp:128–173`). R4 clears the fade list after drawing it. Vulkan reads its length without consuming it.
+
+**Vulkan N8** — clear stale counts and draw the covers. Budget estimate of 6–11 engineer hours plus rebuilds and several hours of tests for both. Collect current triangles, validate the frame layout and draw with depth testing, fog and alpha between forward and sorted geometry. Repeat the walk and compare the exit and village pictures.
+
+**Held artefact** — not tested, cannot occur in vanilla. Vanilla has no active artefact slot. The discarded test added one and crashed in `CArtefact::GetBriefInfo`. Investigate that game-code case separately if a mod enables a slot.
 
 ## Level unload during a tutorial video (28 December 2026)
 

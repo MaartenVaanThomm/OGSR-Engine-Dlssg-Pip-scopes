@@ -271,18 +271,32 @@ The views give an AK-74, whose HUD parts are `ST` meshes. The comparison repeats
 
 In the normal views every run must show an `st` entry with `weapon_texture` (the AK-74).
 
+### Cycle 2 execution rulings, 31 December 2026
+
+The Tech Lead (Claude Opus 5.6) made these decisions before the cycle 2 freeze and before any cycle 2 scored run. Recorded by GPT-6.3 Astra (Codex). They supersede the earlier run counts and the requirement to repeat identical option runs after signing.
+
+- Carry over the passed intro and scripted Vulkan checks. Finish scripted R4, video teardown and both frame-log settings. Compare the bunker exit and the village separately. The player cannot hold an artefact in vanilla Cordon, so that artificial check is excluded.
+- Run four unscored launcher checks. Use day Vulkan, AS Val Vulkan, shots with corrected R4 and the planted linear-blend fault. An earlier check covered the disabled upload verifier. No trial substitutes for an official capture. Keep all V6 Vulkan comparison colour closed through the six blind checks and the highlight repeat.
+- For the owner R4 check and its rehearsal only, `check_v6_options.py --owner R4` accepts a single exact `! Unknown command: renderer` immediately after `Starting INPUT device...` on the same thread, before the first config and a single native D3D11 swapchain proof. Any Vulkan line, a duplicate, a different command or the wrong position still fails. This is original engine startup behaviour in `EngineAPI.cpp`, line 49 in upstream `034e05a`, line 61 here. The same check was used for unscored R4 smoke and portal probes. Both official capture launchers check the sun and AA commands by name and need no exception. The Vulkan and picture rules are unchanged.
+- Keep the 42 official comparison rows, including all 26 R4 references. Repeat only a row lost to a launcher failure. Preserve failed attempts and investigate real gate failures.
+- Credit the passed R, A, B1, B2, G, grass-off start, save, quickload and timing results only where the executable, release module, game data and run-specific test hooks match by SHA-256. Document the hashes beside the results. Repeat any affected row if an input changed. Documentation and unrelated tooling changes alone do not invalidate results. Apply the same unchanged-input rule to CPU tests, offscreen digests and audits.
+- On 31 December the Tech Lead confirmed credit for the [retained hooks and their label audit](N7_V6_CYCLE2_INPUTS.md). The corrected generator is pinned separately. Recheck labels and results offline, and repeat only a part whose result differs.
+- The seven V3 rows may follow playtest readiness. They remain required to close N7. The owner's playtest, independent review and publication remain separate steps.
+- The 500 ms play limit applies to the plain outdoor walk. The validation walk requires full presentation, clean exit and no validation errors. The December 30 measurements and disturbance rule are recorded in [the omissions and timing notes](N7_V6_OMISSIONS.md).
+
+
 ## Option tests
 
 | Test | Pass |
 |---|---|
-| Options in play, parts R (first; if it fails, stop), A, B1, B2, G (`D:\VKN7\V6opt`, owned by worker B), all on the frozen build and the vanilla install `D:\V6P`; preview-build results do not count | every expected entry with every command and restore, each shown to have done what it is for (values read back, else NOT EXERCISED); no validation message; no refused frame except `terrain_parallax` and `terrain_parallax_reload` in `parallax_at_load`, with the picture coming back, and `view_extent` only across `vid_mode` or `vid_restart`; no gap between presented world frames over 3 s (30 s across a load or `vid_restart`); no error line; `N7OPT done`; exit 0 (`check_v6_options.py`, branch `vulkan-n7-v6-options`) |
+| Options in play, parts R (first; if it fails, stop), A, B1, B2, G (`D:\VKN7\V6opt`, owned by worker B), on the frozen binaries and vanilla install `D:\V6P`, subject to the 31 December hash checks | every expected entry with every command and restore, each shown to have done what it is for (values read back, else NOT EXERCISED); no validation message; no unknown command, no refused frame except `view_extent` across `vid_mode` or `vid_restart`. The world must keep drawing across both parallax loads and the log must name the missing effect when enabled; no gap between presented world frames over 3 s (30 s across a load or `vid_restart`); no error line; `N7OPT done`; exit 0 (`check_v6_options.py`, branch `vulkan-n7-v6-options`) |
 | `r__tf_aniso` 16 to 4, then `r__tf_mipbias` -0.5 to -1, during play | one `NOT DRAWN texture_filter_change` line per change; the frame is not refused |
-| `rs_detail off` at start; off and on in play | no `LEVELIVE error`, no lost frame, grass gone and back |
-| A fractional `ssfx_grass_interactive.y`; `r__detail_density` changed in play | same |
+| Separate Vulkan startup with `OGSR_VK_NO_GRASS=1` | `R4 no_grass on: rsDetails cleared` after the config, world presented with zero grass batches in every recorded frame, no collector errors, zero validation errors and warnings |
+| G changes and restores `ssfx_grass_interactive.y` and `r__detail_density` | Read back both settings. Log the fractional setting as omitted. Every frame in the second half of each window must have grass. The median grass batch counts at density 0.2 and 0.6 must differ. |
 
 The night-vision key is not tested: `r_pnv_mode` is set from the console.
 
-The grass cases need DX12's grass-off fix. Without it they are reported as not tested. Levels without `level.details` are not claimed.
+The Tech Lead, Claude Opus 5.6, changed the grass criteria after G failed on 30 December 2026. Release builds of both Vulkan and R4 lack the `rs_detail` command, which is registered under `DEBUG` in `xr_ioc_cmd.cpp` lines 500–522. The failed run logged four unknown commands and provides no evidence of grass being off. The in-play off/on requirement is removed for Release. Startup still has to prove grass is off using the existing switch in `x_ray.cpp` lines 325–332. B1 already exercises `r__detail_radius` at 70, 300 and the restored 100. Levels without `level.details` are outside this check.
 
 The restart allowance runs from the load command to the first frame of the new level (checker corrected on 28 December 2026 after a false FAIL on part R; the 3 s and 30 s limits did not change).
 

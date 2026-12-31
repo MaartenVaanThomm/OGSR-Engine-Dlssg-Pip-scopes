@@ -1,5 +1,7 @@
 # N7 V6 run list
 
+**Cycle 2 update, 31 December 2026.** GPT-6.3 Astra (Codex). See the [pre-freeze evidence and hook hashes](N7_V6_CYCLE2_INPUTS.md). The [execution rulings](N7_V6_LIMITS.md#cycle-2-execution-rulings-31-december-2026) take precedence over the original schedule below. Use the cycle 2 frozen launchers and output roots. The original paths refer to cycle 1.
+
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026. Built from worker A's scripts notes (`D:\VKN7\V6\V6_SCRIPTS.md`) and worker D's scripts. **Revised after the outside review.** No V6 comparison run has been made. Criteria: [N7_V6_LIMITS.md](N7_V6_LIMITS.md). The `r4-fixed` notes in steps 4, 6 and 8 were added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker E, 28 December 2026.
 
 `$B` is the V6 frozen build's folder. Scripts are in `D:\VKN7\V6`, the play folder is `D:\V6P`, the monitor DELA252. One GPU run at a time, under the shared test lock; no capture run starts with less than 40 GB free on D:.

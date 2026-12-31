@@ -92,9 +92,7 @@ r2_steep_parallax: r2_steep_parallax off; load; r2_steep_parallax on; load
 r2_detail_bump: r2_detail_bump off; load; r2_detail_bump on; load
 _preset: _preset Minimum; vid_restart; _preset Low; vid_restart; _preset High; vid_restart; _preset Extreme; vid_restart; _preset Default; vid_restart
 
-# Grass: its own run, started with rs_detail off in the run's ltx.
+# Grass: its own run; both controls must have positive grass in every window's second half.
 [G]
-grass_off_at_start: read rs_detail off; rs_detail on
-grass_off_in_play: rs_detail off; rs_detail on
 grass_fraction: ssfx_grass_interactive (1, 8.5, 2000, 1); ssfx_grass_interactive (1, 16, 2000, 1)
 grass_density: r__detail_density 0.2; r__detail_density 0.6

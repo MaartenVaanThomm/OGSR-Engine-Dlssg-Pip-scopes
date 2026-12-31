@@ -175,15 +175,8 @@ def steps(part, values, start=''):
         entry('level_restart')
         load()
     elif part == 'G':
-        # Started with rs_detail off in the run's ltx.
         def density(value):
             cmd(f'r__detail_density {value}', 6)
-        entry('grass_off_at_start')
-        out.append(('read', 'rs_detail', 6))
-        cmd('rs_detail on', 6)
-        entry('grass_off_in_play')
-        cmd('rs_detail off', 6)
-        cmd('rs_detail on', 6)
         entry('grass_fraction')
         cmd('ssfx_grass_interactive (1, 8.5, 2000, 1)', 6)
         cmd(f"ssfx_grass_interactive {original(values, 'ssfx_grass_interactive')}", 6)
@@ -281,6 +274,8 @@ function n7_game_step()
 		-- A state created by a load still owes that step its wait.
 		if n7_i > 1 and n7_steps[n7_i - 1] and n7_steps[n7_i - 1][1] == "load" then
 			n7_t0, n7_n, n7_i = os.clock(), 0, n7_i - 1
+			-- The saved index points past the load and may already name the next setting.
+			n7_entry = n7_entry_at(n7_i)
 			log1("N7OPT loaded " .. n7_entry)
 			n7_reread("after_upload")
 		end
