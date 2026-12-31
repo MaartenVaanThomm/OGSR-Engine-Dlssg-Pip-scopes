@@ -1,10 +1,10 @@
 # N7 M2–M4 · Batch tracker
 
-**Author: Claude Opus 5.6 (Claude Code), Vulkan lead · Updated 27 December 2026**
+**Author: Claude Opus 5.6 (Claude Code), Vulkan lead through 28 December · Resumption by GPT-6.3 Astra (Codex), Vulkan lead · Updated 31 December 2026**
 
 [Plan and approval criteria](N7_PLAN.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md)
 
-**7 of 8 batches approved · Vulkan 31/36 · V6 active**
+**8 of 8 batches complete · Vulkan 32/36 · N7 closed** ([owner sign-off and limits](#cordon-results-on-31-december-2026))
 
 | Batch | Content | Owner | Status | Revision | Decision and evidence |
 |---|---|---|---|---|---|
@@ -12,10 +12,10 @@
 | V0b | Flat frame format specification | Lead | Approved | `93c97f06c` | [Frame format, ABI 13](N7_FRAME_FORMAT.md). Written and approved by the lead, with no independent review |
 | V1 | Formats, tests, shaders, format header | Worker A | Approved | `e3d143916` | CPU tests 1415/0. Startup smoke passes on vanilla; GA deferred frame byte-equal to the unfixed base. `V:\BzExcluded\R5-Archive\Vulkan\N7-V1-20261223` |
 | V2 | Offscreen sun shadow pass | Worker A | Approved | `a20f99805` | Offscreen only: depth matches the CPU expectation in all three cascades and every planted fault is detected. `V:\BzExcluded\R5-Archive\Vulkan\N7-V2-20261223` |
-| V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla run still owed in V6. Runs and scores (rev 1 and 2): `V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224`. |
-| V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae` | Final stock and torch sets passed: worst gated class 0.07% of pixels outside tolerance on any scored frame, R4 repeats identical, planted faults detected. Earlier scores FAILED (tree hemisphere, point light colour, stalker offset) and stay on record. The sky is reported, not gated. Vanilla run still owed in V6 |
-| V5 | Effects and first-person weapon (M3, and M4's comparison) | Workers A, B, C and D | Approved | frozen build C5: exe `694472c23` (`4536dca8`), module `36ff7c707` (`f624583e`); criteria revision 11 `af71b133e` | [Result and limits](N7_M3.md). Six views passed against ordinary R4, Vulkan repeats byte-identical, all planted faults detected, validation 0/0 in 29 runs. `torch` FAILED on C3 and `sun` on C4; both stay on record. Freeze checks B3 and C not met. Completes M3. M4 waits for the preview, the owner's play session and the gap list in V6. GA only. `D:\VKN7\v5c5` |
-| V6 | Preview, evidence and external review. Closes M4 | Coordinator | Active | – | Code and criteria written, rules signed (`bbd97d6fa`), no approved result yet. Must pass on vanilla |
+| V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla check completed in V6. Runs and scores (rev 1 and 2): `V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224`. |
+| V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae` | Final stock and torch sets passed: worst gated class 0.07% of pixels outside tolerance on any scored frame, R4 repeats identical, planted faults detected. Earlier scores FAILED (tree hemisphere, point light colour, stalker offset) and stay on record. The sky is reported, not gated. Vanilla check completed in V6 |
+| V5 | Effects and first-person weapon (M3, and M4's comparison) | Workers A, B, C and D | Approved | frozen build C5: exe `694472c23` (`4536dca8`), module `36ff7c707` (`f624583e`); criteria revision 11 `af71b133e` | [Result and limits](N7_M3.md). Six views passed against ordinary R4, Vulkan repeats byte-identical, all planted faults detected, validation 0/0 in 29 runs. `torch` FAILED on C3 and `sun` on C4; both stay on record. Freeze checks B3 and C not met. Completes M3. M4 closed in V6. GA only. `D:\VKN7\v5c5` |
+| V6 | Preview, evidence and independent review | Vulkan lead | Approved | Cycle 3 at 7152f25be, final player code 465ddc803 | [N7 M4 closed](#cordon-results-on-31-december-2026). Cycles 1 and 2 remain failed. |
 
 **Parallel tracks** (not batches; offscreen results earn no milestone credit):
 
@@ -25,6 +25,121 @@
 | P2 | Offscreen particles, glass, distortion | Worker D | Finished. All passes are wired in and approved with V5 | V5 |
 
 **Statuses:** Not started · Waiting (name what for) · Active · Ready for review · Returned · Approved · Failed
+
+## Cordon results on 31 December 2026
+
+**N7 closed, 4/4 milestones and 32/36 Cordon checks.** Claude Opus 5.6 independently checked the cycle 3 evidence and found no blocker. GPT-6.3 Astra inspected every selected picture. The Tech Lead accepted the owner's quick playtest on 31 December. R4 remains the default. Vulkan work pauses before migration and N8.
+
+- [Final build, owner session and untried steps](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/d50d1f8e4f0b729a00e8e196162dfed7d19d537a/docs/renderer/vulkan/N7_CLOSED.md). About nine minutes, 29,086/29,086 frames, one quicksave, clean exit, validation off. No owner credit for quickload, evening, a separate R4 start or the full route.
+
+- [Comparison and rulings](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_CYCLE3_RESULTS.md). All 42 runs were sealed. All 24 Vulkan repeat frames matched exactly. All four planted faults were detected. V3, option changes, saves, the Cordon walk and the six smoke checks passed on the original build.
+- [Picture inspection](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_CYCLE3_PICTURES.md). Only weapon pixels in firing frames 995 and 1005 use the corrected R4 reference. Against the shipped R4 weapon shadow, both fail the 2% limit and tile checks. The lamp view uses shipped R4 throughout.
+- [Known gaps](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_OMISSIONS.md). No water was visible. The tests cover dry Cordon only. Scope lenses, rain, terrain parallax, F12 screenshots and save pictures are among the omissions. The plain walk peaked at 370 ms near the bunker exit. The quick playtest did not measure hitches.
+- Cycle 2 used 6893A4E0. Cycle 3 used D8BCDD3C with the reference sound clock fixed. The owner found an Options crash missed by the rehearsal and a clipped window masked by background placement. The final executable F2A66475 includes both fixes and keeps DLL 2DA80038. Two sealed day runs matched all 181 cycle 3 capture files for those runs.
+
+The entries below record earlier checkpoints. The results above supersede their outstanding test requests.
+
+## Resumed on 29 December 2026
+
+The owner resumed V6 on Cordon. Prove both restarts in play before freezing. Claude Opus 5.6 takes the independent V6 review. After N7, wait for the owner's migration approval.
+
+At `35538a708` on `vulkan-n7-v6-c2`, the live reset keeps the actor's projection. The old reset could replace it with an identity matrix after the camera update. B2 now checks the actual world picture size after each restart, including the last size in each window. Both restarts passed validation on the unscored candidate on 30 December. They must pass again on the frozen build.
+
+The shared exposure header matches DX12 `ad2c45500`. Vulkan uses R4's bounded frame time for exposure in play, so the shared header tests alone say nothing about the picture after a long pause.
+
+Vulkan saves have no preview picture in N7. N8 requires both save pictures and F12 screenshots. The 30 December build includes the save confirmation check from DX12 `620d4c1b8`. In a separate test, the planted preview stayed visible after a failed write. A successful overwrite after a display reset removed it from disk and the open menu. Reloading the new save returned to the world.
+
+The first ten tasks used 8 Codex and 2 Muse workers. The owner then switched new tasks to Codex and later to Mistral Vibe. The tally so far is 15 Codex tasks including three incomplete attempts, 2 Muse and 5 Mistral. Reviews are counted separately. GPT-6.2 Sol Medium checked the DX12 changes, resize consumers, B2 checker, static and model shader paths and source census. GPT-6.1 Terra Medium checked the launch and proof requirements and wrote the shader table tests. Muse Spark 1.3 Medium mapped five shared reports and extracted the Cordon materials. Claude Opus 5.6 Medium separately reviewed reset and shared fixes, background windows, and save completion and preview caches. The fourth review and a follow-up cover terrain reloads and rejected shaders. The fifth covered the restart changes and freeze checks. Gemini 4 Neon High reviewed V6 lifetime and picture parity separately, then reviewed the launchers and the option checks.
+
+### Candidate checks on 30 December 2026
+
+GPT-6.3 Astra (Codex) built `fa5f33bec` with both restart fixes. All eight file hashes checked. The CPU suite passed 1,636 tests before the final save review edits. The engine then compiled with those edits. The Python suite ran 838 tests with 12 skipped and no failures. No new GA assumptions found.
+
+All 41 offscreen digests matched and the level upload and teardown test passed. The first windowed module test failed with `PRESENT_AFTER_WRITE`. The previous renderer DLL in the same background host failed too. The debugger showed `RTSSHooks64.dll` calling `vkCmdEndRenderPass`. Disabling the implicit Vulkan layers for one process did not remove the hook. The failed runs remain on record.
+
+In an unscored Cordon test, the world and HUD stayed visible through 2560×1440 → 1920×1080 → 1280×720 → 2560×1440. I checked the four pictures and the matching world frames 26, 507, 608 and 709. Presentation continued to frame 808 with no projection or lighting error. This short run exited with code 3 and ten validation errors from the overlay. The full B2 run is still due.
+
+Two separate diagnostics ran without validation. With a disposable slot held open for reading, the attempted overwrite failed and both the old save and picture stayed byte-identical. After a successful overwrite immediately after a video reset, the old picture disappeared from disk and the visible load dialog. I checked that the placeholder remained after loading the new slot. The world returned for 628 more frames. A second test used the paused menu's save confirmation callback, reset video, resumed after 90 seconds and quickloaded without reloading the level. It showed 268 world frames after resuming and 371 after quickload. The sampled pictures looked normal. They cannot exclude a flash between samples.
+
+A shortened part A on the same build failed. With parallax on at level load, the first shadow walk rejected `shadow_direct_terrain` with `shadow_direct_base` before the normal setting check. The loading screen remained after switching off and reloading. The game exited with code 0, so checking the exit code alone misses this failure.
+
+The offline check covered all 395 nonempty shader entries and 11,538 visual headers on vanilla Cordon. Of the 392 entries used on visuals, 366 can produce shadow passes and 26 have none. The other three belong to glows. The CPU table covers 15 drawable pairs including every skeletal suffix, plus a separate refusal for high terrain. In `0c7ba03a9`, the preview refused loaded high terrain before the shadow walk. After review, the error dialog waits for frame workers and the settings log retains other omissions during refused frames. All 1,639 C++ tests passed. The Python suite ran 840 tests with 12 skipped and no failures.
+
+The short A test on `0c7ba03a9` still lost the world with parallax on. I saw the HUD over black. World frames across the three loads were 2,136, zero and 475. Switching off and reloading restored the picture. The Tech Lead requested ordinary terrain throughout interactive play. In `51a6b2fac`, only interactive Vulkan selects the ordinary terrain shaders when the setting is on. The effect remains missing until N8. R4 and strict comparison retain their original selection. Claude Opus 5.6 checked the small change as a follow-up to the fourth review. The revised checker passed 53 focused tests and rejected both the earlier 45.7-second stall and the HUD over black.
+
+On `51a6b2fac`, I checked all seven pictures from a short A run without validation. They showed the trader, room and HUD before and after both reloads. The setting read back on before and after the first reload and off before and after the second. The log named `terrain_parallax` as missing. The two post-load windows showed 457 and 478 world frames with no refused frame. The background game exited with code 0 and left the foreground unchanged. The RTSS hook was present. The later strict replay refused parallax by name and exited with code 3.
+
+All eight build hashes checked. Only the engine and its symbols changed since `fa5f33bec`, so the 41 offscreen digests and standalone level check still apply. The 46 Python modules ran 841 tests with 12 skipped and no failures. The last two modules ran separately after a time limit. Both private launchers rejected unreadable hashes. The corrected R4 swap and restoration tests passed on a fixture. The installed shader, its one-line correction in memory and the three existing cache entries matched their pins. Checking fresh shader compilations remains open. All 42 comparison commands were checked without launching them.
+
+The 178-image burst at frame 83 did not recur on the Cordon start after the pool change. Archived A and B1 logs from `82766f120` show 70 ms and 58 ms at that frame, with zero new light images. Those runs had incomplete checks. With validation off, the longest observed intervals in play were 61 ms after saving, 104 ms selecting the old preview and 47 ms on quicksave on `fa5f33bec`, and 44 ms on save on `0c7ba03a9`. None uploaded light images. Backblaze was uploading. The numbers are from world presentation logs. They exclude loading and the deliberate menu pause. A and B1 still need quiet display timing to check the 0.5-second limit.
+
+### Validation on 30 December 2026
+
+On the same windowed test with RTSS running, the control logged 25 validation errors. Setting `RTSSHooksCompatibility=0` only for the test process cleared them. The DLL was loaded in both cases. We kept both logs and the module lists. The old and new hosts, quiet path, both menu tests and strict terrain replay passed. Two early host tests checked foreground only before and after the run. Later checks sampled the foreground window throughout each run and rejected focus taken by the game or its child processes.
+
+The unscored candidate passed 81 option entries across R, A, B1, B2 and G. The trader, room and HUD returned after each terrain reload. B2 recorded world frames at 2560×1440, 1920×1080, 1280×720 and 2560×1440. All six shader-option reloads returned to the world. I checked the 22 pictures. All 9,031 frames presented with no validation errors or warnings.
+
+We kept two failed runs. B2 first failed because the test logged three completed reloads under the next option. The corrected test passed a fresh run. The checker still rejected an incorrect value planted in the saved log. G failed because Release builds of both renderers lack the Debug command `rs_detail`. After that failure, the Tech Lead, Claude Opus 5.6, removed the in-play off/on requirement for Release. A separate start on the same binary cleared grass after reading the config. All 593 world frames recorded zero grass batches, with no validation errors or warnings. The checker now rejects any unknown command in every part. G checks the two live controls. Median grass batches changed from 6 at density 0.2 to 4 at the restored 0.6. No scored result or owner acceptance yet.
+
+## Checkpoint: paused on 28 December 2026
+
+**Author: Claude Opus 5.6 (Claude Code), Vulkan lead. Facts from the coordinator, Claude Sonnet 5.6 (Claude Code).**
+
+The owner paused all Vulkan work on 28 December and lifted the hold on 29 December. At that checkpoint N7 was open at 31/36. The dated entries below preserve that history.
+
+### State
+
+| Item | Value |
+|---|---|
+| Code | branch `vulkan-n7-v6-c2`, head `7f4296fcb545987595775e94cf6ccf1705fe17d8`, pushed, not merged |
+| Compile | engine solution builds at that head. Compile check only; no candidate was made from it |
+| CPU tests | C++ 1628 passed, 0 failed at `17e3998d3` (after it only a Python checker, its test and one document line changed). Python 832 run at the head, 12 skipped, 0 failed |
+| Last candidate | built from `82766f120`: exe SHA-256 `76100bfd1f873731b3327608677da2fa4638264489d8ab59f96e6af6367f091a`, module `fe8d219d1fba04f320bc2def26ae077ccb6d64d15dd543ba85788eab6bebe9e1`. Superseded: it lacks the parallax fix |
+| Evidence | `V:\BzExcluded\R5-Archive\Vulkan\N7-V6-cycle1-v6-and-c2scratch-20261228` and `N7-V6-c2-pause-20261228`, hash-checked. Tools, kits and the candidate stay in `D:\VKN7` |
+
+### Accepted on that candidate
+
+| Check | Result |
+|---|---|
+| Offscreen | pass tests 41/41, `module_frames` and `module_level` with no failure, validation 0/0 |
+| Pauses on first use, option routes A and B1 on Cordon | no frame over 0.5 s; longest 0.32 s. A counts only up to its level restart. Play after a restart is not measured |
+| Options B1; plain level restart (R) | passed, validation 0/0. R first failed because of an error in the checker, corrected in `7f4296fcb` |
+| Night view, unsigned trial score | weapon at most 0.02% bad pixels, 0 bad tiles. Day and its validation run passed the run checker but were not scored |
+
+### Open faults
+
+| Fault | State |
+|---|---|
+| Terrain parallax switched on, then a level load: the 3D world stays away until the game is restarted (option part A) | Cause found. Fix `ceafacb2f` compiles; **not proven in game** |
+| Resolution changed to 1920x1080 in play with `vid_restart`: the world does not come back (option part B2). Log: `LEVELLIGHT error projection_not_perspective`, then `LEVELIVE error lighting_prepare_failed` | **Not diagnosed, not fixed** |
+
+### Written, not proven
+
+| Item | Missing |
+|---|---|
+| Corrected R4 reference for the held weapon (`r4-fixed`) and its guard | no run in game, compiled shader hashes not checked against a fresh compile, no Astra review |
+| Per-frame log switch | on/off comparison in game |
+| Test scripts with the hook placed first (first-use runner, owner rehearsal) | parse check only |
+
+### Never run
+
+Level restarts with tessellation, steep parallax, detail bump and presets (B2 lost the world before them) and option part G. On this candidate: sun, lamp, shots, repeats, planted fault, scripted smoke and owner rehearsal. Then the freeze, the scored V6 run on vanilla, the external review, the owner's play session, the preview video and the list of gaps for M4.
+
+### Owner decisions of 28 December 2026
+
+Relayed by the Tech Lead.
+
+- Vulkan is paused until the owner resumes it.
+- Work and tests on Cordon only. The second level is on hold until asked for.
+- V6 may judge the weapon pixels of `shots` frames 995 and 1005 against R4 with one corrected shadow line. Every other pixel and frame, and every limit, stays as signed. The score against R4 as shipped is published beside it, with the text that the criterion changed after a failed score.
+- No speed work in N7; pauses over 0.5 s remain N7 work. The owner's session runs without validation and per-frame logs.
+- When N7 closes, Vulkan pauses until the R5 migration, which needs the owner's approval.
+
+### First steps after resuming
+
+1. Diagnose and fix the resolution-change fault. Then build one candidate from the branch head and run the offscreen checklist.
+2. On it, run options R, A, B2 and G with validation, A also without it for play after a restart, and one replay with terrain parallax on (expected: exit 3, `terrain_parallax`). Have GPT-6.3 Astra Medium review the guard and scorer.
+3. Run the remaining candidate checks listed above. If all pass, freeze: launchers pinned to the freeze commit, a complete new R4 set, final limits signed in one commit, and only then the first scored Vulkan run.
 
 ## Dependencies
 
@@ -44,10 +159,10 @@ User decision, 23 December 2026 (relayed by the lead): intermediate N7 work (V1 
 
 | ID | File:line and revision | What fails or is assumed on vanilla | How found | Likely fix | Batch | Status |
 |---|---|---|---|---|---|---|
-| VF-1 | `ogsr_engine/Layers/xrRenderPC_R4/vk_level_textures.h:383` at `3cbf630b8` | Opens `shaders.ltx` only; vanilla has `shaders.xr` | `base1` run (`shaders_ltx_missing`) and code reading | Use DX12's loader (`level_texture_loader.h:212-214` at `d1c6ee9f0`, handles both). Do not patch the old route | V3, to be confirmed by a vanilla run | Open |
-| VF-2 | `ogsr_engine/Layers/xrRenderPC_R4/vk_static_material.h:184` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3, to be confirmed by a vanilla run | Open |
-| VF-3 | `ogsr_engine/Layers/xrRenderPC_R4/vk_model_material.h:164` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3, to be confirmed by a vanilla run | Open |
-| VF-4 | `deffer_terrain_high_flat.ps:395-398`, `ogsr_engine/Include/level_gloss.h:69-70` at `971d52659` | Not specific to vanilla. With `r_terrain_parallax_enable on` (default off, off in both installs), near terrain needs four height maps, `ssfx_terrain_pom`, `ssfx_terrain_offset` and a parallax loop that the Vulkan route lacks. With `-n7_interactive` it is accepted and stored with the wrong depth | Code reading (B) | N7: refuse the setting by name on every submit route, `-n7_interactive` included. Drawing it: N8 . The refusal is in the V6 code only and has no game proof yet. On C3, switching it on in play was fatal instead of dropping views (B3), and starting with it on was refused as `static_gloss_bind_failed` instead of `terrain_parallax` (C). `-level_deferred` needs no refusal | V6 | Open |
+| VF-1 | `ogsr_engine/Layers/xrRenderPC_R4/vk_level_textures.h:383` at `3cbf630b8` | Opens `shaders.ltx` only; vanilla has `shaders.xr` | `base1` run (`shaders_ltx_missing`) and code reading | Use DX12's loader (`level_texture_loader.h:212-214` at `d1c6ee9f0`, handles both). Do not patch the old route | V3 and V6 | Verified on vanilla through the shared loader at `level_texture_loader.h:213`. Day Vulkan loaded `shaders.xr`. The old path stays retired. |
+| VF-2 | `ogsr_engine/Layers/xrRenderPC_R4/vk_static_material.h:184` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3 and V6 | Verified on vanilla through the shared loader at `level_texture_loader.h:213`. Day Vulkan loaded `shaders.xr`. The old path stays retired. |
+| VF-3 | `ogsr_engine/Layers/xrRenderPC_R4/vk_model_material.h:164` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3 and V6 | Verified on vanilla through the shared loader at `level_texture_loader.h:213`. Day Vulkan loaded `shaders.xr`. The old path stays retired. |
+| VF-4 | `deffer_terrain_high_flat.ps:395-398`, `ogsr_engine/Include/level_gloss.h:69-70` at `971d52659` | Not specific to vanilla. With `r_terrain_parallax_enable on` (default off, off in both installs), near terrain needs four height maps, `ssfx_terrain_pom`, `ssfx_terrain_offset` and a parallax loop that the Vulkan route lacks. With `-n7_interactive` it is accepted and stored with the wrong depth | Code reading (B) | Strict runs refuse by name. Interactive play shows ordinary terrain and reports the omitted effect. | V6 | C3 failed B3 and C. Both reloads later passed on the player build. Drawing the effect remains open for N8. |
 
 ## DX12 changes to re-import at the final pin
 
@@ -85,7 +200,14 @@ Add the newest entry first, after every batch report and every lead decision. In
 
 | Date | Batch | Entry |
 |---|---|---|
+| 2026-12-31 | V6 | Technical result accepted. [Cordon results](#cordon-results-on-31-december-2026). Gemini 4 Neon reviewed the reference-only clock fix. Claude Opus 5.6 independently checked the results. GPT-6.3 Astra resolved the documentation findings. No new vanilla dependency found. N7 remains open for the owner's session. |
+| 2026-12-30 | V6 | GPT-6.3 Astra (Codex) built `fa5f33bec`, `0c7ba03a9` and `51a6b2fac`. Short diagnostics recovered the picture after resizing and after both terrain reloads. The earlier stuck and black pictures remain failed controls. Claude Opus 5.6 reviewed the changes. See [candidate evidence](#candidate-checks-on-30-december-2026). Local logs and pictures are under `D:/VKN7/V6c2/resume-29`. Both faults await clean validation. No freeze or score. |
+| 2026-12-31 | V6 | N7 M4 closed after cycle 3, independent review, both interactive repairs and the quick owner playtest. See the [final result](#cordon-results-on-31-december-2026). |
+| 2026-12-29 | V6 | Source changes through `35538a708` include background window handling for Vulkan and R4. Review found a second camera reset on menu exit, stale cursor clipping, a transient size that could pass B2, and changes to system accessibility settings during background R4 runs. All four have source fixes. The Tech Lead accepted missing screenshots and debug window outlines for N7. CPU checks at intermediate revisions passed (1,635 C++ tests, 837 Python tests including 12 skips). The revised options checker passed 50 tests. No new GA assumptions, engine build, freeze or score. |
+| 2026-12-29 | V6 | Resumed at `7f4296fcb`. GPT-6.3 Astra (Codex) took over as Vulkan lead. No new build, vanilla result or approval. |
 | 2026-12-28 | V6 | Upstream bug for the owner (engine code, not Vulkan): `CPatrolPathManager::select_point` reads a null vertex when the `ePatrolPathInPoint` callback gives the monster another path (V6 pond crash, `esc_suicidal_flesh`). Fix on `vulkan-n7-v6-patrol`, not built. Cause confirmed by the second debugger run: the callback assigns the new path synchronously (`mob_walker.script` section switch). |
+| 2026-12-28 | V6 | **Paused by the owner.** Cycle 1 failed: the held weapon used the wrong material. After that fix `shots` frames 995 and 1005 were still over the limit in an unsigned score. For those two frames the cause is a wrong shadow lookup in R4 near six-face lights. A first attempt to copy R4's choice of light in Vulkan failed in game (21.07% and 22.97% of weapon pixels) and was withdrawn. Cycle 2: material fix, retained image pool, intro video fix, log switch and the corrected R4 reference are on `vulkan-n7-v6-c2`; the open faults are in the [checkpoint](#checkpoint-paused-on-28-december-2026). Models: Claude Opus 5.6 (lead), Claude Sonnet 5.6 Medium (coordinator, worker E), Claude Sonnet 5.6 Low (workers A to D), GPT-6.3 Astra (reviews of the log switch and of the R4 finding). |
+| 2026-12-27 | V6 | On 5a067fc70: torch pair box 268 -> 1, frame 723 -> 443 (S06/S07 stay); offscreen off-v6d4 40/40, validation 0. noem check on 937398b92: switch reached the game, effect unproven (torch frames have no visible self-lit surface); R4 with/without pair on the self_lit view is the first scouting run after the freeze. Freeze merge started. |
 | 2026-12-27 | V5 | **V5 approved** by the lead (Claude Opus 5.6) on OGSR + GA, build C5, criteria revision 11. I checked the six score files, build hashes, fault switches, exit codes, validation counts and the control against the scored run. Stock, torch, pond, fire, shots and sun pass. **M3 is complete (31/36). M4 stays open:** its text asks for the weapon in the N7 preview and a list of gaps, and the owner gives no credit for the play-session part until it passes. This replaces the plan's "V5 completes M3 and M4". Not met: B3 and C (VF-4). Not covered: runtime bullet marks, visible self-lit surfaces (S01 fix written for V6, not proven in the game), the moon, vanilla. R4 references other than `r4-a` come from exe `05045cd951a4`, except for `shots`. Merged code equals the tested module source. Review rule recorded in [the plan](N7_PLAN.md#working-rules). Correction to the owner-decisions row of 24 December: tests run on the AW2725DF (DELA252), not the P2423. |
 | 2026-12-27 | V5 | C5 runs complete: all six views gate_passed (stock: six faults detected, new r4-a identical to old r4-b), freeze run A PASS, validation 29/29. Ready for the lead's approval. DX12 chains had the lock 21:34-21:51 and 22:11-22:37. |
 | 2026-12-27 | V6 | Criteria signed by lead (bbd97d6fa); candidates committed, head 8c295efa5. Options ff70d8ef3, hudparts fb2e1bc73, merged head 937398b92 (not built). Gap run off-v6d2 (224522447 state, not freeze evidence): 40 pass, 1 expected fail (weather_mips fixture, zero-length sky direction); glass mip_bias and T01/T03 lines ok; 0 validation errors. |

@@ -4,7 +4,7 @@
 
 [Tracker](N7_BATCHES.md) · [Frame format](N7_FRAME_FORMAT.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md) · [Level plan](../../VULKAN_REAL_LEVELS_PLAN.md) · [Handoff](../../VULKAN_NATIVE_HANDOFF.md)
 
-**Status: started on 23 December 2026.** The owner approved the staffing, V0, V0b and V1. V2 and later follow the dependencies below and need the lead's release. See the [tracker](N7_BATCHES.md).
+**Closed 31 December 2026 · GPT-6.3 Astra (Codex).** All eight batches were accepted. See the [final result and limits](N7_BATCHES.md#cordon-results-on-31-december-2026). The plan below records the original scope.
 
 ## Scope
 
