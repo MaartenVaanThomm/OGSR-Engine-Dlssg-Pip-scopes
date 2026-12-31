@@ -28,9 +28,13 @@
 
 ## Cordon results on 31 December 2026
 
+[Download the N7 Vulkan preview for Windows x64](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/vulkan-n7-vanilla-20261231) (pre-release, 31 December 2026). Use your own clean Shadow of Chernobyl 1.0006 archives. Choose Start-Vulkan.cmd or Start-R4.cmd. Both started a new game, reached the trader, displayed Options and quit cleanly in separate background checks with temporary menu automation. Only the test PC’s RTX 3090 was tested.
+
+ZIP SHA-256 `f1a556269106690e428833b76789a432955cb126ff6a53037808a01723c17c56`
+
 **N7 closed, 4/4 milestones and 32/36 Cordon checks.** Claude Opus 5.6 independently checked the cycle 3 evidence and found no blocker. GPT-6.3 Astra inspected every selected picture. The Tech Lead accepted the owner's quick playtest on 31 December. R4 remains the default. Vulkan work pauses before migration and N8.
 
-- [Final build, owner session and untried steps](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/d50d1f8e4f0b729a00e8e196162dfed7d19d537a/docs/renderer/vulkan/N7_CLOSED.md). About nine minutes, 29,086/29,086 frames, one quicksave, clean exit, validation off. No owner credit for quickload, evening, a separate R4 start or the full route.
+- [Final build, owner session and untried steps](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/92bf0847cfecdf1c356d14c37c52313b468b53ec/docs/renderer/vulkan/N7_CLOSED.md). About nine minutes, 29,086/29,086 frames, one quicksave, clean exit, validation off. No owner credit for quickload, evening, a separate R4 start or the full route.
 
 - [Comparison and rulings](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_CYCLE3_RESULTS.md). All 42 runs were sealed. All 24 Vulkan repeat frames matched exactly. All four planted faults were detected. V3, option changes, saves, the Cordon walk and the six smoke checks passed on the original build.
 - [Picture inspection](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_CYCLE3_PICTURES.md). Only weapon pixels in firing frames 995 and 1005 use the corrected R4 reference. Against the shipped R4 weapon shadow, both fail the 2% limit and tile checks. The lamp view uses shipped R4 throughout.
