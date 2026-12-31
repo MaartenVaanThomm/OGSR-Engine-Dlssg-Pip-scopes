@@ -16,7 +16,7 @@ uniform float4 pip_ads_warp;   // fisheye, outer field, start radius, exponent
 uniform float4 pip_ads_motion; // master warp, shared image and ink throw in radii, scene blur radius at 1080p
 uniform float4 pip_ads_capture; // valid rectangle centre, display / target dimensions
 uniform float4 pip_ads_objective; // projected HUD position, plane depth and fit flag
-uniform float4 pip_ads_pupil_extra; // xy: travel beyond the camera cap, view metres, stops only
+uniform float4 pip_ads_pupil_extra; // xy: excess travel in metres, z: sustained angular eye offset
 
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
@@ -75,7 +75,12 @@ void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float di
     float stopRadius = lerp(.08,1.02,opening)/(1+.58*axial);
     float stopDistance = length(q-travel*displacement);
     float edge = .013+aa;
-    float stop = 1-smoothstep(stopRadius-edge,stopRadius+edge,stopDistance);
+    // Feather the field stop inwards as the displaced pupil closes.
+    // Keep the sharp leading edge on small corrections and never extend
+    // support past the original cutoff, even under oblique projection.
+    float closing = smoothstep(.32,.83,extent)*smoothstep(.06,.68,pip_ads_pupil_extra.z);
+    float feather = closing*min(stopRadius,2*pupilRadius);
+    float stop = 1-smoothstep(stopRadius-edge-feather,stopRadius+edge,stopDistance);
     o.transmission = light*(seat*stop*rim);
 
     o.opticalEye = float3(eye,dz);

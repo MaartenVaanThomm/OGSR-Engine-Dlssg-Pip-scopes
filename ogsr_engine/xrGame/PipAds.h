@@ -67,6 +67,7 @@ struct Sample
     float focusRadius{};
     PupilTravel pupilExtra{};
     Fvector eyeOffset{};
+    Fvector turnEye{}; // angular excursion alone, without gait or carry blending
     Fvector firePos{}, fireDir{}; // actor camera before visual motion, same frame as the pose
     float walkX{}, walkY{};       // screen directions in units of glass radius
     pipdlssg::StockPoint follow{};

@@ -4,6 +4,38 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Optyka, wybór trybu i odbicie przy zmianie pozycji
+
+Autor zmian, testów i opisu — GPT-6 (Codex).
+
+### Pole widzenia obrazu w lunecie
+
+`r_3dss_pip_fov 75` ustawia referencyjny pionowy kąt pełnego kadru w stopniach przy 1×. Zakres wynosi 0–110. Większa wartość pokazuje szerszy wycinek świata. Zero przywraca poprzednie przeliczenie. Zmiana dotyczy obrazu PiP z aktywnym układem optycznym. Rozmiar modelu, czułość myszy, wybór AA i rozdzielczość PiP pozostają niezależne. Ustawienie zapisuje `cfg_save`. Rejestracja i użycie są w `ogsr_engine/Layers/xrRender/xrRender_console.cpp:118,1044`, `ogsr_engine/xrGame/Actor.cpp:880–899` i `ogsr_engine/xrGame/ActorInput.cpp:382–387`.
+
+W [projekcji SlopRay](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/51b9a3a488af86b3817eb2d411562ddd935827de/src/Layers/xrRenderPC_R4/svp_camera.cpp#L189-L205) skala przy 1× wynika z 75°. Dla powiększenia M dzielimy tangens połowy kąta przez M. Aby otrzymać kąt widoczny przez dysk, przed obliczeniem arcus tangens mnożymy ten wynik przez średnicę dysku podzieloną przez wysokość ekranu. W próbce 1,817× przy średnicy 829 px na ekranie o wysokości 2160 px otrzymujemy 45,79° w przeliczeniu na pełną wysokość i około 18,41° w szkle. Średnica szkła może się zmieniać.
+
+| Przykład ustawienia SoC | Poprzedni kąt pełnego kadru | Przy wartości 75 |
+|---|---:|---:|
+| 33,3 (ok. 1,8×) | 24,98° | 46,14° |
+| 30 (2×) | 22,50° | 41,98° |
+| 15 (4×) | 11,25° | 21,72° |
+
+Dla starszych konfiguracji krotność wynosi 60 podzielone przez wartość zoomu. Dla optycznego zoomu silnika i zoomu sterowanego skryptem odzyskujemy krotność z dotychczasowej projekcji. W obu przypadkach podczas opuszczania broni zachowujemy ostatnie powiększenie. Zobacz `ogsr_engine/Include/pip_dlssg_math.h:69–83` i `tests/test_pip_fov.cpp:60–77`.
+
+### Ruch przy obrocie i zamykanie pola widzenia
+
+Na nagraniach 120 kl./s początek ruchu siatki, oprawy i obrazu wypada w tym samym krótkim przedziale. Przy wychyleniu poziomym znaku o 40–80 px mediana stosunku ruchu obudowy do ruchu znaku wyniosła ok. 0,79 w poprzedniej wersji i 0,19 we wzorcu. Przy 80–120 px wartości wyniosły 0,63 i 0,33. Próby różnią się lunetą i przebiegiem obrotu. Te proporcje służą do porównania, nie są stałymi sterującymi.
+
+Rzut w Classic uwzględnia odległość okularu od oka w danym modelu. Położenie oprawy i rzut obiektywu korzystają z dwóch odległości zmierzonych we wzorcu, około 84 i 264 mm. Poprawka obejmuje boczny ruch oka przy obrocie. Pomijamy ją bez wiarygodnego dopasowania szkła. Siatka i środek próbkowania obrazu nadal mają wspólny punkt. Zobacz `ogsr_engine/Include/pip_ads_follow.h:22–38`, `ogsr_engine/xrGame/player_hud.cpp:1647–1664` i `ogsr_engine/Layers/xrRender/SkeletonX.cpp:2264–2282`.
+
+Przy małym wychyleniu granica przysłony pozostaje ostra. Gdy wychylenie utrzymuje się i rośnie, zmiękczenie postępuje do wnętrza jasnego pola. Nie rozszerza pola przy pełnym zaćmieniu. Działa na każdym poziomie czułości. Zobacz `ogsr_engine/Include/pip_ads_follow.h:150–159` oraz `Game/Resources_SoC_1.0006/gamedata/shaders/r3/pip_ads_rig.h:75–84`.
+
+### Przejścia
+
+V z biodra i z safe wybiera tryb kolejnego PPM bez podnoszenia broni. W ADS działa od razu. Wybór pozostaje przypisany do egzemplarza broni. Krótkie odbicie rąk i broni występuje przy wejściu w canted lub lunetę, także z safe, przy wyjściu i przy zmianie między tymi trybami. Sam wybór V poza ADS nie uruchamia ruchu. Podczas zmiany wewnątrz ADS przechył ma około 1°. Przy wejściu z biodra wynosi około 1,7–2°. Odstęp między przeciwnymi wychyleniami wynosi ok. 126 ms. Zobacz `ogsr_engine/xrGame/Weapon.cpp:1285–1334`, `ogsr_engine/Include/classic_handling.h:141–233` i `ogsr_engine/xrGame/player_hud.cpp:1536–1572`.
+
+Po instalacji zaktualizuj razem pliki binarne i shadery r3. W grze sprawdź V na opuszczonej broni, V przy przytrzymanym PPM, szybkie przerwanie wejścia w ADS oraz obrót w obie strony na jasnym tle. Przy porównaniu FOV zachowaj tę samą lunetę, krotność i pozycję.
+
 ## Wspólna kamera, sprężyny przy biodrze i przejście do canted
 
 Autor zmian, testów i opisu — GPT-6 (Codex).
@@ -100,7 +132,7 @@ Autor zmian, testów i opisu — GPT-6 (Codex).
 
 W sekcji broni w menu sterowania są dwie akcje. **Opuszczanie broni** (`safemode`) korzysta domyślnie z wolnego B lub U. **Celowanie boczne** (`canted_aim`) korzysta z wolnego V. Wcześniejsze przypisania mają pierwszeństwo. Jeżeli V obsługuje apteczkę, przenieś ją na wybrany wolny klawisz, a następnie przypisz V do celowania bocznego. Możesz też po zwolnieniu V użyć `bind canted_aim kV` i `cfg_save`. Usunięcie przypisania w menu wyłącza automatyczny wybór dla tej akcji.
 
-- Klawisz celowania bocznego działa wyłącznie w trakcie celowania. Z biodra i w safe pozostawia broń i zapamiętany wybór bez zmian. Wejście w ADS i wyjście z niego obsługuje zwykły klawisz celowania.
+- Z biodra lub w safe naciśnij V, aby zmienić wybór dla następnego PPM. Broń pozostaje w bieżącej pozycji. Drugie V cofa wybór. Wymaga broni obsługującej celowanie boczne.
 - Podczas ADS naciśnij klawisz celowania bocznego, aby przełączyć się między canted i zwykłym celowaniem. Przytrzymując PPM, możesz przełączać tryb bez puszczania PPM.
 - Kolejne ADS przywołuje ostatni wybór dla tego egzemplarza. W zwykłym trybie o użyciu przyrządów lub optyki decyduje aktualne wyposażenie. Gra nie zdejmuje lunety. Zapis gry zachowuje wybór metody celowania.
 - Sprint zachowuje opuszczoną broń także po zamontowaniu granatnika. Przy domyślnych ustawieniach po schowaniu i wyjęciu wraca ta sama pozycja safe lub biodro. Pierwsze kliknięcie strzału w safe nadal służy wyłącznie do podniesienia broni.

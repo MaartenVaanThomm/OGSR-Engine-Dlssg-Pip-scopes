@@ -198,7 +198,7 @@ public:
     {
         Packet c{{-x,y,z,1},{0,0,0,mirror ? 5.f : 1.f},
             {mirror ? -x : x,y,z,fit ? .012f : 0.f},{0,opening,0,4},{0,3,power,.18f}};
-        c.pupilExtra = {extra.x,extra.y,0,0};
+        c.pupilExtra = {extra.x,extra.y,extra.closing,0};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -352,7 +352,7 @@ Out main(uint id : SV_VertexID)
             put("pip_ads_motion",{1,0,0,0});
             put("pip_ads_stage",direct ? Pixel{0,3,pipads::PupilPower(level),.18f} : Pixel{0,1,walkX,0});
             const auto overflow = travel.ForPreset(level);
-            put("pip_ads_pupil_extra",{overflow.x,overflow.y,0,0});
+            put("pip_ads_pupil_extra",{overflow.x,overflow.y,overflow.closing,0});
             put("pip_ads_eye",{0,0,0,phase});
             put("pip_ads_track",{decentre,0,0,.01f});
             put("pip_ads_objective",direct ? Pixel{.5f,.5f,.105f,1} : Pixel{});
@@ -841,6 +841,38 @@ TEST(PipOptics, DirectStopsAndSensitivity)
             CHECK_NEAR(at(right,x).a,at(left,127-x).a,.001f);
             CHECK_NEAR(at(right,x).a,at(fallback,x).a,.001f);
         }
+    }
+}
+
+TEST(PipOptics, ClosingSoftensTheSharpCrescentInwards)
+{
+    OpticsProbe probe;
+    const auto slope = [](const Frame& data) {
+        float peak = 0.f;
+        for (unsigned x=7; x<59; ++x)
+            peak = (std::max)(peak,data[64*side+x+1].a-data[64*side+x].a);
+        return peak;
+    };
+    for (int level : {1,2,3,4})
+    {
+        const float power = pipads::PupilPower(level);
+        const float mm = .001f*.105f/.1016f;
+        const float shift = 7.f*mm*(24.f/power+2.76f)/26.76f;
+        const auto start = probe.Direct(power,shift);
+        const auto closing = pipads::PupilTravel{0,0,1}.ForPreset(level);
+        const auto held = probe.Direct(power,shift,0,0,true,false,1,closing);
+        const auto mirror = probe.Direct(power,-shift,0,0,false,true,1,closing);
+        CHECK(slope(start) > .05f);
+        CHECK(slope(held) < .55f*slope(start));
+        for (unsigned y=0;y<side;++y)
+            for (unsigned x=0;x<side;++x)
+            {
+                const auto i = y*side+x;
+                CHECK(held[i].a <= start[i].a+.00001f);
+                CHECK_NEAR(held[i].a,mirror[y*side+side-1-x].a,.001f);
+            }
+        const auto aligned = probe.Direct(power,0.f,0,0,true,false,1,closing);
+        CHECK_NEAR(aligned[64*side+64].a,1.f,.00001f);
     }
 }
 

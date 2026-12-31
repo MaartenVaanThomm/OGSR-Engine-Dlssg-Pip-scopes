@@ -57,6 +57,24 @@ TEST(PipFov, ZoomBelowOneClampsToBaseFov)
     CHECK_EQ(ClampScopeFov(FovFromOpticalZoom(90.f, 0.5f), 90.f), 90.f);
 }
 
+TEST(PipFov, ReferenceGlassUsesNominalPowerAndKeepsInputSeparate)
+{
+    CHECK_EQ(PipGlassFov(0.f,68.f,false,75.f),0.f);
+    CHECK_EQ(PipGlassFov(22.5f,68.f,false,0.f),22.5f);
+    CHECK_NEAR(PipGlassFov(24.975f,68.f,false,75.f),46.14f,.02f);
+    CHECK_NEAR(PipGlassFov(22.5f,68.f,false,75.f),41.98f,.02f);
+    CHECK_NEAR(PipGlassFov(11.25f,68.f,false,75.f),21.72f,.02f);
+    for (float base : {60.f,68.f,80.f})
+    {
+        const float input = FovFromOpticalZoom(base,1.81712f);
+        const float glass = PipGlassFov(input,base,true,75.f);
+        CHECK_NEAR(glass,45.79f,.02f);
+        CHECK_NEAR(std::atan(829.f/2160.f*std::tan(glass*kHalfDegToRad))/kHalfDegToRad,18.41f,.03f);
+        CHECK_NEAR(PipGlassFov(input,base,true,base),input,.0001f);
+        CHECK(PipGlassFov(input,base,true,90.f) > glass);
+    }
+}
+
 TEST(PipFov, AdsMovesDigitalCropIntoProjection)
 {
     CHECK_NEAR(PipAdsImageZoom(false,1, false,1,45,20,20),1.f,1e-6f);

@@ -1287,7 +1287,6 @@ bool CWeapon::Action(s32 cmd, u32 flags)
         const bool start = (flags & CMD_START) != 0;
         const bool toggle = psActorFlags.is(AF_WPN_AIM_TOGGLE);
         const bool alternate = cmd == kCANTED_AIM;
-        if (alternate && !cant.CanSwitch(IsZoomed())) return true;
         if (!start && (alternate || cant.active))
         {
             ReleaseCant(alternate,toggle);
@@ -1309,6 +1308,7 @@ bool CWeapon::Action(s32 cmd, u32 flags)
                 (state == eFire || state == eFire2 || state == eMagEmpty ||
                     ((state == eIdle || state == eSprintStart || state == eSprintEnd) && !IsPending())))
             {
+                if (alternate && cant.Preselect(IsZoomed())) return true;
                 lowReady.requested = false;
                 if (cant.active)
                 {

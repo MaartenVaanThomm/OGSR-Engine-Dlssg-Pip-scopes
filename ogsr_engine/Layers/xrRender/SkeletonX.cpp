@@ -2266,6 +2266,9 @@ Fvector4 PipAds_GetTrackedEye(Fvector4* objective)
     {
         Fvector front, projected;
         front.mad(centre,n,stage.w);
+        const auto shift = shader_exports.get_custom_params("pip_ads_front_shift");
+        if (shift.w == meta.z)
+            front.add(Fvector{shift.x,shift.y,shift.z});
         Device.mView_hud.transform_tiny(projected,front);
         const float depth = centre.dotproduct(n);
         if (_valid(projected) && projected.z > .001f && depth > .001f)

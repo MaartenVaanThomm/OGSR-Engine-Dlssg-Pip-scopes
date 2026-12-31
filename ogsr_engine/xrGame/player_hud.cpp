@@ -1513,7 +1513,7 @@ void player_hud::update(const Fmatrix& cam_trans)
 
     Fmatrix traceUndo;
     bool traceStock = false, capture = false;
-    Fvector captureAxis{}, captureRear{};
+    Fvector captureAxis{}, captureRear{}, frontShift{};
     Fvector4 captureStage{};
     if (need_update_collision_local)
     {
@@ -1533,7 +1533,9 @@ void player_hud::update(const Fmatrix& cam_trans)
         const float turn = classic ? sample.handling.hip*(1.f-safe) : 0.f;
         const bool turning = turn > 0.f && (sample.turnYaw != 0.f || sample.turnPitch != 0.f || sample.turnRoll != 0.f);
         const auto* tool = att && scriptFree ? pipads::ToolCarry(att->m_parent_hud_item) : nullptr;
-        if (tool || (gun && scriptFree && (safe > 0.f || transition > 0.f || turning)))
+        const auto hit = gun && scriptFree ? gun->cant.settle.Sample() : pipads::AimSettle::Motion{};
+        const bool settling = hit.roll != 0.f || hit.y != 0.f;
+        if (tool || (gun && scriptFree && (safe > 0.f || transition > 0.f || turning || settling)))
         {
             Fmatrix local, inv, world;
             if (tool)
@@ -1556,6 +1558,15 @@ void player_hud::update(const Fmatrix& cam_trans)
                     turn*sample.turnYaw+transition*carry.yaw.x+stride*pose.roll*4.f,
                     turn*sample.turnPitch+transition*carry.lift.x+stride*pose.pitch*2.f,
                     turn*sample.turnRoll+transition*carry.roll.x*sample.rollScale-stride*pose.yaw*5.f*sample.rollScale));
+                if (settling)
+                {
+                    // Same transform for both hands and the optic, removed
+                    // with the other cosmetic layers for fire dependencies.
+                    Fmatrix impact;
+                    impact.rotateZ(hit.roll);
+                    impact.c.set(hit.x,hit.y,hit.z);
+                    local.mulA_43(impact);
+                }
             }
             inv.invert(cam_trans);
             world.mul_43(cam_trans,local);
@@ -1618,6 +1629,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                     right->LL_GetTransform(chainR.hand).c,left->LL_GetTransform(chainL.hand).c,pose,amount,sample.rollScale);
             if (stock.supported) pivot = stock.pivot;
             Fmatrix delta;
+            Fvector housingShift{};
             if (classic)
             {
                 // Both grips and the gun inherit the control direction. Bank
@@ -1633,6 +1645,22 @@ void player_hud::update(const Fmatrix& cam_trans)
                     delta.mulA_43(pipads::MountGesture(cam_trans,hold,sample.handling.hip));
                 }
                 delta.c.add(sample.common);
+                if (adsEnabled && !gun->IsCanted() && progress > .0001f && sample.turnEye.square_magnitude() > 0.f)
+                {
+                    // The collision pass just computed the current unswayed
+                    // item transform. Use the same fit as the final projection.
+                    Fvector centre, axis;
+                    if (PipAds_CurrentLens(att->m_model,att->m_item_transform,sample.session,centre,axis) &&
+                        _abs(axis.dotproduct(cam_trans.k)) > .995f)
+                    {
+                        const auto parallax = pipads::RegisterSight(_abs(centre.dotproduct(axis)));
+                        Fvector lateral = sample.turnEye;
+                        lateral.mad(axis,-axis.dotproduct(lateral));
+                        housingShift.mul(lateral,parallax.housing);
+                        frontShift.mul(lateral,parallax.objective);
+                        delta.c.add(housingShift);
+                    }
+                }
                 if (sample.handling.Ordinary() > 0.f)
                 {
                     // Map the original aim ray to the same screen point in both projections.
@@ -1707,6 +1735,8 @@ void player_hud::update(const Fmatrix& cam_trans)
             Fvector nominal, carried;
             nominal.mul(sample.eyeOffset,-1.f);
             delta.transform_tiny(carried,nominal);
+            // HUD registration cannot change blackout sensitivity.
+            carried.sub(housingShift);
             const auto& origin = cam_trans.c;
             const auto turn = !classic && g_pip_ads_optics ? pipads::RegisterTurn(stock.swing,
                 {origin.dotproduct(cam_trans.i),origin.dotproduct(cam_trans.j),origin.dotproduct(cam_trans.k)},
@@ -1733,7 +1763,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 {
                     const int preset = pipads::Blackout(gun);
                     const auto extra = sample.pupilExtra.ForPreset(preset);
-                    shader_exports.set_custom_params("pip_ads_pupil_extra",Fvector4{extra.x,extra.y,0.f,0.f});
+                    shader_exports.set_custom_params("pip_ads_pupil_extra",Fvector4{extra.x,extra.y,extra.closing,0.f});
                     captureStage.set(sample.trace ? 1.f : 0.f,gun->PipSeated() ? 3.f : 2.f,
                                      pipads::PupilPower(preset),0.f);
                     capture = true;
@@ -1865,15 +1895,19 @@ void player_hud::update(const Fmatrix& cam_trans)
                 fitted = axis.dotproduct(captureAxis) > .995f && relief > .012f && relief < .45f;
             }
             // Nominal length for the apparent position of the mark only.
-            constexpr float length = .18f;
+            constexpr float length = pipads::objectiveLength;
             if (fitted)
             {
                 captureAxis = axis;
                 captureRear = centre;
                 captureStage.w = length;
             }
+            else
+                frontShift.set(0.f,0.f,0.f);
             Fvector objective;
-            objective.mad(captureRear,captureAxis,length);
+            objective.mad(captureRear,captureAxis,length).add(frontShift);
+            shader_exports.set_custom_params("pip_ads_front_shift",
+                Fvector4{frontShift.x,frontShift.y,frontShift.z,float(sample.session)});
             const auto& fire = sample.fireDir;
             const auto& pos = sample.firePos;
             const float stamp = float(Device.dwFrame%0x00ffffffu+1u);

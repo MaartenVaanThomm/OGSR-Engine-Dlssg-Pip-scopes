@@ -148,6 +148,75 @@ TEST(ClassicHandling, LowReadyIsPerItemAndOptional)
     CHECK(!first.RaiseForFire());
 }
 
+TEST(ClassicHandling, AlternateAtRestOnlyPreselectsNextAim)
+{
+    pipads::Cant rifle, other;
+    pipads::LowReady safe;
+    safe.requested = true;
+    CHECK(rifle.Preselect(false));
+    rifle.Release(true,false);
+    CHECK(rifle.preferred && !rifle.active && !other.preferred);
+    CHECK(safe.requested && rifle.phase == 0.f && rifle.settle.Sample().roll == 0.f);
+    CHECK(!rifle.Preselect(true));
+    rifle.Begin();
+    CHECK(!rifle.Preselect(false));
+    rifle.Holster();
+    CHECK(rifle.Preselect(false));
+    CHECK(!rifle.active && !rifle.preferred);
+}
+
+TEST(ClassicHandling, AimSettleIsSingleTimedAndReversible)
+{
+    using Hit = pipads::AimSettle;
+    using M = Hit::Mode;
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        for (auto from : {M::Rest,M::Scope,M::Cant})
+            for (auto to : {M::Rest,M::Scope,M::Cant})
+            {
+                Hit hit;
+                hit.mode = from;
+                float high = 0.f, low = 0.f;
+                for (int i=0;i<2*fps;++i)
+                {
+                    hit.Step(to,dt);
+                    const auto value = hit.Sample();
+                    if (i < fps/4) CHECK_EQ(value.roll,0.f);
+                    high = (std::max)(high,value.roll);
+                    low = (std::min)(low,value.roll);
+                    hit.Step(to,0.f);
+                    CHECK_EQ(hit.Sample().roll,value.roll);
+                }
+                CHECK_EQ(hit.Sample().roll,0.f);
+                CHECK_EQ(hit.Sample().y,0.f);
+                if (from == to) CHECK_EQ(high-low,0.f);
+                else
+                {
+                    CHECK(high > .003f && low < -.003f);
+                    CHECK(high-low < .05f);
+                    if (from != M::Rest && to != M::Rest)
+                        CHECK(high-low < .025f);
+                    else
+                        CHECK(high-low > .026f);
+                }
+            }
+        pipads::Cant rifle;
+        for (int i=0;i<fps/5;++i) rifle.settle.Step(M::Cant,dt);
+        for (int i=0;i<fps/3;++i)
+        {
+            rifle.settle.Step(M::Rest,dt);
+            CHECK_EQ(rifle.settle.Sample().roll,0.f);
+        }
+        rifle.Holster();
+        for (int i=0;i<fps;++i)
+        {
+            rifle.settle.Step(M::Rest,dt);
+            CHECK_EQ(rifle.settle.Sample().roll,0.f);
+        }
+    }
+}
+
 TEST(ClassicHandling, CantKeepsOnlyThePreferredModeBetweenUses)
 {
     pipads::Cant rifle, other;

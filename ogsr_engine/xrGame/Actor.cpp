@@ -33,6 +33,7 @@
 #include "actor_anim_defs.h"
 #include "HudItem.h"
 #include "PipAds.h"
+#include "../Include/pip_dlssg_math.h"
 #include "xr_level_controller.h"
 #include "ai_sounds.h"
 #include "ai_space.h"
@@ -757,6 +758,8 @@ void CActor::g_Physics(Fvector& _accel, float jump, float dt)
 float g_fov = 67.5f; // 75.0f - SWM
 
 extern int ps_r_3dss_pip;
+extern float ps_r_3dss_pip_fov;
+float g_3dss_pip_input_fov{};
 float g_3dss_pip_fov{};
 float g_3dss_pip_z_shift{};
 float g_3dss_pip_res_scale_eff{1.f};
@@ -822,7 +825,7 @@ void CActor::UpdateCL()
     }
 
     Is3dssZoomed = false;
-    g_3dss_pip_fov = 0.f;
+    g_3dss_pip_input_fov = g_3dss_pip_fov = 0.f;
     g_3dss_pip_optical = false;
     m_bZoomAimingMode = false;
 
@@ -848,8 +851,20 @@ void CActor::UpdateCL()
                         pWeapon->ReleaseCant();
                 }
             }
-            pWeapon->StepCant(Device.Paused() ? 0.f : Device.fTimeDelta);
+            const float dt = Device.Paused() ? 0.f : Device.fTimeDelta;
+            pWeapon->StepCant(dt);
             pWeapon->AdvancePipMount();
+            auto& settle = pWeapon->cant.settle;
+            if (!g_player_hud || g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
+                g_player_hud->script_anim_offset_factor > .001f || pWeapon->IsHiding() || pWeapon->IsHidden() ||
+                !pipads::Firearm(pWeapon))
+                settle = {};
+            else
+            {
+                using Mode = pipads::AimSettle::Mode;
+                settle.Step(pWeapon->IsCanted() ? Mode::Cant : !pWeapon->IsZoomed() ? Mode::Rest :
+                    pipads::Enabled(pWeapon) ? Mode::Scope : Mode::Iron,dt);
+            }
         }
         else
             pWeapon->cant.Holster();
@@ -866,15 +881,22 @@ void CActor::UpdateCL()
             Is3dssZoomed = !pWeapon->IsRotatingToZoom() && pWeapon->IsScopeAttached() && pWeapon->Is3dssEnabled();
             if (ps_r_3dss_pip && Is3dssZoomed)
             {
-                g_3dss_pip_fov = PipScope_ScopeFov(pWeapon, &g_3dss_pip_optical);
-        }
+                g_3dss_pip_input_fov = PipScope_ScopeFov(pWeapon, &g_3dss_pip_optical);
+            }
         }
 
         // [PiP okular v4] PiP juz w koncowej fazie przykladania i jeszcze przy opuszczaniu broni
         if (pWeapon->IsCanted())
             m_bZoomAimingMode = true;
         else if (ps_r_3dss_pip)
-            PipScope_UpdateZoom(pWeapon, Is3dssZoomed, g_3dss_pip_fov);
+            PipScope_UpdateZoom(pWeapon, Is3dssZoomed, g_3dss_pip_input_fov);
+
+        // Project after resolving the cached entry/exit zoom. Neither the
+        // main view, HUD model nor mouse gain should inherit the glass FOV.
+        g_3dss_pip_fov = g_3dss_pip_input_fov;
+        if (g_3dss_pip_input_fov > 1.f && pipads::Enabled(pWeapon) && g_pip_ads_optics)
+            g_3dss_pip_fov = pipdlssg::PipGlassFov(g_3dss_pip_input_fov,g_fov,
+                g_3dss_pip_optical || Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system),ps_r_3dss_pip_fov);
 
         if (Level().CurrentEntity() && this->ID() == Level().CurrentEntity()->ID())
         {

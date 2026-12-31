@@ -115,6 +115,7 @@ float ps_r_3dss_pip_scope_size{0.55f};
 float ps_r_3dss_pip_hud_fov{55.0f};
 float ps_r_3dss_pip_z_offset{0.0f};
 float ps_r_3dss_pip_zoom_sens{1.0f};
+float ps_r_3dss_pip_fov{75.f};
 int ps_r_3dss_pip_eyecup{1};
 float ps_r_3dss_pip_eyecup_flare{0.5f};
 float ps_r_3dss_pip_eyecup_fit{0.0f};
@@ -1040,6 +1041,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_pip_hud_fov", &ps_r_3dss_pip_hud_fov, 0.f, 75.f);
     CMD4(CCC_Float, "r_3dss_pip_z_offset", &ps_r_3dss_pip_z_offset, -0.15f, 0.20f);
     CMD4(CCC_Float, "r_3dss_pip_zoom_sens", &ps_r_3dss_pip_zoom_sens, 0.f, 1.f);
+    CMD4(CCC_Float, "r_3dss_pip_fov", &ps_r_3dss_pip_fov, 0.f, 110.f);
     CMD4(CCC_Integer, "r_3dss_pip_eyecup", &ps_r_3dss_pip_eyecup, 0, 1);
     CMD4(CCC_Float, "r_3dss_pip_eyecup_flare", &ps_r_3dss_pip_eyecup_flare, 0.f, 1.f);
     CMD4(CCC_Float, "r_3dss_pip_eyecup_fit", &ps_r_3dss_pip_eyecup_fit, 0.f, 1.2f);

@@ -165,6 +165,47 @@ TEST(PipFollow, PupilTravelOnlyBeyondTheOriginalRange)
     }
 }
 
+TEST(PipFollow, RearAndMarkUseTheirOwnMeasuredLeverArms)
+{
+    for (float d : {.046f,.08426f,.105f,.18f,.26f,.35f})
+        for (float eye : {-.006f,-.0033f,0.f,.0033f,.006f})
+        {
+            const auto fix = pipads::RegisterSight(d);
+            const float rear = eye*(fix.housing-1.f);
+            const float front = rear+eye*fix.objective;
+            CHECK_NEAR(rear/d,-eye/.08426f,.000001f);
+            CHECK_NEAR(front/(d+.18f),-eye/.26426f,.000001f);
+        }
+    for (float bad : {0.f,-.1f,1.f,std::numeric_limits<float>::quiet_NaN()})
+    {
+        const auto fix = pipads::RegisterSight(bad);
+        CHECK_EQ(fix.housing,0.f);
+        CHECK_EQ(fix.objective,0.f);
+    }
+}
+
+TEST(PipFollow, ClosureFollowsATurnAndClearsOnRest)
+{
+    for (int fps : {30,60,120,240})
+    {
+        pipads::FollowView view;
+        const float dt = 1.f/float(fps);
+        view.Update(0,0,dt);
+        view.Update(-dt,0,dt);
+        const float onset = view.extra.closing;
+        for (int i=2;i<=fps/2;++i)
+            view.Update(-float(i)*dt,0,dt);
+        const float held = view.extra.closing;
+        CHECK(held > onset && held > .5f && held <= 1.f);
+        view.Update(-.5f,0,0);
+        CHECK_EQ(view.extra.closing,held);
+        for (int i=0;i<3*fps;++i) view.Update(-.5f,0,dt);
+        CHECK(view.extra.closing < .001f);
+        view.Reset();
+        CHECK_EQ(view.extra.closing,0.f);
+    }
+}
+
 TEST(PipFollow, VerticalLagStepLimit)
 {
     pipads::FollowView view;

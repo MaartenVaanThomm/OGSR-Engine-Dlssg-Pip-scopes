@@ -9,13 +9,34 @@ namespace pipads
 // The camera, reticle projection and distortion always use the physical eye.
 struct PupilTravel
 {
-    float x{}, y{};
+    float x{}, y{}, closing{};
 
     PupilTravel ForPreset(int level) const
     {
-        return level == 1 || level == 2 ? *this : PupilTravel{};
+        // Only the two least sensitive stops need extra travel.
+        // Progressive feathering is common to all four.
+        return level == 1 || level == 2 ? *this : PupilTravel{0.f,0.f,closing};
     }
 };
+
+// Reference lens registration from the measured ocular and objective
+// planes. HUDs place their ocular at different depths d. A lateral eye
+// shift E contributes -E/d to its screen slope, and -E/(d+L) to the mark.
+// Restore both angular excursions without scaling the physical pupil.
+constexpr float ocularRelief = .08426f;
+constexpr float objectiveLength = .18f;
+struct SightParallax
+{
+    float housing{}, objective{};
+};
+
+inline SightParallax RegisterSight(float depth)
+{
+    if (!(depth > .012f && depth < .45f)) return {};
+    const float housing = (ocularRelief-depth)/ocularRelief;
+    // The projected objective already inherits the entire housing shift.
+    return {housing,-housing*objectiveLength/(ocularRelief+objectiveLength)};
+}
 
 // Classic ADS, driven once per simulation step by the unmodified aim direction.
 // The caller owns ADS blending, locomotion, camera effects and the shot ray.
@@ -130,6 +151,11 @@ struct FollowView
         const auto excess = [](double t) { return t - std::clamp(t, -1., 1.); };
         extra.x = float(-.006 * excess(pupilSide.Track(dx, responseXY, false)));
         extra.y = float(.0033 * excess(pupilLift.Track(dy, responseXY, false)));
+
+        // Follow angular eye travel over its existing response time. No
+        // footfall, axial motion or camera recoil is a closing trigger.
+        const double turnOffset = Unit(std::hypot(x/.006,y/.0033));
+        extra.closing = float(extra.closing + responseXY*(turnOffset-extra.closing));
     }
 
 private:

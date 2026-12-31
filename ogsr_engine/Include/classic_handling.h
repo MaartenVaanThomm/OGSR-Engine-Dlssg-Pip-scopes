@@ -138,9 +138,75 @@ inline float CantDispersion(float hip, float aimed)
     return hip + .60f*(aimed-hip);
 }
 
-// Aim owns press and release. The alternate key only switches an existing aim.
+// The short settling movement belongs to the view model only. One clock
+// per weapon. Neither a mouse event nor a preselection starts this clock.
+struct AimSettle
+{
+    enum class Mode { Rest, Iron, Scope, Cant };
+    struct Motion { float x{}, y{}, z{}, roll{}, wristLag{}; };
+    Mode mode{Mode::Rest};
+    float wait{}, age{1.f};
+    Motion pending{}, impulse{};
+
+    void Step(Mode next, float dt)
+    {
+        if (dt == 0.f) return;
+        if (!(dt > 0.f && dt <= .4f))
+        {
+            *this = {};
+            mode = next;
+            return;
+        }
+        if (next != mode)
+        {
+            const bool exchange = next != Mode::Rest && mode != Mode::Rest;
+            const bool lowering = next == Mode::Rest;
+            const bool cant = next == Mode::Cant || mode == Mode::Cant;
+            // Do not queue a second hit when reversing a partial raise.
+            wait = 0.f;
+            if (cant || next == Mode::Scope || mode == Mode::Scope)
+            {
+                const float sign = next == Mode::Cant ? 1.f : -1.f;
+                const float roll = exchange ? .01745f : cant ? .030f : lowering ? .023f : .035f;
+                const float side = lowering ? .0034f : next == Mode::Cant ? .0023f : .00135f;
+                pending = {-sign*side, lowering ? .0075f : exchange ? .0012f : .0024f,
+                           lowering ? .003f : .0017f, sign*roll,
+                           exchange ? .05f : lowering ? .14f : cant ? .24f : 0.f};
+                wait = exchange ? .315f : lowering ? .40f : .35f;
+            }
+            mode = next;
+        }
+        // Keep the previous tail continuous until the next impact.
+        age = (std::min)(1.f,age+dt);
+        if (wait > 0.f)
+        {
+            wait -= dt;
+            if (wait <= 0.f)
+            {
+                age = -wait;
+                impulse = pending;
+            }
+        }
+    }
+
+    Motion Sample() const
+    {
+        if (age >= .50f+impulse.wristLag) return {};
+        // Analytic response to a single impulse. Opposite roll peak after
+        // 126 ms. The vertical component has a slower return than the wrist.
+        const auto fade = [](float t) { return (std::clamp)((.5f-t)*10.f,0.f,1.f); };
+        const float t = (std::max)(0.f,age-impulse.wristLag);
+        const float wrist = 1.65f*std::exp(-9.f*t)*std::sin(25.f*t)*fade(t);
+        const float lift = 1.93f*std::exp(-8.f*age)*std::sin(15.f*age)*fade(age);
+        return {impulse.x*wrist,impulse.y*lift,impulse.z*lift,impulse.roll*wrist};
+    }
+};
+
+// Aim owns press and release. Outside ADS the alternate key only selects
+// the mode for the next press of aim.
 struct Cant
 {
+    AimSettle settle{};
     bool preferred{}, active{};
     float phase{};
     // Bit 7 is reserved only in the client save's one-byte addon field.
@@ -157,6 +223,12 @@ struct Cant
         return static_cast<unsigned char>(saved & ~savedPreference);
     }
     bool CanSwitch(bool zoomed) const { return zoomed || active; }
+    bool Preselect(bool zoomed)
+    {
+        if (CanSwitch(zoomed)) return false;
+        preferred = !preferred;
+        return true;
+    }
     void Begin() { preferred = active = true; }
     void End() { active = false; }
     void Release(bool alternate, bool toggle)
@@ -164,7 +236,7 @@ struct Cant
         if (!toggle && !alternate) End();
     }
     void Normal() { preferred = false; End(); }
-    void Holster() { End(); phase = 0.f; }
+    void Holster() { End(); phase = 0.f; settle = {}; }
     void Step(float seconds, float duration)
     {
         const float delta = seconds/(duration > .001f ? duration : .25f);

@@ -66,6 +66,20 @@ inline float ClampScopeFov(float fovDeg, float baseFovDeg)
     return std::min(std::max(fovDeg, kMinScopeFovDeg), baseFovDeg);
 }
 
+// The old input angle is also cached through the lowering animation.
+// Static SoC scopes encode M as 60/M degrees and then apply the 0.75
+// viewport factor. Optical zoom already divides the half-angle tangent.
+// Recover M before applying the common vertical reference at 1x.
+inline float PipGlassFov(float input, float mainFov, bool optical, float reference)
+{
+    if (!(input > 1.f) || !(reference > 0.f) || !std::isfinite(reference))
+        return input;
+    const float power = optical ?
+        std::tan(mainFov*kHalfDegToRad)/std::tan(input*kHalfDegToRad) : 45.f/input;
+    if (!(power > 0.f) || !std::isfinite(power)) return input;
+    return ClampScopeFov(FovFromOpticalZoom((std::min)(reference,110.f),(std::max)(1.f,power)),110.f);
+}
+
 // ---------------------------------------------------------------------------------------------
 // The standard 3DSS image shader used to enlarge a crop by this factor.
 // Move that zoom into the view, so a display pixel can still fetch one scene texel.
