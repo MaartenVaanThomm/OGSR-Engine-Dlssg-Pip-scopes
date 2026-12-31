@@ -106,15 +106,16 @@ float4 main(p_screen I) : SV_Target
 
     if (kind == TACTICAL_HELMET)
     {
-        // Amber only around the edge
-        const float amber = edge.w * (d > 0.0 ? exp(-pow(max(d, 0.0) / 0.085, 1.35)) : 1.0 - 0.25 * smoothstep(0.0, 0.12, o));
-        color *= lerp(1.0, float3(1.05, 0.80, 0.45), saturate(0.78 * power * amber)) * (1.0 - saturate(rim_shade(p, half_width, 0.85 * power)));
+        // Amber where the top edge bends down and a hint of it over the top tenth of the screen. It has the luminance of white and darkens nothing
+        const float corner = a.y < 0.0 ? smoothstep(0.42, 0.78, a.x) * exp(-pow(max(d, 0.0) / 0.085, 1.35)) : 0.0;
+        const float top = 1.0 - smoothstep(0.0, 0.10, p.y + 0.5);
+        color *= lerp(1.0, float3(1.269, 0.967, 0.544), saturate(power * (0.80 * corner + 0.42 * top * (1.0 - corner))));
     }
     else if (kind == EXOSKELETON)
     {
-        // Violet grey, deeper towards two bowls at the bottom
-        const float2 bowls = 1.02 - float2(length(a - float2(0.46, -0.538)), length(a - float2(-0.46, -0.538)));
-        const float2 b = a.y > -0.538 ? bowls : 2.02;
+        // Violet grey, deeper towards two bowls at the bottom and two at the top
+        const float2 c = float2(a.x, abs(a.y));
+        const float2 b = 1.02 - float2(length(c - float2(0.46, -0.538)), length(c - float2(-0.46, -0.538)));
         const float h = smoothstep(-0.06, 0.06, b.y - b.x);
         const float violet = pow(saturate(1.0 - (lerp(b.x, b.y, h) + 0.048 * h * (1.0 - h)) / 0.5), 1.6);
         color = lerp(color, dot(color, float3(0.2126, 0.7152, 0.0722)), 0.14 * power);

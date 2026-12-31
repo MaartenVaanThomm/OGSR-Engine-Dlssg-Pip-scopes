@@ -21,10 +21,10 @@ helm_respirator = 1
 
 | Kind | For | What is seen |
 |---|---|---|
-| 1 | gas mask | thick edges of two round glasses in the corners |
+| 1 | gas mask | thick edges of two round glasses in the corners, a small flat bridge between them at the top |
 | 2 | steel helmet | only shade from the top and the sides, no glass, no cracks |
-| 3 | tactical helmet, M12 Sphere | edge along the outline of the goggles, amber around it, light shade from the top |
-| 4 | exoskeleton | two low arcs at the bottom, a violet grey tint |
+| 3 | tactical helmet, M12 Sphere | edge along the top with a dip over the nose, bent down at the corners, and a bump for the nose at the bottom; amber in the top corners and a hint of it over the top tenth of the screen, nothing is darkened |
+| 4 | exoskeleton | two low arcs at the bottom and the same two at the top, a violet grey tint |
 | 5 | helmet with a full visor, SEVA | the dome of OGSR (`ogsr_gasmask.ps`): haze and reflections at the edge |
 
 ## Cracks and water
