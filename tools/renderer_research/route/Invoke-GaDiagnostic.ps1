@@ -1,6 +1,6 @@
 #requires -Version 7.0
 # N8 M1 part 11 GA paired runner (Muse Wonder). Adapted from
-# E:\Build\native-N0-20261213\n7-live.ps1, but runs on an isolated
+# E:\BzExcluded\R5\Build\native-N0-20261213\n7-live.ps1, but runs on an isolated
 # writable copy of the GA install: the historical fixture is never
 # written. The R5 diagnostic runner restores staged inputs after
 # each launch; each run separately under the T3 test lock.
@@ -15,8 +15,22 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
-$gaCopy = 'D:\GA'
-$OutRoot = 'D:\R5-Scratch\DX12'
+$gaCopy = 'D:\BzExcluded\R5\GA'
+$scratchRoot = 'D:\BzExcluded\R5\GQ'
+# Keep only the engine command line short. Never create drive-root paths.
+function Assert-ShortPaths {
+    foreach ($alias in 'D:\GA','D:\GQ') {
+        $link = Get-Item -LiteralPath $alias -Force
+        $expected = if ($alias -eq 'D:\GA') { $gaCopy } else { $scratchRoot }
+        if ($link.LinkType -ne 'Junction' -or $link.Target -ne $expected -or
+            ((Get-Item -LiteralPath $expected -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Unexpected GA diagnostic path $alias"
+        }
+    }
+}
+Assert-ShortPaths
+$launchGame = 'D:\GA\bin_x64\xrEngine.exe'
+$OutRoot = 'D:\BzExcluded\R5\R5-Scratch\DX12'
 $Mode = 'r5'
 $last = ($Frames.Split(',') | ForEach-Object { [int]$_ } | Measure-Object -Maximum).Maximum
 if ($last -gt 1900) { throw 'Frame outside Cordon replay' }
@@ -30,7 +44,7 @@ $routeHash = @{
     full='D621CBF130B432B4187E5F1290F7CFDFDBFF382FE7827C7D18963FE29919821E'
 }[$length]
 $Exe = (Get-Item -LiteralPath $Exe -ErrorAction Stop).FullName
-$n = 'E:\Build\native-N0-20261213'
+$n = 'E:\BzExcluded\R5\Build\native-N0-20261213'
 # Require a local fixed D: or E: install with no linked path components.
 if (-not [IO.Path]::IsPathFullyQualified($GaCopy)) { throw 'GaCopy must be absolute' }
 $ga = [IO.Path]::GetFullPath($GaCopy)
@@ -53,7 +67,7 @@ $runDir = Join-Path $OutRoot $Tag
 if (!(Test-Path (Join-Path $ga '.r4-disposable'))) { throw 'Wrong install' }
 if ((Get-FileHash (Join-Path $ga '_appdata_\savedgames\test.sav')).Hash -ne
     '7BD26E8808CD0A81D2CE005F40715968FC89279173359CA079CEED5B1E471799') { throw 'save hash' }
-$profile = 'E:\Build\r5-game-motion\profile-taa.ltx'
+$profile = 'E:\BzExcluded\R5\Build\r5-game-motion\profile-taa.ltx'
 if ((Get-FileHash $profile).Hash -ne
     'E8254422D22C9E4DBCE57D140ADAB57731D4725144679F35B2C82F82AC1119FE') { throw 'profile hash' }
 $pin = Join-Path $n 'pinned-vis-prefetch.ltx'
@@ -84,7 +98,7 @@ function Get-LaunchArguments([string]$scratch) {
 }
 $scratch = 'D:\GQ\xx'
 $argLine = Get-LaunchArguments $scratch
-if (($game.Length + 3 + $argLine.Length) -ge 512) { throw 'argument line too long' }
+if (($launchGame.Length + 3 + $argLine.Length) -ge 512) { throw 'argument line too long' }
 if ($DryRun) {
     "DRYRUN ga tag=$Tag mode=$Mode exe=$Exe"
     "DRYRUN install=$ga (shared D:\GA, .r4-disposable guard verified, exe/profile/prefetch saved and restored after the run)"
@@ -96,25 +110,16 @@ if ($DryRun) {
     return
 }
 if (!$DryRun) {
-    foreach ($dir in 'D:\R5-Scratch',$OutRoot) {
+    foreach ($dir in 'D:\BzExcluded\R5\R5-Scratch',$OutRoot) {
         if (!(Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
         if ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked output root' }
     }
     New-Item -ItemType Directory -Path $runDir -ErrorAction Stop | Out-Null
 }
-$scratchRoot = 'D:\GQ'
-$rootItem = Get-Item -LiteralPath $scratchRoot -Force -ErrorAction SilentlyContinue
-if ($null -eq $rootItem) {
-    New-Item -ItemType Directory -Path $scratchRoot -ErrorAction Stop | Out-Null
-    $rootItem = Get-Item -LiteralPath $scratchRoot -Force
-}
-if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $rootItem.PSIsContainer) {
-    throw 'Scratch root must be a regular directory, not a junction or symlink'
-}
 # Atomic rename claims a short path without reusing another run's files.
 $staging = (New-Item -ItemType Directory -Path (Join-Path $runDir 'stage')).FullName
 for ($attempt = 0; $attempt -lt 32; $attempt++) {
-    $scratch = Join-Path $scratchRoot ([guid]::NewGuid().ToString('N').Substring(0, 2))
+    $scratch = Join-Path 'D:\GQ' ([guid]::NewGuid().ToString('N').Substring(0, 2))
     try { [IO.Directory]::Move($staging, $scratch); break }
     catch [IO.IOException] { if (!(Test-Path -LiteralPath $scratch)) { throw } }
 }
@@ -140,6 +145,7 @@ try {
         $before = @()
         $canCapture = $false
         try {
+            Assert-ShortPaths
             if (Get-Process -Name 'xrEngine*' -ErrorAction SilentlyContinue) { throw 'Renderer busy' }
             Copy-Item -LiteralPath $game -Destination (Join-Path $runDir 'orig.exe')
             Copy-Item -LiteralPath $usr -Destination (Join-Path $runDir 'orig.ltx')
@@ -153,7 +159,7 @@ try {
             Copy-Item -LiteralPath $profile -Destination $usr -Force
             Copy-Item -LiteralPath $pin -Destination $pref -Force
             if ((Get-FileHash $game).Hash -ne $exeHash) { throw 'exe staging mismatch' }
-            $p = Start-Process -FilePath $game -WorkingDirectory (Join-Path $ga 'bin_x64') `
+            $p = Start-Process -FilePath $launchGame -WorkingDirectory (Join-Path $ga 'bin_x64') `
                 -ArgumentList $argLine -WindowStyle Hidden -PassThru
             $elapsed = [Diagnostics.Stopwatch]::StartNew()
             while (!$p.WaitForExit(5000)) {

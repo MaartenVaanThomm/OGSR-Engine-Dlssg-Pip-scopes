@@ -118,7 +118,7 @@ route's header and first 301 or 561 data rows, including original line endings.
 The full route hash is unchanged. Check the actual images separately for every
 new hypothesis. Route equality alone cannot establish visual parity.
 
-Outputs go to `D:\R5-Scratch\DX12\<tag>`. Temporary short paths under
+Outputs go to `D:\BzExcluded\R5\R5-Scratch\DX12\<tag>`. The runner verifies existing GA and GQ junctions under D: against the physical folders in BzExcluded/R5. Temporary short paths under
 `D:\GQ` move into that folder after exit. The staged script becomes `c.imr`
 there. The shared `D:\GA` route stays untouched. Preserve valuable evidence
 under `V:\BzExcluded\R5-Archive\DX12`, verify hashes and replay paths,

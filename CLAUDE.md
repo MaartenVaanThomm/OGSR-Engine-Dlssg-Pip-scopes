@@ -23,7 +23,7 @@ Owner direction, 15 December 2026. Applies to R5 DX12 and R5 Vulkan.
 
 ## R5 storage and handoff
 
-Owner clarification, 20 December 2026. Include this in every worker brief, launcher and handoff. Use D: or E: for game builds, active installs and hot scratch, including captures, traces, videos, dumps, logs and temporary build files. Check the actual output and temporary paths before launch. Never stage R5 data on C:.
+Owner clarification, 20 December 2026. Include this in every worker brief, launcher and handoff. Use D:\BzExcluded\R5 or E:\BzExcluded\R5 for game builds, active installs and hot scratch. Put new runs in R5-Scratch/RENDERER/unique-run under that root (DX12 or Vulkan). Keep temp output there and clean it on exit. Never create loose files, folders or new aliases at drive roots. Reuse an existing verified short junction only for command length limits. Keep source, saves and records backed up outside exclusions. Check the actual output and temporary paths before launch. Never stage R5 data on C:.
 
 Use separate cold archive folders under `V:\BzExcluded\R5-Archive\DX12` or `V:\BzExcluded\R5-Archive\Vulkan` for retained evidence. Verify SHA-256 hashes and replay paths from the archive before retiring staged copies. After each batch and before handoff, remove only your own unnecessary disposable files. Preserve shared or active files, unique evidence, controls, saves and live dependencies. Keep links outside guarded installs. Existing C: cleanup is coordinated separately.
 

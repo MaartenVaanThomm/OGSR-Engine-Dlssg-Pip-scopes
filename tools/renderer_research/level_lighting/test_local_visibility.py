@@ -12,6 +12,7 @@ the direct._predict callback (ones identical, zeros kill local only).
 
 Author: Muse Code (Muse Spark, T3 Code)
 """
+import os
 import struct
 import tempfile
 import unittest
@@ -417,9 +418,25 @@ class UnitTests(unittest.TestCase):
         self.assertTrue(np.abs(local0).max() > 0.0)
 
 
-class ProfileTests(unittest.TestCase):
+# GPT-6.3 Astra: each synthetic fixture belongs to the test that created it.
+class FixtureTests(unittest.TestCase):
+    def fixture_dir(self, prefix):
+        root = None
+        if os.name == "nt":
+            for drive in ("D", "E"):
+                project = Path(drive + ":/BzExcluded/R5")
+                if project.is_dir():
+                    root = project / "R5-Scratch" / "DX12" / "local_visibility"
+                    root.mkdir(parents=True, exist_ok=True)
+                    break
+        tmp = tempfile.TemporaryDirectory(prefix=prefix, dir=root)
+        self.addCleanup(tmp.cleanup)
+        return tmp.name
+
+
+class ProfileTests(FixtureTests):
     def test_valid_run(self):
-        folder = tempfile.mkdtemp(prefix="lvlv_valid_")
+        folder = self.fixture_dir(prefix="lvlv_valid_")
         run = LocalRun(folder)
         report = run.analyze()
         self.assertEqual(report["status"], "valid", report["failures"])
@@ -443,7 +460,7 @@ class ProfileTests(unittest.TestCase):
         # The default profile never reads the local rows or tiles, so the
         # unscaled replay cannot explain the locally shadowed accum: it must
         # report receiver_mismatch with no local keys anywhere.
-        folder = tempfile.mkdtemp(prefix="lvlv_def_")
+        folder = self.fixture_dir(prefix="lvlv_def_")
         run = LocalRun(folder)
         report = run.analyze(local=False)
         self.assertEqual(report["status"], "invalid")
@@ -455,7 +472,7 @@ class ProfileTests(unittest.TestCase):
         # Nothing to scale: the join succeeds with zero pairs, but the run
         # is invalid with only unshadowed_would_pass, because suppressing an
         # empty prefix changes nothing.
-        folder = tempfile.mkdtemp(prefix="lvlv_zero_")
+        folder = self.fixture_dir(prefix="lvlv_zero_")
         point = td.light_words([0.0, 0.0, 6.0], [0.5, 0.4, 0.3], 0.3, 1, 0,
                                [0.0, 0.0, 0.0], 0.0, 1.0, 50.0)
         run = LocalRun(folder, light_list=[point], vols=[],
@@ -476,7 +493,7 @@ class ProfileTests(unittest.TestCase):
         # delta is zero even though the bright unshadowed point light makes
         # the naive abs(local) large. The report must carry the prefix delta
         # (zero), and the only failure is the unexercised run gate.
-        folder = tempfile.mkdtemp(prefix="lvlv_iso_")
+        folder = self.fixture_dir(prefix="lvlv_iso_")
         lights = [omni([0.4, 0.35, 0.3], 50.0), omni([0.4, 0.35, 0.3], 40.0),
                   td.light_words([0.0, 0.0, 6.0], [0.9, 0.8, 0.7], 0.3, 1, 0,
                                  [0.0, 0.0, 0.0], 0.0, 1.0, 50.0)]
@@ -499,7 +516,7 @@ class ProfileTests(unittest.TestCase):
         self.assertGreater(float(np.abs(acc[:, :3]).max()), 0.05)
 
     def hostile(self, **kwargs):
-        folder = tempfile.mkdtemp(prefix="lvlv_hostile_")
+        folder = self.fixture_dir(prefix="lvlv_hostile_")
         run = LocalRun(folder, **kwargs)
         return run.analyze()
 
@@ -513,7 +530,7 @@ class ProfileTests(unittest.TestCase):
                 if not line.startswith("LEVELLOCALVOL") or " main 1 " not in line)
             + "\n")
         self.assertIn("local_count", self.codes(report))
-        folder = tempfile.mkdtemp(prefix="lvlv_h2_")
+        folder = self.fixture_dir(prefix="lvlv_h2_")
         run = LocalRun(folder)
         lines = (run.root / "run.log").read_text(encoding="utf-8").splitlines()
         for j, line in enumerate(lines):
@@ -542,14 +559,14 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("local_prefix", self.codes(report))
         report = self.hostile(cookie="zero")
         self.assertIn("local_cookie_missing", self.codes(report))
-        folder = tempfile.mkdtemp(prefix="lvlv_hc_")
+        folder = self.fixture_dir(prefix="lvlv_hc_")
         run = LocalRun(folder)
         cookie = run.dump / f"f{PLAY}" / f"{VIEW}.cookie"
         data = bytearray(cookie.read_bytes())
         data[lv.COOKIE_HEADER_BYTES] ^= 0xFF
         cookie.write_bytes(bytes(data))
         self.assertIn("local_cookie_mismatch", self.codes(run.analyze()))
-        folder2 = tempfile.mkdtemp(prefix="lvlv_hn_")
+        folder2 = self.fixture_dir(prefix="lvlv_hn_")
         run2 = LocalRun(folder2)
         lines = (run2.root / "run.log").read_text(encoding="utf-8").splitlines()
         lines = [line for line in lines
@@ -560,22 +577,22 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("local_missing", self.codes(run2.analyze()))
 
     def test_hostile_files(self):
-        folder = tempfile.mkdtemp(prefix="lvlv_hf_")
+        folder = self.fixture_dir(prefix="lvlv_hf_")
         run = LocalRun(folder)
         (run.dump / f"f{PLAY}" / f"{VIEW}.local9.raw").write_bytes(b"\x00" * 16)
         self.assertIn("local_extra_file", self.codes(run.analyze()))
-        folder = tempfile.mkdtemp(prefix="lvlv_hs_")
+        folder = self.fixture_dir(prefix="lvlv_hs_")
         run = LocalRun(folder)
         tile = run.dump / f"f{PLAY}" / f"{VIEW}.local0.raw"
         data = bytearray(tile.read_bytes())
         data[3] = 0x01
         tile.write_bytes(bytes(data))
         self.assertIn("local_stencil", self.codes(run.analyze()))
-        folder = tempfile.mkdtemp(prefix="lvlv_hm_")
+        folder = self.fixture_dir(prefix="lvlv_hm_")
         run = LocalRun(folder)
         (run.dump / f"f{PLAY}" / f"{VIEW}.local1.raw").unlink()
         self.assertIn("local_map_read", self.codes(run.analyze()))
-        folder = tempfile.mkdtemp(prefix="lvlv_hn2_")
+        folder = self.fixture_dir(prefix="lvlv_hn2_")
         run = LocalRun(folder)
         tile = run.dump / f"f{PLAY}" / f"{VIEW}.local2.raw"
         data = bytearray(tile.read_bytes())
@@ -586,17 +603,17 @@ class ProfileTests(unittest.TestCase):
     def test_receipt_files(self):
         # The <view>.local companion draw receipt is required (presence
         # only) with the real name, including for 0-volume views.
-        folder = tempfile.mkdtemp(prefix="lvlv_r_missing_")
+        folder = self.fixture_dir(prefix="lvlv_r_missing_")
         run = LocalRun(folder)
         (run.dump / f"f{PLAY}" / f"{VIEW}.local").unlink()
         self.assertIn("local_map_read", self.codes(run.analyze()))
-        folder = tempfile.mkdtemp(prefix="lvlv_r_dir_")
+        folder = self.fixture_dir(prefix="lvlv_r_dir_")
         run = LocalRun(folder)
         receipt = run.dump / f"f{PLAY}" / f"{VIEW}.local"
         receipt.unlink()
         receipt.mkdir()
         self.assertIn("local_map_read", self.codes(run.analyze()))
-        folder = tempfile.mkdtemp(prefix="lvlv_r_link_")
+        folder = self.fixture_dir(prefix="lvlv_r_link_")
         run = LocalRun(folder)
         receipt = run.dump / f"f{PLAY}" / f"{VIEW}.local"
         target = run.dump / f"f{PLAY}" / f"{VIEW}.local0.raw"
@@ -606,17 +623,17 @@ class ProfileTests(unittest.TestCase):
         except OSError:
             self.skipTest("symlinks unavailable")
         self.assertIn("local_map_read", self.codes(run.analyze()))
-        folder = tempfile.mkdtemp(prefix="lvlv_r_extra_")
+        folder = self.fixture_dir(prefix="lvlv_r_extra_")
         run = LocalRun(folder)
         (run.dump / f"f{PLAY}" / f"{VIEW}.local.bak").write_bytes(b"extra")
         self.assertIn("local_extra_file", self.codes(run.analyze()))
-        folder = tempfile.mkdtemp(prefix="lvlv_r_extra0_")
+        folder = self.fixture_dir(prefix="lvlv_r_extra0_")
         run = LocalRun(folder)
         (run.dump / f"f{PLAY}" / f"{VIEW}.local0").write_bytes(b"extra")
         self.assertIn("local_extra_file", self.codes(run.analyze()))
 
     def test_tamper_trips_gate(self):
-        folder = tempfile.mkdtemp(prefix="lvlv_tamper_")
+        folder = self.fixture_dir(prefix="lvlv_tamper_")
         run = LocalRun(folder)
         tile = run.dump / f"f{PLAY}" / f"{VIEW}.local0.raw"
         data = np.frombuffer(tile.read_bytes(), dtype="<u4").reshape(EDGE, EDGE)
@@ -629,7 +646,7 @@ class ProfileTests(unittest.TestCase):
     def test_cli_local_flag(self):
         import contextlib
         import io
-        folder = tempfile.mkdtemp(prefix="lvlv_cli_")
+        folder = self.fixture_dir(prefix="lvlv_cli_")
         run = LocalRun(folder)
         out = str(Path(folder) / "report.json")
         base = ["--log", str(run.root / "run.log"), "--dump", str(run.dump),
@@ -652,7 +669,7 @@ def replay_args(run):
         y.astype(np.float64)
 
 
-class TwoCookieTests(unittest.TestCase):
+class TwoCookieTests(FixtureTests):
     """Two projected cookies per view: the 8-token LEVELLOCAL row, the
     cookie2 mask join, the exact file set and mask-selected replay."""
 
@@ -671,7 +688,7 @@ class TwoCookieTests(unittest.TestCase):
                 for i in range(n)}
 
     def valid_two(self, **kwargs):
-        folder = tempfile.mkdtemp(prefix="lvlv_2c_")
+        folder = self.fixture_dir(prefix="lvlv_2c_")
         kwargs.setdefault("vols", self.two_vols())
         kwargs.setdefault("tiles", self.clear_tiles())
         kwargs.setdefault("cookie2_payload", cookie2_payload())
@@ -763,7 +780,7 @@ class TwoCookieTests(unittest.TestCase):
         self.assertIn("local_cookie2_missing", self.codes(run.analyze()))
 
     def test_omniface_only_rejects_second_cookie(self):
-        folder = tempfile.mkdtemp(prefix="lvlv_2c_omni_")
+        folder = self.fixture_dir(prefix="lvlv_2c_omni_")
         lights = [omni([0.4, 0.35, 0.3], 50.0), omni([0.4, 0.35, 0.3], 40.0)]
         vols = [dict(v, counts=[1, 0, 0, 1]) for v in self.two_vols()[:2]]
         run = LocalRun(folder, light_list=lights, vols=vols,
@@ -772,7 +789,7 @@ class TwoCookieTests(unittest.TestCase):
         self.assertIn("local_cookie_unexpected", self.codes(run.analyze()))
 
     def test_single_spot_rejects_mask(self):
-        folder = tempfile.mkdtemp(prefix="lvlv_2c_one_")
+        folder = self.fixture_dir(prefix="lvlv_2c_one_")
         point = td.light_words([0.0, 0.0, 6.0], [0.5, 0.4, 0.3], 0.3, 1, 0,
                                [0.0, 0.0, 0.0], 0.0, 1.0, 50.0)
         run = LocalRun(folder, light_list=[spot([0.5, 0.4, 0.3], 50.0),
@@ -782,15 +799,15 @@ class TwoCookieTests(unittest.TestCase):
         self.assertIn("local_mask", self.codes(run.analyze()))
 
     def test_hostile_cookie2_files(self):
-        folder = tempfile.mkdtemp(prefix="lvlv_2c_nofile_")
+        folder = self.fixture_dir(prefix="lvlv_2c_nofile_")
         run = self.valid_two()
         (run.dump / f"f{PLAY}" / f"{VIEW}.cookie2").unlink()
         self.assertIn("local_cookie_read", self.codes(run.analyze()))
-        folder = tempfile.mkdtemp(prefix="lvlv_2c_stray_")
+        folder = self.fixture_dir(prefix="lvlv_2c_stray_")
         run = LocalRun(folder)
         (run.dump / f"f{PLAY}" / f"{VIEW}.cookie2").write_bytes(b"stray")
         self.assertIn("local_extra_file", self.codes(run.analyze()))
-        folder = tempfile.mkdtemp(prefix="lvlv_2c_bad_")
+        folder = self.fixture_dir(prefix="lvlv_2c_bad_")
         run = self.valid_two()
         cookie2 = run.dump / f"f{PLAY}" / f"{VIEW}.cookie2"
         data = bytearray(cookie2.read_bytes())
@@ -800,7 +817,7 @@ class TwoCookieTests(unittest.TestCase):
 
     def test_single_cookie_api_unchanged(self):
         # Old positional calls keep working: no cookie2 anywhere.
-        folder = tempfile.mkdtemp(prefix="lvlv_2c_api_")
+        folder = self.fixture_dir(prefix="lvlv_2c_api_")
         run = LocalRun(folder)
         rep = Report()
         self.assertTrue(lv.check_local_files(rep, run.dump, PLAY, VIEW,
