@@ -20,6 +20,7 @@
 #include "vk_startup.h"
 
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -159,11 +160,16 @@ public:
             }
         }
 
+        RefreshVideoModes(window);
         Msg("R5VK game device ready extent=%ux%u validation=%d", width, height, static_cast<int>(vk_startup::options.validation));
     }
 
     void Destroy() override
     {
+        if (!modeTokens.empty() && vid_mode_token == modeTokens.data())
+            vid_mode_token = nullptr;
+        modeTokens.clear();
+        modeNames.clear();
         void VkCollectDeviceRelease();
         VkCollectDeviceRelease();
         if (module)
@@ -203,6 +209,8 @@ public:
             api->resize();
             if (!UpdateVkExtent(window, width, height, halfWidth, halfHeight))
                 Msg("! R5VK vid_restart client extent unavailable");
+            else
+                RefreshVideoModes(window);
         }
     }
 
@@ -224,6 +232,58 @@ public:
 
 private:
     HMODULE module = nullptr;
+
+    // The Options dialog and console tips use a sentinel-terminated list, even
+    // without an R4 device. Only publish pointers after the strings stop moving.
+    std::vector<std::string> modeNames;
+    std::vector<xr_token> modeTokens;
+
+    void RefreshVideoModes(HWND window)
+    {
+        if (!vk_startup::options.interactive)
+            return;
+
+        std::vector<std::string> names;
+        auto add = [&names](u32 width, u32 height) {
+            if (!width || !height || width > level_view::kMaxRenderWidth || height > level_view::kMaxRenderHeight)
+                return;
+            string32 name;
+            xr_sprintf(name, sizeof(name), "%ux%u", width, height);
+            if (std::find(names.begin(), names.end(), name) == names.end())
+                names.emplace_back(name);
+        };
+
+        MONITORINFOEXW monitor{};
+        monitor.cbSize = sizeof(monitor);
+        if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor))
+        {
+            DEVMODEW mode{};
+            mode.dmSize = sizeof(mode);
+            for (DWORD i = 0; EnumDisplaySettingsW(monitor.szDevice, i, &mode); ++i)
+                if (mode.dmPelsWidth >= 800)
+                    add(mode.dmPelsWidth, mode.dmPelsHeight);
+        }
+        // Borderless clients also accept custom sizes. Keep the current mode
+        // selectable even when Windows cannot enumerate the monitor.
+        add(psCurrentVidMode[0], psCurrentVidMode[1]);
+        if (names.empty())
+        {
+            RECT rect{};
+            if (GetClientRect(window, &rect))
+                add(rect.right, rect.bottom);
+        }
+        if (names.empty())
+            return;
+
+        std::vector<xr_token> tokens;
+        for (const auto& name : names)
+            tokens.push_back({name.c_str(), static_cast<int>(tokens.size())});
+        tokens.push_back({nullptr, -1});
+        modeNames.swap(names);
+        modeTokens.swap(tokens);
+        vid_mode_token = modeTokens.data();
+        Msg("R5VK video modes=%u current=%ux%u", static_cast<u32>(modeNames.size()), psCurrentVidMode[0], psCurrentVidMode[1]);
+    }
 
     void Fail(const char* reason)
     {
