@@ -1,5 +1,11 @@
 # CLAUDE.md — OGSR-Engine-Dlssg-Pip-scopes
 
+## R5 storage on this PC
+
+Use D:\BzExcluded\R5 or E:\BzExcluded\R5 for game builds, active installs and hot scratch. Put new runs in R5-Scratch/RENDERER/unique-run under that root (DX12 or Vulkan). Keep temp output there and clean it on exit. Never create loose files, folders or new aliases at drive roots. Reuse an existing verified short junction only for command length limits. Keep source, saves and records backed up outside exclusions. No C: staging. Archive cold evidence under V:\BzExcluded\R5-Archive\Vulkan and verify hashes and replay paths before retiring copies. Include these rules in worker briefs, launchers and handoffs.
+
+## Project
+
 Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on upstream OGSR main at commit `034e05a`, branch `pip-dlssg`. It adds:
 
 1. true picture-in-picture 3D weapon scopes (second scene render through the scope lens, 3D eyecup, exit-pupil shadow);
