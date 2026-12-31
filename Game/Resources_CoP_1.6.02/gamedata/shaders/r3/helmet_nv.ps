@@ -119,19 +119,21 @@ float4 main(p_screen I) : SV_Target
     // Distance to the edge of the picture, > 0 inside. It fills the glass of the helmet, or a circle where the helmet has none
     const bool visor = kind == TACTICAL_HELMET || kind == EXOSKELETON;
     float d = CIRCLE - length(screen);
-    float2 p = screen;
+    float2 n = normalize(screen + 1e-6); // direction to the edge
+    float bend = 0.110, width = 0.23;
     if (visor)
     {
         const float2 a = float2(max(abs(screen.x) + HALF_16_9 - half_width, 0.0), screen.y);
-        d = s_glass_edge.SampleLevel(smp_rtlinear, float2(((kind == TACTICAL_HELMET ? 1.0 : 2.0) + clamp(a.x / HALF_16_9, 0.5 / 480.0, 1.0 - 0.5 / 480.0)) / 3.0, a.y + 0.5), 0).x;
+        const float4 edge = s_glass_edge.SampleLevel(smp_rtlinear, float2(((kind == TACTICAL_HELMET ? 1.0 : 2.0) + clamp(a.x / HALF_16_9, 0.5 / 480.0, 1.0 - 0.5 / 480.0)) / 3.0, a.y + 0.5), 0);
+        d = edge.x;
+        n = normalize(edge.yz + 1e-6) * float2(screen.x < 0.0 ? -1.0 : 1.0, 1.0);
+        bend = kind == TACTICAL_HELMET ? 0.075 * sqrt(edge.w) : 0.085;
+        width = kind == TACTICAL_HELMET ? 0.16 : 0.18;
     }
-    else
-    {
-        // The lens squeezes the picture towards its edge, but never from outside of the screen
-        const float t = saturate(1.0 - d / 0.24);
-        const float2 r = abs(screen) / float2(half_width, 0.5);
-        p *= 1.0 + 0.085 * (0.35 * pow(t, 1.5) + 0.65 * pow(t, 4.0)) * (1.0 - pow(max(r.x, r.y), 6.0));
-    }
+
+    // The lens wraps the picture along its edge. 2 * bend < width: more would show things twice
+    const float t = saturate(1.0 - d / width);
+    float2 p = screen - n * bend * t * t;
     const float inside = visor ? smoothstep(-0.0016, 0.0016, d) * (0.5 + 0.5 * smoothstep(0.0, 0.045, d)) : smoothstep(-0.043, 0.057, d);
     const float outside = visor ? smoothstep(0.0016, -0.0016, d) : 1.0 - inside;
 
@@ -189,8 +191,8 @@ float4 main(p_screen I) : SV_Target
     signal += 0.25 * device.halo * (1.0 - exp(-0.12 * max(glow_at(-0.85 * p) * gain - 2.5, 0.0))) * smoothstep(0.16, 0.02, d);
 
     float bright = pow(1.0 - exp(-signal), device.contrast);
-    bright += device.noise * grain(p, device.grain, frame) * (1.0 - 0.6 * bright);
-    bright += spark(p, device.sparks, frame / 2);
+    bright += device.noise * grain(screen, device.grain, frame) * (1.0 - 0.6 * bright);
+    bright += spark(screen, device.sparks, frame / 2);
     if (device.lines > 0.0)
         bright *= (1.0 - device.lines * (0.5 + 0.5 * sin(p.y * 6.2832 * 250.0))) * (1.0 + 0.045 * sin(p.y * 5.0 - timers.x * 2.5)) * (0.98 + 0.04 * random3(int3(frame, 1, 2)).x);
 

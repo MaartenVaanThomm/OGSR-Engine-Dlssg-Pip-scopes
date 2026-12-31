@@ -32,6 +32,8 @@ The numbers are in `DEVICES` and `COLORS` of `helmet_nv.ps` and in `helmet_nv_li
 
 The night vision is a part of the helmet, so it has the shape of its glass (`docs/HELMET_GLASS.md`): with the tactical helmet, the Sphere and the exoskeleton it fills the visor, with other helmets and in third person it is a circle. Beyond it there is the ordinary view, much darker, with a faint shine of the picture on the edge.
 
+The lens wraps the picture along its edge (`bend`, `width`), on top of what the glass of the helmet does. The strength is close to the limit at which things near the edge would be seen twice, `2 * bend < width`.
+
 Order of the passes:
 
 1. `phase_helmet_nv_light` (`helmet_nv_light.ps`), after the tone mapping and before temporal upscaling: the infrared lamp of the device. It adds a light that is invisible without amplification. Rooms without any light would otherwise be black.
