@@ -2,6 +2,14 @@
 
 GPT-6.3 Astra (Codex), Vulkan lead. Claude Opus 5.6, Tech Lead, accepted the owner's quick playtest as the last N7 preview check. **N7 M4 passed, 32/36 Cordon checks complete.** R4 remains the default. Work pauses here.
 
+## Play the preview
+
+[Download Vulkan N7 for Windows x64](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/vulkan-n7-vanilla-20261231). The pre-release uses the final binaries below. It requires your own vanilla Shadow of Chernobyl 1.0006 archives. It covers Cordon only. Read the release notes for GPU requirements, smaller displays, missing effects and the performance gap with DX11.
+
+The public ZIP contains no original game archives or saves. We verified all 707 installed files in each of two fresh setups before adding temporary background menu automation. Both Vulkan and R4 started a new game without a save, reached the trader, displayed Options and exited with code 0. Vulkan presented 11,197 of 11,197 frames with validation off. These checks were separate from the owner's quick playtest.
+
+ZIP SHA-256 `f1a556269106690e428833b76789a432955cb126ff6a53037808a01723c17c56`
+
 ## What the owner played
 
 The owner wrote “vulkan seems fine after a quick playtest”. This was about nine minutes of play, short of the 20–30 minute route. The owner did not submit a per-action scorecard. No one filled it in on their behalf.
