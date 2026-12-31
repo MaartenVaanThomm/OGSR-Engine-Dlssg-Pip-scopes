@@ -104,12 +104,12 @@ The owner decided on 24 December 2026 to do manual play and Alt+Tab once, on the
 
 ### N9 · Density comparison
 
-After N8, reopen the [remaining research experiment](DX12_NATIVE_PLAN.md#n9) with additional distinct objects.
+After N8 and the approved move to the clean fork, reopen the [remaining research experiment](DX12_NATIVE_PLAN.md#n9) with additional distinct objects. The [optimization research](renderer/optimization/README.md) sets the order of the experiments. None has started.
 
-- [ ] Pin a density sweep and a second workload with matched quality and camera motion.
-- [ ] Reconcile both views, all casters, histories and fallbacks before timing.
-- [ ] Compare ordered R4 and R5, compute culling and counted indirect draws in clean paired runs.
-- [ ] Report p95 limits, repeat variation and inconclusive results. Link accepted evidence to [Phase 4](renderer/phases/PHASE_4.md#independent-review).
+- [ ] Pin a density sweep, a long fight, quiet Cordon and first-use events with matched quality and camera motion. Measure CPU, GPU and presentation on all frames and trace the shared hitch on R4 and R5.
+- [ ] Reconcile both views, all casters, histories and fallbacks before timing. Isolate and remove repeated mesh checks without losing validation.
+- [ ] Compare ordered R4 and repaired R5, compute culling and counted indirect draws in clean paired runs.
+- [ ] Report p95 limits, tails, latency, memory, repeat variation and inconclusive results. Separate engine repairs from API gains. Link accepted evidence to [Phase 4](renderer/phases/PHASE_4.md#independent-review).
 
 ### N10 · Rollout decision
 

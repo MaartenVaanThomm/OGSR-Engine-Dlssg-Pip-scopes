@@ -160,6 +160,20 @@ Run the repeatable route and a human-controlled session. Verify actual desktop A
 
 **Reopen the [density comparison](renderer/phases/PHASE_4.md#independent-review) after N8.** Use distinct additional objects and a second representative workload. Hold quality, motion, all views, casters, histories and fallbacks constant. Separate correctness captures from clean runs. Compare ordered R4 and R5 with compute culling and counted indirect draws. Report the first density exceeding the warmed R4 p95 ceiling, the 10% stretch target, A/A spread and any inconclusive ranges. Link accepted evidence back to the original Phase 4 checklist. Never infer capacity from duplicated draw calls.
 
+**Repair our own CPU work before crediting the API.** The [optimization research](renderer/optimization/README.md) of 31 December 2026 supplies the experiments. Its savings are hypotheses until measured. Work starts only after the owner approves the fork and the move is complete. Scope is Cordon.
+
+| Milestone | Work | Stop or reject when |
+|---|---|---|
+| M1 · Pin and measure | Quiet Cordon, a density sweep, one long fight per renderer, first-use and return events. Second-view controls if the clean fork has one, otherwise recorded as not applicable. Split `r_commit` and align CPU, submission, GPU and presentation by frame ID on [all frames](renderer/optimization/DX12.md#a-repeatable-capture-plan). Trace the [shared hitch](renderer/optimization/DX12.md#the-roughly-06-second-hitch) separately on R4 and R5. | Parts leave more than 10% of the frame unexplained |
+| Review | Gemini 4 Neon and GPT-6.3 Astra review the measured hot spots separately. The Tech Lead receives the ranked list before any fix. | |
+| M2 · Prove parity, remove repeated CPU work | Reconcile the drawn work with R4. Compare [five rigid hash passes with one](renderer/optimization/DX12.md#falsifiable-first-repairs), then share checked immutable meshes. Preserve invalidation, rejection of damaged data, histories and shadow pose identity. | The switch removes less than half of `r_commit` at matched payload, or the saving does not grow with bytes |
+| M3 · Compare ordered and indirect drawing | Use the repaired ordered path as the control. Then CPU-written indirect draws, GPU culling and counted indirect draws, [one step at a time](renderer/optimization/DX12.md#gpu-driven-rendering-in-small-steps), starting with compatible opaque runs in the far cascade. Cache stationary lamps only after counting real repeats. [Exact sun caching is rejected](renderer/optimization/DX12.md#sun-shadow-caching-fails-its-first-test). | Most runs hold one or two draws. Extra queues, threads or early submission lack a measured stall |
+| M4 · Report | Paired median, p95 and tails, latency, memory peaks, repeat variation, image parity and negative or inconclusive results. List savings from engine repairs apart from savings that need an explicit API. | |
+
+Before implementing an idea from the books, check its [limits and corrections](renderer/optimization/DX12.md#corrections-and-dated-advice) and the [GPU culling rules](renderer/optimization/Vulkan.md#rules-for-gpu-culling).
+
+N9 plan by Claude Opus 5.6 (Claude Code), based on research by GPT-6.3 Astra, Claude Opus 5.6 and Gemini 4 Neon.
+
 ## N10
 
 **Decide whether to expand.** Apply the [production criteria](renderer/phases/PHASE_5.md#production-decision). Require two equivalent CPU-limited workloads with at least 5% median whole-frame improvement beyond noise and acceptable tails and latency, or a separately budgeted, demonstrated capacity or feature benefit. Report VRAM, cold starts, warm timings, driver coverage and unsupported cases. Revisit discrete Radeon and older hardware. Retain R4 while evidence or maintenance ownership is missing. Document a go, defer or stop decision separately from any release.

@@ -3,7 +3,7 @@
 Editorial synthesis by GPT-6.3 Astra · 31 December 2026<br>
 Research contributors: GPT-6.3 Astra, Claude Opus 5.6 and Gemini 4 Neon
 
-[DX12 report](DX12.md) · [Vulkan report](Vulkan.md) · [Book requests](#books-worth-obtaining)
+[DX12 report](DX12.md) · [Vulkan report](Vulkan.md) · [Supplied books](#supplied-books) · [Further reading](#further-reading)
 
 **Start with the CPU cost of preparing unchanged meshes.** Both renderers repeatedly scan geometry before submission. The first experiment should measure which scans can be eliminated without losing validation. Then use that cheaper direct path as the baseline for GPU-driven draws. This prevents a porting inefficiency from being mistaken for an API limitation.
 
@@ -55,13 +55,31 @@ Share immutable scene data, stable asset identities, per-view visibility and pas
 
 For each trial, compare the same save, route, settings and workload on the same machine. Establish image and temporal parity first. Measure clean paired runs separately from validation and capture. Report CPU and GPU critical paths, displayed frame-time median and p95, outliers, memory peaks and first-use stalls. Reject changes that shift work into later frames or increase input latency without an agreed tradeoff.
 
-## Books worth obtaining
+## Supplied books
 
-These are requests based on public contents. No full text is assumed.
+Book studies by Claude Opus 5.6, reviewed by Gemini 4 Neon and integrated by GPT-6.3 Astra. [GPU Zen 2 findings](DX12.md#gpu-zen-2-findings-for-both-r5-backends) · [Mastering Graphics Programming with Vulkan findings](Vulkan.md#lessons-from-mastering-graphics-programming-with-vulkan)
 
-1. Marco Castorina and Gabriel Sassone, [*Mastering Graphics Programming with Vulkan*](https://www.packtpub.com/en-us/product/mastering-graphics-programming-with-vulkan-9781803230207), Packt, first edition, 2023. Prioritize the frame graph, asynchronous compute and clustered lighting chapters for comparing designs across backends.
-2. Frank Luna, [*Introduction to 3D Game Programming with DirectX 12.0*, second edition](https://d3dcoder.net/d3d12_v2.htm), if available. The author describes bindless examples throughout. Chapters 13 and 26 cover compute and amplification/mesh shaders respectively. The first edition lacks the latter chapter.
-3. Sergey Kosarevsky, Alexey Medvedev and Viktor Latypov, [*Vulkan 3D Graphics Rendering Cookbook*, second edition](https://www.packtpub.com/en-EE/product/vulkan-3d-graphics-rendering-cookbook-second-edition-9781803248110/chapter/preface-pref/section/to-get-the-most-out-of-this-book-preflvl1sec04). Chapters 8 and 11 and the [sample code](https://github.com/PacktPublishing/3D-Graphics-Rendering-Cookbook-Second-Edition) are useful for culling and lazy loading.
-4. Tomas Akenine-Möller et al., [*Real-Time Rendering*, fourth edition](https://www.realtimerendering.com/). Chapters 18 and 23 for pipeline bottlenecks and hardware.
-5. Clint Huffman, *Windows Performance Analysis Field Guide* (ISBN 9780124167018). Chapters 4, 5, 7 and 8 for investigating the periodic hitch shared by R4 and R5.
-6. Graham Sellers, [*Vulkan Programming Guide*](https://www.pearson.com/en-us/subject-catalog/p/vulkan-programming-guide-the-official-guide-to-learning-vulkan/P200000009086/9780134464688). Chapters 4 and 12 on transfers and readback. Use the current specification for synchronization2 and dynamic rendering.
+- Marco Castorina and Gabriel Sassone, [*Mastering Graphics Programming with Vulkan*](https://www.packtpub.com/en-us/product/mastering-graphics-programming-with-vulkan-9781803230207), Packt, 2023. The EPUB uses reflowable text. Locate material by chapter and section title. Chapters 3–7 span CPU scheduling, the frame graph, asynchronous compute, GPU-driven rendering and clustered lighting.
+- Wolfgang Engel, editor, *GPU Zen 2: Advanced Rendering Techniques*, Black Cat Publishing. The supplied PDF has 304 pages. Its contents list the shadow caching article at printed page 143 and the Vulkan renderer article at printed page 215.
+
+### What GPU Zen 2 changes
+
+**Test stationary lamps before caching the sun.** The [shadow cache study](DX12.md#sun-shadow-caching-fails-its-first-test) found no identical consecutive sun matrices in 15,460 frame pairs from two normal-speed DX12 walks. A nearly frozen clock gave misleadingly frequent matches. Defer exact sun-depth reuse on both backends. Validate lamp transforms, casters and material changes before reusing local depth.
+
+**Start with the far cascade for indirect draws.** The [draw-count analysis](DX12.md#recording-and-submission) favors keeping all three cascades together for CPU recording and testing the far cascade first for long runs of compatible opaque draws. Vulkan also has a [double-clear experiment](DX12.md#local-shadow-layers-are-cleared-twice). Verify the whole layer including margins, active lamps with zero casters, packed stencil and capture readers when lamp counts change.
+
+### What the Vulkan book changes
+
+**Time the accumulation copy before allocating shared targets.** The [Vulkan image lifetime analysis](Vulkan.md#lend-one-image-instead-of-aliasing-memory) identifies three uses for one full-resolution image inside a frame slot. At 1440p, keeping the copy lets lighting, scene encoding and water or distortion reuse the image in sequence, potentially saving 56.25 MiB per fully populated slot. Removing the copy keeps the lighting result live through water rendering. Only the latter two uses can then share, saving up to 28.125 MiB per slot. Test swapping scene and scratch images as a third alternative. These options overlap with the earlier cross-slot estimate. Measure peak allocation and GPU time for each choice separately.
+
+**Count pose uploads on both backends.** The [Vulkan shadow study](Vulkan.md#upload-each-pose-once) and [DX12 shadow recorder](../../../ogsr_engine/Layers/xrRenderDX10/r5_native_shadow_models.h#L249) identify a 6 KiB upload per skinned shadow draw. Count distinct compatible poses across shadow views before considering compute skinning. Reuse only palettes with identical pose, bone mapping and representation. Size each shared palette for the longest compatible bone prefix and preserve the main pass's motion history.
+
+## Further reading
+
+The following titles are suggestions based on public descriptions and contents.
+
+1. Frank Luna, [*Introduction to 3D Game Programming with DirectX 12.0*, second edition](https://d3dcoder.net/d3d12_v2.htm), if available. The author describes bindless examples throughout. Chapters 13 and 26 cover compute and amplification/mesh shaders respectively. The first edition lacks the latter chapter.
+2. Sergey Kosarevsky, Alexey Medvedev and Viktor Latypov, [*Vulkan 3D Graphics Rendering Cookbook*, second edition](https://www.packtpub.com/en-EE/product/vulkan-3d-graphics-rendering-cookbook-second-edition-9781803248110/chapter/preface-pref/section/to-get-the-most-out-of-this-book-preflvl1sec04). Chapters 8 and 11 and the [sample code](https://github.com/PacktPublishing/3D-Graphics-Rendering-Cookbook-Second-Edition) are useful for culling and lazy loading.
+3. Tomas Akenine-Möller et al., [*Real-Time Rendering*, fourth edition](https://www.realtimerendering.com/). Chapters 18 and 23 for pipeline bottlenecks and hardware.
+4. Clint Huffman, *Windows Performance Analysis Field Guide* (ISBN 9780124167018). Chapters 4, 5, 7 and 8 for investigating the periodic hitch shared by R4 and R5.
+5. Graham Sellers, [*Vulkan Programming Guide*](https://www.pearson.com/en-us/subject-catalog/p/vulkan-programming-guide-the-official-guide-to-learning-vulkan/P200000009086/9780134464688). Chapters 4 and 12 on transfers and readback. Use the current specification for synchronization2 and dynamic rendering.

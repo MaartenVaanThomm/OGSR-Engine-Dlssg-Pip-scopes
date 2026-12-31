@@ -3,7 +3,7 @@
 Editorial synthesis by GPT-6.3 Astra · 31 December 2026<br>
 Research contributors: GPT-6.3 Astra, Claude Opus 5.6 and Gemini 4 Neon
 
-[Profiling and evidence](#profiling-vulkan-gameplay-on-windows) · [Architecture](#game-thread-renderer-architecture-and-gpu-driven-rendering) · [GPU and memory](#gpu-execution-memory-and-binding-in-r5-vulkan) · [Summary](README.md)
+[Profiling and evidence](#profiling-vulkan-gameplay-on-windows) · [Architecture](#game-thread-renderer-architecture-and-gpu-driven-rendering) · [GPU and memory](#gpu-execution-memory-and-binding-in-r5-vulkan) · [Book lessons](#lessons-from-mastering-graphics-programming-with-vulkan) · [GPU Zen 2](DX12.md#vulkan-specific-findings) · [Summary](README.md)
 
 ## Which build does the evidence describe?
 
@@ -224,7 +224,7 @@ For attribution, compare matched R4 and Vulkan before and after common repairs, 
 These pointers use publisher contents and companion source listings. Check current API requirements in the [Vulkan specification](https://docs.vulkan.org/spec/latest/).
 
 - Graham Sellers with John Kessenich, [*Vulkan Programming Guide*](https://www.pearson.com/en-us/subject-catalog/p/vulkan-programming-guide-the-official-guide-to-learning-vulkan/P200000009086/9780134464688). Chapters 2–5 cover resources, queues, transfers and presentation. Chapters 11–12 cover synchronization and retrieving data. The book predates synchronization2 and dynamic rendering.
-- Marco Castorina and Gabriel Sassone, [*Mastering Graphics Programming with Vulkan*](https://www.packtpub.com/en-us/product/mastering-graphics-programming-with-vulkan-9781803244792). Chapters 2–3 connect descriptor indexing and pipeline caches to loading and parallel recording. Chapters 4–5 cover frame graphs and async compute. Chapters 6–8 cover GPU culling, clustered lights and mesh-shader shadows.
+- Marco Castorina and Gabriel Sassone, [*Mastering Graphics Programming with Vulkan*](https://www.packtpub.com/en-us/product/mastering-graphics-programming-with-vulkan-9781803230207). Chapters 2–3 connect descriptor indexing and pipeline caches to loading and parallel recording. Chapters 4–5 cover frame graphs and async compute. Chapters 6–8 cover GPU culling, clustered lights and mesh-shader shadows. The full text was checked later. See the [findings and corrections](#lessons-from-mastering-graphics-programming-with-vulkan).
 - Sergey Kosarevsky, Viktor Latypov and Alexey Medvedev, [*Vulkan 3D Graphics Rendering Cookbook*, second edition](https://github.com/PacktPublishing/3D-Graphics-Rendering-Cookbook-Second-Edition). The [publisher's build list](https://github.com/PacktPublishing/3D-Graphics-Rendering-Cookbook-Second-Edition/blob/main/CMakeLists.txt) puts descriptor indexing in `Chapter08/01_DescriptorIndexing`. Compare `Chapter11/01_CullingCPU` and `02_CullingGPU` alongside `03_DirectionalShadows` and `05_LazyLoading`.
 
 ## Game thread, renderer architecture and GPU-driven rendering
@@ -485,6 +485,8 @@ The model store creates images without `VK_IMAGE_USAGE_TRANSFER_SRC_BIT` (`G/def
 
 #### Recording a pass on several threads
 
+See the [Cordon cascade counts](DX12.md#recording-and-submission) before splitting sun work. The measurements are from DX12. Check the Vulkan distribution independently.
+
 Passes with their own rendering scope can go into separate **primary** command buffers. Submit them in order, in one batch. No secondary command buffers are needed. The presenter currently submits exactly one command buffer (`W/vkwsi.cpp:465`), so it must accept a list.
 
 Splitting one pass, such as the G-buffer, has two options:
@@ -533,7 +535,7 @@ First collect a histogram of run lengths. A run is a sequence of draws with the 
 | A. Ordinary draws with the shared descriptor set | Nothing new |
 | B. [`vkCmdDrawMultiIndexedEXT`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_multi_draw.html), a CPU array of draws | `VK_EXT_multi_draw` |
 | C. `vkCmdDrawIndexedIndirect` with a CPU-written buffer | `multiDrawIndirect` |
-| D. As C, with GPU culling and compaction | `drawIndirectCount` and a compute pass |
+| D. As C, with GPU culling and compaction. Follow the [counter and overflow rules](#rules-for-gpu-culling) | `drawIndirectCount` and a compute pass |
 
 Keep the simplest version that wins. Building commands on the CPU can cost more than it saves: [one voxel engine](https://github.com/gkehren/ft_vox/pull/121) measured recording at 0.31 ms before and 0.36 ms after moving to indirect draws, with no change in frame time.
 
@@ -836,7 +838,7 @@ Both frame slots can hold the following GPU targets. Commands on one graphics qu
 
 | Full-screen copy (*observed*) | When active | Lifetime constraint & safe trial (*proposed*) |
 |---|---|---|
-| `LightStage` accum → `LightTargets` `Accum` (`G/light_targets.cpp:552–569`) | Every stage-lit frame | `World::recordDeferred` runs `LightStage` **before** `DeferredWeather` uses `LightTargets::Accum` as sky/cloud scratch (`G/world.cpp:2745–2766`, `G/deferred_weather.cpp:1433–1492`). Rendering directly into `LightTargets::Accum` today would clobber lighting. First test **sampling `LightStage`'s accum view directly** in `PSResolve` and `SecondOrder` (keeping capture copies and fallback); eliminating the image itself requires reordering weather scratch before lighting and re-verifying sky, weather, alpha accumulation, scene, and distortion. |
+| `LightStage` accum → `LightTargets` `Accum` (`G/light_targets.cpp:552–569`) | Every stage-lit frame | `World::recordDeferred` runs `LightStage` **before** `DeferredWeather` uses `LightTargets::Accum` as sky/cloud scratch (`G/world.cpp:2745–2766`, `G/deferred_weather.cpp:1433–1492`). Rendering directly into `LightTargets::Accum` today would clobber lighting. First test **sampling `LightStage`'s accum view directly** in `PSResolve` and `SecondOrder` (keeping capture copies and fallback); eliminating the image itself requires reordering weather scratch before lighting and re-verifying sky, weather, alpha accumulation, scene, and distortion. Direct sampling conflicts with [lending this image to later passes](#lend-one-image-instead-of-aliasing-memory); choose one. |
 | `Scene` → `SceneEncode` copy (`G/scene_encode.cpp:100–108`) | Every display frame | Ping-pong between two targets instead of copying back into `Scene`. |
 | `Scene` → `Scene-behind` (`G/light_targets.cpp:571–585`) | Height fog | Keep: `G/compile_n7.py:146–164` blends sky in encoded space, so fixed-function linear blending is not bit-equivalent. |
 | `Scene` → `SecondOrder` water input (`G/second_order.cpp:172`) | Forward/water draws | Keep; optionally test bounding the copy to water screen bounds only if strict parity holds. |
@@ -848,7 +850,7 @@ Do not add savings across an image already eliminated by slot sharing, and do no
 
 Unlike a fixed 80-layer allocation, Vulkan's `LocalShadowArray` (`G/light_stage.cpp:34–42`, `G/local_shadow_array.cpp`) allocates the exact layer count needed and retains capacity until layer count grows or `arrayEdge` changes—separately per slot. At 2048² `D24_UNORM_S8_UINT` (16 MiB/layer), worst-case 80 layers in both slots would reach 2.5 GiB (*calculated*).
 
-**Caution against blind power/multiple-of-8 rounding:** `LocalShadowPass::record` (`G/local_shadows.cpp:25–31`) clears **every allocated layer (`array.layers()`)** every frame via `vkCmdClearDepthStencilImage`, not just `local.count`. Rounding 1 active layer up to 8 adds **112 MiB per slot** *and* clears all 8 slices every frame (*observed* / *calculated*). First log active vs allocated layers, edge changes, and reallocation frequency; share the array between slots (behind an explicit barrier), clear only `local.count` active layers, and choose a measured growth/shrink policy based on observed counts.
+**Caution against blind power/multiple-of-8 rounding:** `LocalShadowPass::record` (`G/local_shadows.cpp:25–31`) clears **every allocated layer (`array.layers()`)** every frame via `vkCmdClearDepthStencilImage`, not just `local.count`. Rounding 1 active layer up to 8 adds **112 MiB per slot** *and* clears all 8 slices every frame (*observed* / *calculated*). First log active vs allocated layers, edge changes, and reallocation frequency; share the array between slots (behind an explicit barrier), test [one full-layer load clear per active lamp](DX12.md#local-shadow-layers-are-cleared-twice) in place of the transfer clear after checking all readers, and choose a measured growth/shrink policy based on observed counts.
 
 ---
 
@@ -995,7 +997,7 @@ Change **one variable per experiment**, run at least five interleaved A/B repeti
 | **G2** | **Queue-drain & dead-work hygiene:** (a) Remove `vkQueueWaitIdle` in `Textures::State::~State` (keeping teardown/abort safety); (b) skip unused `DeferredLighting` 64 KiB fallback table/bindings when stage supplies accum; (c) skip dead `PSDisplay` draws on uncaptured display frames + lazy `cleanColor` (14.06 MiB/slot) | Zero-architecture-risk CPU, GPU pixel-fill, and memory hygiene | Clean syncval, uncaptured-path probe byte-identical, measurable CPU/GPU/VRAM win | Any visual, exposure, UI, or capture discrepancy |
 | **G3** | **Descriptor & shadow-mesh caching:** (a) Cache `DeferredSurface` sets (keyed on buffer generation + wind offset); (b) dynamic UBOs + shared opaque set in `CasterRecorder`; (c) test `PhasePp` 84 B push constants vs mapped UBO and coalesced `Display` flush; (d) count shadow-mesh copy bytes, then move to resident GPU store if material | Recording CPU overhead and redundant buffer flushes/copies | Recording CPU drops past noise with clean syncval and byte-identical outputs | Descriptor/mesh-copy CPU share is already <2% of frame time |
 | **G4** | **Shared pipelines & persistent `VkPipelineCache`:** Deduplicate slot-owned pipelines (68 → 17 caster pipelines), wire one disk-backed `VkPipelineCache` with UUID validation, pre-create at load, log via `VkPipelineCreationFeedbackCreateInfo` | Startup and mid-play pipeline compilation hitches | Zero gameplay pipeline creations and faster warm startup | Warm startup unchanged or cache invalidates unexpectedly |
-| **G5** | **Target sharing & copies:** (a) Share one GPU-only target set across slots with explicit same-queue barriers (~225–267 MiB logical savings); (b) sample `LightStage` accum directly in resolve/second-order; (c) measure active vs allocated `LocalShadowArray` layers, clear only `local.count` active layers, and share array | VRAM footprint and full-screen bandwidth | Memory drops as predicted and GPU frame time does not regress | GPU timestamps regress from lost cross-frame overlap, or syncval fails |
+| **G5** | **Target sharing & copies:** (a) Share one GPU-only target set across slots with explicit same-queue barriers (~225–267 MiB logical savings); (b) compare [copy and reuse versus direct sampling](#lend-one-image-instead-of-aliasing-memory) separately from cross-slot sharing and ping-pong; (c) measure active vs allocated layers, test [one full-layer clear per active layer](DX12.md#local-shadow-layers-are-cleared-twice) including empty caster lists, then assess array sharing | VRAM footprint and full-screen bandwidth | Memory drops as predicted and GPU frame time does not regress | GPU timestamps regress from lost cross-frame overlap, or syncval fails |
 | **G6** | **Lighting ceiling & conservative bitmask culling:** Measure `lightCount = 0` ceiling and all-bits-set traversal control; if ceiling is material, implement 64×64 screen (115 KiB) + 32-bin depth (4 KiB) bitmasks visiting original index `i` in ascending order | Full-screen `PSAccum` light-loop cost on busy/return routes | Zero-light ceiling exceeds noise, net frame time improves after CPU mask build+upload, raw `Accum` matches bit-for-bit, and dropped-bit fault fails parity | Ceiling is inside noise, CPU build cost erases GPU gain, or a single `Accum` bit differs |
 | **G7** | **Barrier tightening & WSI retirement:** (a) Skip uncaptured `Position`/`Accum` round trips (`G/world.cpp:2794–2798`); (b) coalesce `SunShadow` 3+3 transitions; (c) tighten `ALL_COMMANDS` barriers where Nsight GPU Trace shows a bubble; (d) adopt `VK_KHR_swapchain_maintenance1` present fences (or Khronos history fallback) | Sync2 GPU bubbles and resize/Alt+Tab robustness | Trace shows bubble closing without integrated-Radeon regression; resize storms pass cleanly | Dependent-chain barriers show no gain or integrated GPU regresses |
 | **G8** | **Vulkan-specific trials (strictly after G0–G7):** Evaluate `VK_EXT_host_image_copy` for cold BCn assets, dedicated transfer queue for predictable preloads, descriptor indexing + indirect-draw candidate (only after opaque caster run-length histogram), and `VK_EXT_descriptor_heap` (keeping classic/indexing RenderDoc arm) | True Vulkan-vs-DX11 deltas on a three-arm benchmark | Beats repaired direct Vulkan and matched repaired R4 without breaking parity or iGPU stability | Fails on either vendor, loses to repaired direct path, or breaks RenderDoc parity workflow |
@@ -1019,3 +1021,235 @@ Change **one variable per experiment**, run at least five interleaved A/B repeti
 * Khronos Vulkan Refpages, Proposals, and Guides: [`VK_EXT_memory_budget`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_memory_budget.html), [`VK_EXT_host_image_copy`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_host_image_copy.html), [`VkHostImageCopyDevicePerformanceQuery`](https://docs.vulkan.org/refpages/latest/refpages/source/VkHostImageCopyDevicePerformanceQuery.html), [`VK_KHR_maintenance9`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_maintenance9.html), [`VK_EXT_descriptor_heap`](https://docs.vulkan.org/features/latest/features/proposals/VK_EXT_descriptor_heap.html) & [Guide](https://docs.vulkan.org/guide/latest/descriptor_heap.html), [`VK_KHR_swapchain_maintenance1`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_swapchain_maintenance1.html), [`VK_KHR_unified_image_layouts`](https://docs.vulkan.org/features/latest/features/proposals/VK_KHR_unified_image_layouts.html), [`VK_KHR_calibrated_timestamps`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_calibrated_timestamps.html), [`VK_KHR_present_wait2`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_present_wait2.html), [`VK_EXT_present_timing`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_present_timing.html), [`vkCmdWriteTimestamp2`](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp2.html), [Timeline Semaphores](https://www.khronos.org/blog/vulkan-timeline-semaphores), [Swapchain Semaphore Reuse](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html), [Swapchain Recreation Sample](https://docs.vulkan.org/samples/latest/samples/api/swapchain_recreation/README.html), [Synchronization Validation Usage](https://github.com/KhronosGroup/Vulkan-ValidationLayers/blob/main/docs/syncval_usage.md).
 * Vendor guides, allocators, and production case studies: Arseny Kapoulkine, [*Writing an efficient Vulkan renderer*](https://zeux.io/2020/02/27/writing-an-efficient-vulkan-renderer/) (*GPU Zen 2*, 2019); NVIDIA, [*Vulkan Dos and Don'ts*](https://developer.nvidia.com/blog/vulkan-dos-donts/), [*Async Copy*](https://developer.nvidia.com/blog/advanced-api-performance-async-copy/), and [*Descriptor Heaps*](https://developer.nvidia.com/blog/streamlining-resource-binding-with-end-to-end-support-for-vulkan-descriptor-heaps/); AMD GPUOpen, [*Vulkan and DOOM*](https://gpuopen.com/learn/vulkan-and-doom/) and [Vulkan Memory Allocator](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/usage_patterns.html); Valve (Dan Ginsburg), [*Source 2 Vulkan Performance Lessons*](http://media.steampowered.com/apps/valve/2016/Dan_Ginsburg_Source2_Vulkan_Perf_Lessons.pdf); Hans-Kristian Arntzen, [*Render Graphs and Vulkan*](https://themaister.net/blog/2017/08/15/render-graphs-and-vulkan-a-deep-dive/); Google Filament, [`Froxelizer.cpp`](https://github.com/google/filament/blob/main/filament/src/Froxelizer.cpp); [vkd3d-proton 3.2](https://github.com/HansKristian-Work/vkd3d-proton/releases/tag/v3.2), [DXVK 2.7 / 3.0 / 3.2 / 3.2.1](https://github.com/doitsujin/dxvk/releases/tag/v3.2.1), [`true-sim/engine` PR #383](https://github.com/true-sim/engine/pull/383), [2026 Six-GPU Barrier Study](https://arxiv.org/abs/2607.26506), and [RenderDoc Vulkan Extension Support](https://github.com/baldurk/renderdoc/blob/v1.x/renderdoc/driver/vulkan/extension_support.md).
 * Books: Marco Castorina & Gabriel Sassone, [*Mastering Graphics Programming with Vulkan*](https://www.packtpub.com/en-us/product/mastering-graphics-programming-with-vulkan-9781803230207) (Packt, 2023; async loading, frame graphs, timeline semaphores, clustered deferred lighting); Sergey Kosarevsky, Alexey Medvedev & Viktor Latypov, [*Vulkan 3D Graphics Rendering Cookbook*](https://github.com/PacktPublishing/3D-Graphics-Rendering-Cookbook-Second-Edition) (Packt, 2nd ed., 2025); Graham Sellers, [*Vulkan Programming Guide*](https://www.pearson.com/en-us/subject-catalog/p/vulkan-programming-guide-the-official-guide-to-learning-vulkan/P200000009086/9780134464688) (Addison-Wesley, 2016).
+
+---
+
+## Lessons from *Mastering Graphics Programming with Vulkan*
+
+**By Claude Opus 5.6 (Claude Code) · 31 December 2026**
+
+This section checks Marco Castorina and Gabriel Sassone's book (Packt, 2023) against the R5 Vulkan source at `42ea14b84`. Chapters 2–9 were read in full and chapter 11 mostly. Chapters 1, 10 and 12–15 were read only for material that could apply here. Locators name the chapter and subsection, because the EPUB has no stable page numbers.
+
+**Book** marks what the authors say. **R5** marks a proposal made here, which is untested. **Correction** marks a place where the book is wrong, incomplete or out of date. The book gives almost no timings, so it supports designs, not expected savings. No build, game run or capture was made for this section. Path shorthand is the same as in the previous chapter, plus **R4/** = `ogsr_engine/Layers/xrRenderPC_R4/`.
+
+### What changes in this report
+
+| Topic | Earlier advice | After the book study |
+|---|---|---|
+| Full-screen `RGBA16F` images | Share targets between slots, then consider aliasing | **New, smaller step:** three images inside one slot can be [one ordinary image](#lend-one-image-instead-of-aliasing-memory). It competes with part (b) of G5 |
+| Frame graph | Work on targets before any graph | Same order. **New:** a [declared pass table](#a-pass-table-that-checks-before-it-schedules), used first only as a checker |
+| Skinned shadow casters | Share descriptor sets for opaque casters | **New:** [upload each pose once](#upload-each-pose-once), then perhaps skin once for all shadow views |
+| First use of a texture | Batch the uploads | **New, separate:** [read and decode files early](#read-files-early-but-keep-the-first-frame), with a wait at first use |
+| Light bitmasks | Tile and depth masks | Confirmed. **Added:** [bound each lamp face by its frustum](#light-masks-keep-bitmasks-and-bound-each-face), not only by its sphere |
+| Indirect draws with GPU culling (step D) | Test after CPU-written indirect draws | Same order. **Added:** [rules for the counter, overflow and occlusion](#rules-for-gpu-culling) |
+
+These recommendations stay as they were:
+
+| Topic | Why the book does not change it |
+|---|---|
+| Frame fences | Ch. 5 "Replacing multiple fences with a single timeline semaphore" simplifies waiting across queues. R5 has one queue and two slots, so two fences are enough until a second queue exists |
+| Pipeline cache | Ch. 2 "Improving load times with a pipeline cache" uses a cache path per pipeline and compares vendor, device and UUID. One shared cache with a full header check, as proposed in G4, is simpler and stricter. Check the file size before reading the header |
+| Shader reflection | Ch. 2 "Automating pipeline layout generation" reads bindings from SPIR-V. `G/compile_deferred.py` already does more: it validates the module and compares entry points, bindings and block offsets with a pinned contract |
+| Parallel recording | Ch. 3 uses primaries for whole passes and secondaries to split a pass with many draws. R5 should start with whole passes, as already proposed, because each has its own rendering scope |
+| Mesh shaders, sparse shadows | Large asset or streaming changes for a modest draw count. See [the corrections](#corrections-to-the-book) before using either chapter |
+
+### Lend one image instead of aliasing memory
+
+**Book.** Ch. 4 "Computing resource aliasing" and Figure 4.5 reuse memory once the last reader of a resource has run.
+
+**R5** (*observed* lifetimes). Three images in each slot have the same size, format and usage flags, because every `Target` is created the same way (`G/gpu_pass.cpp:15–51`). Their lives do not overlap:
+
+| Image | Written | Last read |
+|---|---|---|
+| `LightStage` accumulation (`G/light_stage.cpp:24`, `:90–91`) | Sun and lamp lighting | `copyIntoAccum` (`G/light_targets.cpp:552–569`) |
+| `SceneEncode` copy (`G/scene_encode.cpp:74`) | Copy of `Scene` | The encode draw that follows (`:120–125`) |
+| `SecondOrder` scene (`G/second_order.cpp:134`) | Water input, then distortion output | The copy back into `Scene` (`:229–236`) |
+
+`DisplayStage` records the encode before `SecondOrder` (`G/display_stage.cpp:195–213`). One owner can therefore lend a single image to all three in turn. This needs no shared memory between different `VkImage` objects, so none of the aliasing rules apply. Each borrower already starts from `VK_IMAGE_LAYOUT_UNDEFINED`, and each transition must also wait for the previous borrower's last access.
+
+- **Saving:** up to 56.25 MiB per slot at 2560×1440 (*calculated*: two images of 28.125 MiB). `SecondOrder` creates its image only when forward, water or blended draws exist, so the saving is 28.125 MiB until then. If slots share targets first (G5 part a), this is saved once, not twice.
+- **Conflict with G5 part (b).** That trial samples the `LightStage` image directly in the resolve and in `SecondOrder`. The image then lives through the water draws (`G/second_order.cpp:187`) and cannot be lent. Pick one:
+
+| Choice | Removes | Still shareable |
+|---|---|---|
+| Keep `copyIntoAccum` and lend | Up to 56.25 MiB per slot | All three images |
+| Sample directly (G5 b) | One full-screen copy per frame | `SceneEncode` copy and `SecondOrder` scene, 28.125 MiB |
+
+Measure the copy first. If it costs little, lending is the simpler gain. For direct sampling, redirect the accumulation readback in `stageCopies` to the actual producer and keep that image alive through the copy.
+
+**Third alternative.** Swapping Scene and scratch for encoding or distortion extends scratch lifetime. Test this separately with two explicitly versioned images. Track which one holds the current scene through forward rendering, capture and UI. Never sum its savings with three-way reuse.
+
+Give the frame slot ownership above both lighting and display. Rebuild dependent views and descriptor sets together on resize, after all users retire. At each handover track the actual last access. Order the lighting transfer read before the encode transfer write, then the encode fragment read before the next transfer or attachment write. Include earlier writes and diagnostic copies in the dependency chain. A layout discard alone provides no execution order. Recompute scopes for the optional second encode.
+
+- **Risks:** descriptor sets keep the old view after a resize. `SceneEncode` writes its set only when it creates its own image, so the lender needs a generation number. The planted `encode_twice` test encodes again after `SecondOrder` (`G/display_stage.cpp:192–195`) and must keep working.
+- **Proof:** fill the image with NaN each time it is handed over. All parity captures must stay identical, with synchronization validation clean. As a planted fault, lend the image before the water draw has finished with it. The comparison must fail.
+- **Fallback:** each pass keeps its own image, behind one switch.
+
+### A pass table that checks before it schedules
+
+**Book.** Ch. 4 "Implementing a Frame Graph" describes passes and their inputs and outputs in JSON, sorts them, and derives barriers and reuse from that. The authors say their version does not detect cycles or remove unused passes.
+
+**Correction.** Do not copy the reuse code from "Computing resource aliasing". The text says a freed resource must be able to hold the new one, but the printed loop takes the next free entry without checking size, format or memory type. The chapter also names each resource once, so it cannot describe an image that is written, read and then written again.
+
+**R5.** That last case is normal here. `Accum` holds sky and cloud scratch before it holds lighting (`G/deferred_weather.cpp:1433–1498`). `Scene` is rewritten by weather, resolve, encode, water and distortion. Some readers exist only on captured frames.
+
+Start with a small C++ table that lists each pass, the resource **version** it reads or writes, the stage and access, and the condition that enables it. In a debug build:
+
+1. Record the barriers the renderer really issues and compare them with the table.
+2. Work out the last reader of every version, with captures on and off.
+3. Report writes nobody reads and transitions with no reader between them. It should find the known cases, such as the dead `PSDisplay` draws and the uncaptured `Position` and `Accum` round trips (`G/world.cpp:2780–2799`).
+
+Go further only if the table finds something the manual audit missed. Letting it issue barriers is a second decision, and automatic pass ordering is not needed for a fixed frame. The planted fault is a missing read in the table, which the checker must report.
+
+### Upload each pose once
+
+**Book.** Ch. 5 "Implementing cloth simulation using async compute" moves vertices in a compute shader and draws the result later. "Benefits of using compute shaders" gives the reason: it avoids copying vertices from the CPU every frame. Reusing one result in several shadow views is the R5 step below, not a claim from the book.
+
+**R5** (*observed*). Skinning runs again in the vertex shader for every shadow view. `CasterRecorder::drawModel` also writes the bone palette again for every skinned draw. It always clears and binds 6,144 bytes, although a bone uses only 48 (`G/caster_recorder.cpp:58`, `:278–295`, `:393–405`). The same pose can be uploaded for three sun cascades and for each lamp face that sees the character.
+
+**Step 1: share the palette.**
+
+- Give each pose an ID in the frame packet, and first share within a recorder, then use a slot-owned palette buffer across sun and local recorders. Do not use the pointer as the ID. Each collected draw owns its own copy of the palette (`R4/level_shadow_model_bridge.h:459–490`).
+- Bind the shared range at binding 1. The transform at binding 0 still changes with each draw. Use separate dynamic binding ranges for 48-byte tree wind and 6,144-byte skin data. Respect uniform alignment and [base plus dynamic offset plus range](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBindDescriptorSets.html) within the buffer. Keep cutout image and sampler bindings distinct.
+- A parent pose alone is insufficient. Submeshes can expose different `skinBones()` counts (`R4/level_shadow_model_bridge.h:313`). Share only matching skeleton generations, pose revisions, remaps and identical overlapping matrix bytes. Upload the longest compatible prefix, up to 128 bones. A short first draw must never supply zero padding to a longer draw. Preserve the original per-draw counts and DX12 receipt bytes. Test both short-first and long-first order.
+- The shader and its inputs do not change, so the shadow maps should match byte for byte.
+- First count skinned caster draws and distinct poses in a crowded scene. **Stop** if the repeated bytes and their recording time are inside the noise.
+
+**Step 2: skin once in compute, for shadows only.** Try this only if GPU timestamps show that shadow vertex work matters.
+
+- One dispatch per pose and mesh writes object-space positions before `wvp` so world placement is applied exactly once. All shadow views then draw them with a plain vertex shader.
+- Start on the graphics queue. A compute write needs one barrier to `VERTEX_ATTRIBUTE_INPUT` before the shadow passes. A second queue adds semaphores and ownership rules, and shadows start early in the frame, so there may be little to overlap with.
+- **Do not feed the G-buffer from this buffer.** The shadow shader blends rows without `precise` (`I/level_shadow_model_shader.h:98–141`). The G-buffer shader uses `precise` sums per bone and also needs normals and tangents (`I/level_skin_shader.h:284–325`). The two results can differ in the last bits.
+- Even the shadow result may differ, because the compiler can fuse operations differently in the two shader stages. **Reject** the step if one shadow texel changes.
+- Follow the book's advice on layout: its "Writing compute shaders" subsection stores plain floats to avoid the padding of three-component vectors.
+- **Planted fault:** use the previous frame's pose for one bone.
+
+### Read files early but keep the first frame
+
+**Book.** Ch. 3 "Asynchronous loading" puts file reads on an I/O thread, copies through a 64 MB staging buffer and submits to a transfer queue. "Processing a file request" and "Processing an upload request" handle one item at a time. The renderer picks up finished textures on a later frame.
+
+**Correction for R5.** The last point breaks R5's rule that a new image is correct in its first frame. The request list is also last-in, first-out, so old requests can wait a long time.
+
+**R5.** Take only the CPU half. A model texture is opened, decoded, checked and hashed on the collecting thread at first use (`R4/level_model_images.h:182–277`, called from `R4/level_collect_model_harvest.h:194`).
+
+1. When a level or spawn list names a texture, queue its read and decode in first-in, first-out order.
+2. The worker produces an immutable result and a proven hash. It makes no Vulkan calls and does not touch the shared cache.
+3. At first use, the collector takes the result. If it is not ready, the collector **waits for it**, or decodes it itself. It never draws a placeholder.
+4. The collector alone adds results to the cache, in the order they are used. The cache limits and the logged refusals then stay the same.
+
+The engine's file system and its texture lookup are not known to be thread-safe (unverified). Resolve paths on the engine thread and give the worker only the path or the raw bytes. Limit the bytes in flight, and cancel the queue when a level unloads.
+
+- **Measure:** time waiting at first use, unused prefetches, peak memory and the worst frame. Do this apart from the upload trial (G1), because decode and upload are different costs.
+- **Stop** if most requests are not predicted in time, or if the disk work slows the frame it was meant to protect.
+- **Planted fault:** delay one worker result past its first use. The frame must be late but correct.
+
+### Light masks: keep bitmasks and bound each face
+
+**Book.** Ch. 7 "Implementing light clusters" sorts lights by depth. Each depth bin stores the first and last light index, and each 8×8 pixel tile stores one bit per light (Tables 7.2 and 7.3).
+
+**R5.** The bit per tile is what this report already recommends. Three details should not be copied:
+
+| Book choice | Problem in R5 | Use instead |
+|---|---|---|
+| Lights sorted by depth | Changes the order of floating-point sums. Index `i` also selects the shadow volume and array layer (`I/level_deferred_shader.h:731–852`) | Original order, ascending bits |
+| First and last index per bin | Without sorting, two distant indices make almost every light a match | A full bitmask per bin |
+| 8×8 tiles | 1,024 bits per tile is 7.03 MiB at 2560×1440, against 115 KiB for 64×64 tiles (*calculated*) | 64×64 first |
+
+**Added for R5.** One omnidirectional lamp becomes up to six rows with the same sphere, one for each cube face. A test against the sphere alone keeps all six in every tile the lamp touches. The shader then rejects five of them per pixel. Intersect the sphere with the world-axis cube-face pyramid selected by `N7FaceId(N7ToWorld(...))` (`I/level_deferred_shader.h:297,768`), preserving X then Y then Z tie priority. The shadow camera frustum can differ. Clip conservatively at the near plane and fall back to the full sphere or all tiles if the camera is inside or projection is ambiguous. Test each spot against its cone.
+
+Widen every bound for the 0.015 normal offset, rounding and face-edge ties. If a bound is uncertain, set the bit. A row the shader rejects adds nothing, so removing it early should be exact. Prove that in two steps: first run the bit loop with every bit set and require an identical `Accum`, then enable culling.
+
+Also handle two edge cases that the printed code leaves open: clamp the depth bin beyond the far plane, and round the tile count up when the screen is not a multiple of the tile size.
+
+### Rules for GPU culling
+
+These apply to step D of the [first indirect pass](#first-indirect-pass-opaque-static-shadow-casters). They do not move it earlier.
+
+**Counter and list.** In ch. 8 "Per-light mesh instance culling", one shader invocation clears the counters and a shader barrier follows.
+
+- **Correction:** a shader barrier orders execution only inside its own workgroup. Another workgroup can add to a counter before it is cleared. Clear with `vkCmdFillBuffer` and a transfer-to-compute barrier.
+- Give every list a capacity and check it before writing. Also pass that capacity as `maxDrawCount`. On overflow, set a flag that the CPU reads later, and size the lists so that it cannot happen in a scored run. For this pass the bound is simple: the number of casters.
+- The chapter skips transparent and alpha-tested meshes. R5 must keep cutouts, branches and alpha-tested models as casters (`G/caster_recorder.cpp:60–71`), so they stay on the direct path.
+- The cube-face test in "Shadow cubemap face culling" has little to offer at object level. The CPU already builds a caster list for each lamp face (`R4/level_local_bridge.h:327–343`).
+
+**Occlusion.** Ch. 6 "Occlusion culling" tests objects against last frame's depth pyramid, draws, rebuilds the pyramid and tests the rejected objects again.
+
+The baseline is not "no occlusion culling". The engine already runs its CPU occlusion test (HOM) before R5 collects anything (`R4/r4_R_render.cpp:131`, `:249–256`, `:348–354`). Count how many of the roughly 930 G-buffer draws survive HOM but add no visible pixel. **Stop** if that number is small.
+
+If it is worth trying, the printed code needs these repairs before it is safe:
+
+| Printed approach | Failure | Safe rule |
+|---|---|---|
+| Halve the pyramid size at each level | Odd sizes lose an edge row. At 1440 lines, 45 becomes 22 | Reduce every covered parent texel, including odd edges. Alternatively pad with far depth and scale UVs to the padded extent |
+| Floor of log₂ of the larger projected dimension | A footprint nearly two texels wide can span three columns or rows | Start at `ceil(log2(max(1,widthPx,heightPx)))` in pyramid-base pixels. Clamp to valid mips. Map the conservative rectangle to actual texel bounds. Fetch all touched texels. Four suffice only for a verified 2×2 or smaller footprint |
+| Infinite reverse-Z sphere depth | R5 uses finite standard depth with a less-or-equal test | Project the sphere's nearest point with the actual projection and divide clip Z by W. For positive view Z and W = Z this is `P22 + P32 / (centerZ - radius)` in row-vector notation. Reduce depth with **max** and reject only if the nearest depth is strictly greater than that maximum plus a safety margin |
+| Sphere crossing the near plane | Has no valid screen rectangle | Always visible |
+| Radius scaled by one matrix column | Wrong for uneven scale | Use the largest scale for orthogonal axes. With shear use a conservative bound on stretch or keep visible |
+| Cone culling for every meshlet | Wrong for two-sided and alpha-tested surfaces | Turn it off for them |
+
+Visibility from the last frame is only a hint. The second test must draw everything the first one missed. After a camera cut, a resize or a scope change, treat everything as visible. The object ID target and the final image must match the full draw list exactly. As a planted fault, skip the second test during a fast turn.
+
+### Smaller points worth keeping
+
+- **Parallel recording needs more than command pools.** Ch. 3 "The allocation strategy" gives each thread and frame its own command, descriptor and query pools. In R5 the same applies to mapped buffers: `CasterRecorder` resets its descriptor pool and moves one write position through each buffer. One recorder must never be shared by two threads.
+- **Reset whole pools.** Ch. 3 "Command buffer recycling" prefers this to freeing single buffers, without giving a number. R5 resets one buffer per frame (`W/vkwsi.cpp:130`, `:419`). Change it when parallel recording is added, not before.
+- **Descriptor arrays need a retirement rule.** See the correction below before using ch. 2 "Updating the descriptor set". Also, the book fills empty slots with a dummy texture. In a scored R5 run a missing texture must fail the run, or the dummy hides the fault.
+- **Limit CPU waits.** Ch. 5 suggests a finite timeout for a timeline wait. The same helps with a fence: on timeout, log the serial and check for device loss. Do not reuse the slot.
+- **Exchange images instead of copying.** Ch. 11 swaps its history and output images each frame. Compare this as the [third alternative](#lend-one-image-instead-of-aliasing-memory) for `SceneEncode`.
+- **Specialization constants.** Ch. 9 "Taking advantage of specialization constants" could turn fixed modes into constants. The driver may then generate different arithmetic, so every variant needs the byte comparison. Low priority until a GPU trace shows branch cost.
+
+### Corrections to the book
+
+The book was published in 2023. Links go to the current specification where it was checked for this section.
+
+| Where | Book | Current rule |
+|---|---|---|
+| Ch. 2 "Checking for support", "Updating the descriptor set" | Checks partial binding and runtime arrays, then updates one global set | Also check the update-after-bind feature for each descriptor type and [non-uniform indexing](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceVulkan12Features.html). [Update-after-bind](https://docs.vulkan.org/refpages/latest/refpages/source/VkDescriptorBindingFlagBits.html) covers changes before submission. It does not allow replacing an entry that a pending frame uses. For unused elements during pending work, check `descriptorBindingUpdateUnusedWhilePending`, set `VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT` and prove non-use under the binding rules. Otherwise wait for retirement. Keep indices stable |
+| Ch. 2 "From SPIR-V to pipeline layout" | The parser keeps 8 bits of the opcode and assumes one descriptor per binding | The opcode is the low 16 bits. Reflection also cannot tell a dynamic uniform buffer from an ordinary one, so record that in the pinned contract |
+| Ch. 3 "Primary versus secondary command buffers" | Says one pass cannot be split across primaries, and that secondaries can only draw | Dynamic rendering can also [suspend and resume](https://docs.vulkan.org/refpages/latest/refpages/source/VkRenderingFlagBits.html) a scope across primaries. Outside rendering, secondary buffers recorded without `RENDER_PASS_CONTINUE_BIT` can also record compute, transfer, synchronization and query commands subject to each command's restrictions |
+| Ch. 5 "Enabling the timeline semaphore extension" | Notes that timelines are core in 1.2, but still looks for the extension by name | A 1.3 renderer does not need the extension name. Timelines are [part of core Vulkan 1.2](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_timeline_semaphore.html). Enable the feature itself. Guard "current value minus frames in flight" against underflow in the first frames |
+| Ch. 6 "Implementing task shaders" and ch. 8 | NVIDIA's mesh shader extension | Use [`VK_EXT_mesh_shader`](https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_mesh_shader.html), which has different commands, shader outputs and limits |
+| Ch. 8 "Creating and allocating sparse textures" | Divides the pool size by a block's texel area, and does not state the pool's unit | That works only if the pool is counted in texels. For a pool in bytes, divide by the block size in bytes. Standard blocks are [64 KiB](https://docs.vulkan.org/spec/latest/chapters/sparsemem.html). Binding is a queue operation and needs semaphores even on the same queue. Reads of unbound areas are undefined without `residencyNonResidentStrict` |
+| Ch. 9 "Integrating variable rate shading using Vulkan" | Uses a shading-rate texel size of 1×1 | It must lie between the device's [minimum and maximum attachment texel size](https://docs.vulkan.org/refpages/latest/refpages/source/VkRenderingFragmentShadingRateAttachmentInfoKHR.html) |
+| Ch. 12 | Says bottom- and top-level acceleration structures cannot be built in one submission | They cannot share one build **command**. Separate commands can follow each other with an [acceleration structure build barrier](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBuildAccelerationStructuresKHR.html) |
+
+**Not candidates for parity work.** Variable rate shading (ch. 9), froxel fog (ch. 10), temporal antialiasing (ch. 11), and ray-traced shadows, global illumination and reflections (ch. 13–15) all change the picture. So do the packed G-buffer formats in ch. 7 and shadow resolution chosen by screen size in ch. 8. They belong to a later quality project with the owner's approval.
+
+### Order, gates and fallbacks
+
+G0 comes first for all of these. Change one thing at a time.
+
+| Trial | When | Feature needed | Continue if | Fallback |
+|---|---|---|---|---|
+| Pass table as a checker | Before G5 | None. Debug build only | It finds the known dead writes and the planted fault | Remove it. Release code is unchanged |
+| Lend one `RGBA16F` image | In G5, as an alternative to part (b) | None | Memory falls as calculated, frame time does not rise, captures match | One image per pass |
+| Share palettes | With G3 | None. Check the dynamic uniform buffer limit | Shadow maps match and recording time falls | One palette per draw |
+| Decode early | Beside G1, measured apart | None | The worst first-use frame improves with no wrong first frame | Decode at first use |
+| Face bounds for light masks | In G6 | None | Fewer lights per pixel, identical `Accum` | Sphere bounds, then the full loop |
+| Shadow skinning in compute | After G3 and GPU timings | Compute on the graphics queue | Every shadow texel matches and GPU time falls | Vertex shader skinning |
+| Depth-pyramid culling | After indirect draws win | `drawIndirectCount`, optionally `samplerFilterMinmax` | It beats HOM alone, with identical ID and image | HOM and the full draw list |
+
+### What transfers to DX12
+
+Most of this is renderer design and does not need Vulkan. Check the DX12 source before copying a size or lifetime.
+
+| Finding | DX12 equivalent | Difference |
+|---|---|---|
+| Lend one image | [G4a target sharing](DX12.md#g4a-collapse-per-slot-gpu-only-transient-targets), before [G4b aliasing](DX12.md#g4b-placed-heaps-aliasing-and-tight-alignment) | Same resource, so state transitions are enough. An aliasing barrier is needed only for different resources in one heap |
+| Pass table with versions | [Static pass table](DX12.md#static-pass-table-enhanced-barriers-and-fence-barriers) | Already recommended there. Add resource versions and capture-only readers |
+| One upload per pose | [Shadow storage and caching](DX12.md#shadow-storage-retention-packing-and-caching-l2) | DX12 also binds a 6,144-byte palette (`ogsr_engine/Layers/xrRenderDX10/r5_native_shadow_model_pipeline.h:201`). Its repeat count is unverified here |
+| Decode early | [Staged uploads](DX12.md#g5-staged-uploads-immutable-shadow-meshes-and-copy-paths) | Same CPU work. Only the upload path differs |
+| Face bounds for light masks | [Ordered light culling](DX12.md#lighting-tail-and-ordered-culling-l1) | DX12 draws lamps in batches, so also intersect with the batch range. Its warning not to cull a face by its central ray still holds |
+| Counter and overflow rules | [Culling on the GPU](DX12.md#culling-on-the-gpu) | Clear with a copy or `ClearUnorderedAccessViewUint`, then a UAV or transition barrier before use. `ExecuteIndirect` also takes a maximum count |
+| Sparse shadows | Reserved resources | Tile mapping is also a queue operation. Deferred on both |
+
+DX11 can also use the lent image, the early decode, the shared palette and the CPU-built light masks. Apply shared repairs to R4 as well before claiming a gain from the API.
+
+### What remains unverified
+
+- The number of skinned shadow draws, distinct poses and repeated palette bytes per frame.
+- Whether driver allocation makes the lent image save exactly the calculated size.
+- GPU time of `copyIntoAccum`, which decides between lending and direct sampling.
+- How often a texture's first use can be predicted, and whether the engine's file reads are safe on another thread.
+- How many draws survive HOM without adding a visible pixel.
+- Whether a compute shader and a vertex shader give identical skinned positions on both NVIDIA and AMD.
