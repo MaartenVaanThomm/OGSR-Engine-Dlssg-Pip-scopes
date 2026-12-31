@@ -176,6 +176,8 @@ void gather_info(const char* expression, const char* description, const char* ar
 
 void xrDebug::do_exit(const std::string& message)
 {
+    SaveLog();
+
     ShowErrorMessage(message.c_str(), true);
 
     if (!IsDebuggerPresent())
@@ -188,6 +190,8 @@ void xrDebug::backend(const char* expression, const char* description, const cha
 {
     static std::recursive_mutex CS;
     std::scoped_lock<decltype(CS)> lock(CS);
+
+    SaveLog();
 
     string4096 assertion_info;
     gather_info(expression, description, argument0, argument1, file, line, function, assertion_info);
@@ -254,6 +258,8 @@ void __cdecl xrDebug::fatal(const char* file, int line, const char* function, co
 
 void xrDebug::on_exception_in_thread()
 {
+    SaveLog();
+
     if (!IsDebuggerPresent())
     {
         open_log();
@@ -413,6 +419,8 @@ static LONG WINAPI UnhandledFilter(PEXCEPTION_POINTERS pExceptionInfo)
     {
         SleepEx(INFINITE, false);
     }
+
+    SaveLog();
 
     if (!error_after_dialog)
     {

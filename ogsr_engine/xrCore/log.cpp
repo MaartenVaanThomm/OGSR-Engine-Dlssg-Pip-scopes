@@ -6,16 +6,24 @@
 #include <iomanip> //для std::strftime
 #include <array> //для std::array
 #include <iostream>
+#include <sstream>
 
 static LogCallback LogCB = nullptr;
 xr_vector<std::string> LogFile;
-static std::ofstream logstream;
+static std::ofstream logstream; // Open only after a crash
+static std::stringstream log_text; // The log of this run until then
+static bool keeps_log{};
 string_path logFName{};
+
+static std::recursive_mutex& log_mutex()
+{
+    static std::recursive_mutex logCS;
+    return logCS;
+}
 
 static void AddOne(std::string& split, bool first_line)
 {
-    static std::recursive_mutex logCS;
-    std::scoped_lock lock(logCS);
+    std::scoped_lock lock(log_mutex());
 
     if (IsDebuggerPresent())
     { //Вывод в отладчик студии
@@ -44,7 +52,7 @@ static void AddOne(std::string& split, bool first_line)
         }
     };
 
-    if (!logstream.is_open())
+    if (!keeps_log)
         insert_time();
 
     static std::string last_str;
@@ -77,13 +85,18 @@ static void AddOne(std::string& split, bool first_line)
     }
 
 
-    if (logstream.is_open())
+    if (keeps_log)
     {
         insert_time();
 
-        //Вывод в лог-файл
-        logstream << split;
-        logstream.flush();
+        if (logstream.is_open())
+        {
+            //Вывод в лог-файл
+            logstream << split;
+            logstream.flush();
+        }
+        else
+            log_text << split;
     }
 }
 
@@ -155,7 +168,7 @@ void CreateLog(BOOL nl)
 {
     if (!nl)
     {
-        std::cout.rdbuf(logstream.rdbuf()); // redirect std::cout to log
+        std::cout.rdbuf(log_text.rdbuf()); // redirect std::cout to log
 
         if (!strstr(Core.Params, "-no_unique_logs"))
         {
@@ -184,10 +197,6 @@ void CreateLog(BOOL nl)
                 strcpy_s(temp, logFName);
                 xr_strconcat(logFName, "logs\\", temp);
             }
-
-            //logstream.imbue(std::locale(""));
-            VerifyPath(logFName);
-            logstream.open(logFName);
         }
         catch (...)
         {
@@ -195,10 +204,24 @@ void CreateLog(BOOL nl)
         }
 
         for (const auto& str : LogFile)
-            logstream << str;
+            log_text << str;
 
-        logstream.flush();
+        keeps_log = true;
     }
 
     LogFile.reserve(5000);
+}
+
+// The game is crashing: the log goes to the disk, later lines follow at once
+void SaveLog()
+{
+    std::scoped_lock lock(log_mutex());
+
+    if (!keeps_log || logstream.is_open())
+        return;
+
+    VerifyPath(logFName);
+    logstream.open(logFName);
+    logstream << log_text.rdbuf();
+    logstream.flush();
 }

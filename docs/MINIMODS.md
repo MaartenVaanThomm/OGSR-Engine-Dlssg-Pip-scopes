@@ -19,6 +19,10 @@ Console commands, all as in the original game by default. They are saved in `use
 
 Names for `hud_hide_messages` are the elements of `configs\ui\ui_custom_msgs.xml`, for example `can_use_weapon_now`, `item_used`, `game_saved`, `autosave`, `gun_jammed`, `cant_walk`, `cant_walk_weight`, `main_task`, `secondary_task`. The message still exists for the scripts, it is only hidden.
 
+## Log only after a crash
+
+The log of a run stays in memory (`xrCore/log.cpp`). `SaveLog` writes it to the usual file in `_appdata_\logs` when the game crashes: a failed assertion, a fatal error or an unhandled exception (`xrCore/xrDebugNew.cpp`). Lines after that, such as the stack trace, are appended at once. A normal exit leaves no file, and neither does a frozen game that is ended in the task manager. The console shows the log as before.
+
 ## Speed on uneven ground
 
 The limit of the actor's speed is his acceleration divided by 10: 9.5 m/s in a sprint. When the ground falls away by more than 0.1 m on the last 0.5 m, the physics takes the control away (`b_lose_control` in `PHSimpleCharacter.cpp`) and `CActor::g_cl_CheckControls` leaves an acceleration of 1. The limit is then 0.1 m/s, and the first physics step on the ground cuts the speed to it. Getting back to 9.5 m/s takes about 0.4 s. The sprint itself goes on all the time, only the speed is lost.

@@ -8,6 +8,7 @@ Branch `cop-ee-look`. The glass of the helmet the actor wears is seen at the edg
 |---|---|---|
 | `r_helmet_glass` | `1` | 0 = off, at once |
 | `r_helmet_glass_power` | `1` | strength, 0 to 1.5 |
+| `r_helmet_tint` | `40` | how far down the tint of kinds 2, 3 and 4 reaches, in % of the screen, 0 to 100. It fades softly from the top to nothing there; 0 = no tint |
 | `r2_rain_drops` | `0` | drops of rain on the outside of every helmet, of the original OGSR |
 
 ## Which helmet has which glass
@@ -22,9 +23,9 @@ helm_respirator = 1
 | Kind | For | What is seen |
 |---|---|---|
 | 1 | gas mask | thick edges of two round glasses in the corners, a small flat bridge between them at the top |
-| 2 | steel helmet | only shade from the top and the sides, no glass, no cracks |
-| 3 | tactical helmet, M12 Sphere | edge along the top with a dip over the nose, bent down at the corners, and a bump for the nose at the bottom; amber in the top corners and a hint of it over the top tenth of the screen, nothing is darkened |
-| 4 | exoskeleton | two low arcs at the bottom and the same two at the top, a violet grey tint |
+| 2 | steel helmet | only shade from the top, deeper at the sides (its tint), no glass, no cracks |
+| 3 | tactical helmet, M12 Sphere | edge along the top with a dip over the nose, bent down at the corners, and a bump for the nose at the bottom; amber tint, deeper in the top corners, it darkens nothing |
+| 4 | exoskeleton | two low arcs at the bottom and the same two at the top, violet grey tint |
 | 5 | helmet with a full visor, SEVA | the dome of OGSR (`ogsr_gasmask.ps`): haze and reflections at the edge |
 
 ## Cracks and water
