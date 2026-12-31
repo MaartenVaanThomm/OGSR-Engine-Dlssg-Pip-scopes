@@ -621,3 +621,18 @@ TEST(ClassicHandling, RightSleeveOnlyUsesTheCantedModelFamily)
     CHECK_EQ(pipads::CantArmWeight("wpn_lr300_hud"),0.f);
     CHECK_EQ(pipads::CantArmWeight("wpn_sig550_hud"),0.f);
 }
+
+TEST(ClassicHandling, StaticGripDoesNotRestartOrCaptureActionAnimations)
+{
+    for (auto clip : {"gr_aim","oc_gloff_aim","owa_ak74u_aim","owa_sick_aim","owa_sick_gloff_aim"})
+    {
+        CHECK(pipads::StaticCantGrip("anm_idle_aim",clip,2));
+        CHECK(pipads::StaticCantGrip("anm_idle_aim_empty_w_gl",clip,2));
+        CHECK(!pipads::StaticCantGrip("anm_idle_aim",clip,12));
+        CHECK(!pipads::StaticCantGrip("anm_idle_aim_start",clip,2));
+        CHECK(!pipads::StaticCantGrip("anm_shoot_aim",clip,2));
+        CHECK(!pipads::StaticCantGrip("anm_reload",clip,2));
+    }
+    CHECK(pipads::StaticCantGrip("anm_idle_aim","wpn_hand_pkm_siber_idle_aim",10));
+    CHECK(!pipads::StaticCantGrip("anm_idle_aim","m4_idle_aim",2));
+}

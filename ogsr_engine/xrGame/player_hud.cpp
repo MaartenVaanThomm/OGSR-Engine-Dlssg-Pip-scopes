@@ -750,6 +750,19 @@ u32 attachable_hud_item::anim_play(const shared_str& anm_name_b, BOOL bMixIn, co
             current_actor->Cameras().AddCamEffector(e);
         }
     }
+    // StopAtEnd already holds the last key. For static canted grips only,
+    // suppress the idle timer that would restart it every two samples.
+    if (ret && md && md->marks.empty() && m_has_separated_hands &&
+        m_parent_hud_item->GetState() == CHUDState::eIdle)
+    {
+        const auto* gun = smart_cast<CWeapon*>(m_parent_hud_item);
+        if (gun && gun->CantedGrip())
+        {
+            const auto* rootMotion = m_parent->Model()->LL_GetRootMotion(M.mid);
+            if (rootMotion && pipads::StaticCantGrip(anm_name_b.c_str(),M.name.c_str(),rootMotion->get_count()))
+                return 0;
+        }
+    }
     return ret;
 }
 
@@ -1100,7 +1113,7 @@ static void SyncCantGrip(IKinematicsAnimated& model, u16 part, const player_hud_
         if (!clip || clip->channel != 0) continue;
         const bool aimed = std::any_of(aim.m_animations.begin(),aim.m_animations.end(),
             [clip](const motion_descr& m) {
-                return m.mid.idx == clip->motionID.idx && m.mid.slot == clip->motionID.slot;
+                return m.mid == clip->motionID;
             });
         if (!aimed && clip->stop_at_end) return;
         if (clip->blend_state() == CBlend::eAccrue && aimed == cant.active)

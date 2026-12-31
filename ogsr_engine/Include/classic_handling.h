@@ -185,6 +185,18 @@ struct Cant
     }
 };
 
+// These hand clips contain the same pose on every key. An idle-end timer
+// would repeatedly start a new blend and invalidate the corrected skeleton.
+inline bool StaticCantGrip(std::string_view alias, std::string_view clip, unsigned keys)
+{
+    if (alias != "anm_idle_aim" && alias != "anm_idle_aim_empty" && alias != "anm_idle_aim_jammed" &&
+        alias != "anm_idle_aim_w_gl" && alias != "anm_idle_aim_empty_w_gl" && alias != "anm_idle_aim_jammed_w_gl")
+        return false;
+    if (keys == 10) return clip == "wpn_hand_pkm_siber_idle_aim";
+    return keys == 2 && (clip == "gr_aim" || clip == "oc_gloff_aim" || clip == "owa_ak74u_aim" ||
+                         clip == "owa_sick_aim" || clip == "owa_sick_gloff_aim");
+}
+
 // Per-item follow and transition motion. This never participates in input
 // ownership, so residual oscillation after raising cannot eat a fire press.
 struct Carry

@@ -10,7 +10,7 @@ Autor zmian, testów i opisu — GPT-6 (Codex).
 
 Przy włączonym Classic puste ręce, śruba, nóż, lornetka i safe korzystają z `g_unarmed_sens`. Wartość `1.5` daje o połowę większy obrót przy tym samym polu widzenia. Lornetka zachowuje skalowanie wraz z powiększeniem. Gdy obracasz kamerę, trzymany przedmiot podąża za głową. Detektor ma wyłącznie komentarz w kodzie przygotowany na potrzeby portu do Zewu Prypeci.
 
-Podczas dobywania, chowania i zmiany przedmiotu kamera zachowuje historię ruchu. Zmiana mnożnika czułości między trybami trwa 90 ms. Mechanizm nie buforuje zdarzeń myszy. Zobacz `ogsr_engine/xrGame/ActorInput.cpp:373–387`, `ogsr_engine/xrGame/ImmersionMotion.cpp:158–190,228–265,355–453,502,595,717`, `ogsr_engine/Include/classic_handling.h:34–51,212–221` i `ogsr_engine/xrGame/player_hud.cpp:1054–1086,1522–1559`.
+Podczas dobywania, chowania i zmiany przedmiotu kamera zachowuje historię ruchu. Zmiana mnożnika czułości między trybami trwa 90 ms. Mechanizm nie buforuje zdarzeń myszy. Zobacz `ogsr_engine/xrGame/ActorInput.cpp:373–387`, `ogsr_engine/xrGame/ImmersionMotion.cpp:158–190,228–265,355–453,502,595,717`, `ogsr_engine/Include/classic_handling.h:34–51,224–233` i `ogsr_engine/xrGame/player_hud.cpp:1067–1099,1535–1572`.
 
 Poniższe mnożniki dotyczą skrętu modelu przy biodrze. Wszystkie mają domyślną wartość 1, która zachowuje charakterystykę z [buildu 561](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/6e2f3825594ea8989d42ec652b8d5adaad96f999).
 
@@ -25,9 +25,9 @@ Dla cięższego ruchu można zacząć od `g_hip_damping 1.35`, `g_hip_stiffness 
 
 Źródła ustawień to `ogsr_engine/xrGame/console_commands.cpp:1901–1907`, `ogsr_engine/Include/classic_handling.h:9–12`, `ogsr_engine/Include/pip_ads_classic.h:19–52` oraz `ogsr_engine/xrGame/ImmersionMotion.cpp:95–98,516–526`.
 
-Przy przejściu między biodrem i canted zmiana chwytu korzysta z tej samej fazy co obrót broni. Dotyczy to zestawów z osobnymi animacjami chwytu, w tym AKS-74U, Grozy, IL86, PKM, SIG 550, SWD i SWU. LR300 zachowuje dotychczasowe przejście. Przy `g_pip_ads_ik 1` pozycja prawego łokcia Grozy, IL86 i SWU zależy od faktycznego kąta przechylenia również po ponownym przeliczeniu kości w tej samej klatce.
+Przy przejściu między biodrem i canted zmiana chwytu korzysta z tej samej fazy co obrót broni. Dotyczy to zestawów z osobnymi animacjami chwytu, w tym AKS-74U, Grozy, IL86, PKM, SIG 550, SWD i SWU. LR300 zachowuje dotychczasowe przejście. W sprawdzonych statycznych animacjach Grozy, AKS-74U, SIG 550 i PKM silnik utrzymuje końcową klatkę chwytu bez ponownego uruchamiania animacji. Dotyczy to tylko pozycji spoczynkowej w canted bez znaczników zdarzeń. Przy `g_pip_ads_ik 1` pozycja prawego łokcia Grozy, IL86 i SWU zależy od faktycznego kąta przechylenia również po ponownym przeliczeniu kości w tej samej klatce.
 
-Zobacz `ogsr_engine/Include/classic_handling.h:92–98,175–186`, `ogsr_engine/xrGame/player_hud.cpp:795–816,1090–1120,1327–1360,1819–1835` i `tests/test_classic_handling.cpp:501–623`. Testy obliczeń nie zastępują oceny płynności w grze.
+Zobacz `ogsr_engine/Include/classic_handling.h:92–98,175–199`, `ogsr_engine/xrGame/player_hud.cpp:753–766,808–829,1103–1133,1340–1373,1832–1848` i `tests/test_classic_handling.cpp:501–638`. Testy obliczeń nie zastępują oceny płynności w grze.
 
 ## Sterowanie i pozycja safe po [buildzie 560](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/984829e11a7e070d31681e5a3f9344724b476df5)
 
@@ -49,11 +49,11 @@ Przy `g_safe_height -2` broń bez indywidualnego ustawienia jest o 2 cm niżej. 
 
 Zapisz oba globalne suwaki przez `cfg_save`. Wyjątek zapisuje się od razu jako `safe_height_cm` w `gamedata/config/pip_scopes.ltx`, również przy wyłączonej konfiguracji optyki. Ustawienia geometrii i zaćmienia mają osobne klucze.
 
-Rejestracja i ustawienia początkowe są w `ogsr_engine/xrGame/console_commands.cpp:1557–1566,1901–1903` i `ogsr_engine/xrGame/ImmersionMotion.cpp:95–97`. Obsługę wejścia opisują `ogsr_engine/xrGame/ActorInput.cpp:373–387` i `ogsr_engine/xrGame/ImmersionMotion.cpp:228–265,355–453`. Wysokość ustalają `ogsr_engine/Include/pip_ads_profile.h:27–52`, `ogsr_engine/xrGame/Weapon.cpp:2623–2657` i `ogsr_engine/xrGame/player_hud.cpp:1530–1537`.
+Rejestracja i ustawienia początkowe są w `ogsr_engine/xrGame/console_commands.cpp:1557–1566,1901–1903` i `ogsr_engine/xrGame/ImmersionMotion.cpp:95–97`. Obsługę wejścia opisują `ogsr_engine/xrGame/ActorInput.cpp:373–387` i `ogsr_engine/xrGame/ImmersionMotion.cpp:228–265,355–453`. Wysokość ustalają `ogsr_engine/Include/pip_ads_profile.h:27–52`, `ogsr_engine/xrGame/Weapon.cpp:2623–2657` i `ogsr_engine/xrGame/player_hud.cpp:1543–1550`.
 
-- Przy chowaniu silnik utrzymuje bieżące opuszczenie do końca animacji. Zmiana stanu latarki i noktowizora zachowuje safe. Zobacz `ogsr_engine/xrGame/Weapon.cpp:876–883,916–923,1209–1215,2165–2184` i `ogsr_engine/xrGame/player_hud.cpp:1268–1294`.
+- Przy chowaniu silnik utrzymuje bieżące opuszczenie do końca animacji. Zmiana stanu latarki i noktowizora zachowuje safe. Zobacz `ogsr_engine/xrGame/Weapon.cpp:876–883,916–923,1209–1215,2165–2184` i `ogsr_engine/xrGame/player_hud.cpp:1281–1307`.
 - Po szybkim skręcie z biodra model ma mniejszy przechył i mocniej tłumione odbicie. Próg dla delikatnych ruchów pozostał bez zmian. Zobacz `ogsr_engine/Include/pip_ads_classic.h:19–51` i `ogsr_engine/xrGame/ImmersionMotion.cpp:516–526`.
-- Warianty Grozy ze wspólnym modelem HUD przy `g_pip_ads_ik 1` odsuwają rękaw od dolnej krawędzi kadru przy obrocie z biodra i opuszczają prawy łokieć w celowaniu bocznym. Nadgarstki pozostają przy chwytach. Zobacz `ogsr_engine/Include/classic_handling.h:87–112`, `ogsr_engine/xrGame/player_hud.cpp:1682–1691,1819–1835` i `ogsr_engine/xrGame/PipArmPose.h:164–224`.
+- Warianty Grozy ze wspólnym modelem HUD przy `g_pip_ads_ik 1` odsuwają rękaw od dolnej krawędzi kadru przy obrocie z biodra i opuszczają prawy łokieć w celowaniu bocznym. Nadgarstki pozostają przy chwytach. Zobacz `ogsr_engine/Include/classic_handling.h:87–112`, `ogsr_engine/xrGame/player_hud.cpp:1695–1704,1832–1848` i `ogsr_engine/xrGame/PipArmPose.h:164–224`.
 
 Testy w `tests/test_classic_handling.cpp:260–292,443–499` i `tests/test_pip_ads_classic.cpp:139–168` obejmują tłumienie przy 30–240 FPS, pozycję w trakcie chowania, czułość, odsuwanie rękawa i zapis wyjątku. W grze sprawdź G po schowaniu noża, ręczne wyciągnięcie przez 3, światło i noktowizor w safe oraz szybki obrót Grozą w obie strony.
 
