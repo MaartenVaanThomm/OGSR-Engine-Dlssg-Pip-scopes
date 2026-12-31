@@ -6,7 +6,7 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · N7 M4** — N7 passed our tests, waiting for the owner's playtest. On vanilla Cordon, the 24 selected Vulkan frames passed comparison with R4 and repeated exactly. Two firing frames still fail on the weapon against R4 as shipped. Only those weapon pixels use a corrected R4 shadow lookup. We saw no water in the scored views. The owner will play the original executable with the same renderer. The newer executable changes only the automated replay clock. [Results, review and limits](renderer/vulkan/N7_BATCHES.md#cordon-results-on-31-december-2026). N7 remains open at 31 of 36 checks. There is no public build.
+**Next up · Paused after N7** — 32 of 36 Cordon checks complete. The owner accepted a quick Vulkan playtest after we fixed the Options crash and clipped window. All 24 selected frames repeated exactly on dry vanilla Cordon. Two firing frames still fail on the weapon against R4 as shipped. Only those weapon pixels used corrected R4 shadows. Water was absent. Rain, scope lenses, some post-effects, F12 pictures and save thumbnails remain missing. [Results and limits](renderer/vulkan/N7_BATCHES.md#cordon-results-on-31-december-2026). R4 remains the default. N8 awaits owner approval.
 
 [Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. [N4.1](renderer/vulkan/N4.md#verified-texture-sampling) verified texture uploads and sampling. [N4.2](renderer/vulkan/N4.md#verified-static-surfaces) matched ten unlit static captures. [N4.3](renderer/vulkan/N4.md#verified-foliage) matched all ten foliage captures. [N4.4](renderer/vulkan/N4.md#verified-atmosphere) matched the reduced R4 sky and lighting. [Gemini 4 Neon Medium accepted N4](renderer/vulkan/N4.md#independent-phase-review). [N5.1](renderer/vulkan/N5.md#player-and-collision) verified foreground controls and matched all 15 wall-route captures. [N5.2](renderer/vulkan/N5.md#retirement-at-each-disconnect) verified retirement across three save starts. [N5.3](renderer/vulkan/N5.md#observed-resize-and-restore) resumed two visible runs on their suspension frames. [N5.4](renderer/vulkan/N5.md#walkable-preview-revision) reproduced the final wall pair. [Gemini 4 Neon Medium accepted N5](renderer/vulkan/N5.md#independent-phase-review). Twenty-two material bindings remain unsupported. PiP remains open. R4 stays the default.
 
@@ -92,7 +92,7 @@ Rebuild the [remaining world passes](VULKAN_REAL_LEVELS_PLAN.md#after-the-first-
 - [x] [Compare G-buffer attachments, lighting resolve, local lights, sky and weather with the agreed reference.](renderer/vulkan/N7.md#full-dry-cordon-comparison)
 - [x] Verify all sun cascades, including off-camera and alpha-tested casters. Detect an omitted caster. [Live comparison, removed casters and limits](renderer/vulkan/N7_M2.md)
 - [x] Exercise decals, particles, sorted transparency and post-processing on the route. [Six views, planted faults and limits](renderer/vulkan/N7_M3.md)
-- [ ] Verify [player weapon visibility in first person](VULKAN_REAL_LEVELS_PLAN.md#n7-m4-player-weapon-visibility) in the N7 preview. Reconcile material and pass coverage and list remaining gaps.
+- [x] [Verify first-person weapon visibility](VULKAN_REAL_LEVELS_PLAN.md#n7-m4-player-weapon-visibility) and list remaining gaps. [N7 closed after a quick owner playtest](renderer/vulkan/N7_BATCHES.md#cordon-results-on-31-december-2026).
 
 ### N8 · First native level
 
@@ -114,12 +114,12 @@ Test [travel between maps](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) wi
 
 ### N10 · Performance review
 
-Revisit the [production decision](renderer/vulkan/AUDIT.md) with equivalent gameplay workloads.
+After migration and N8, use the shared CPU repairs tested first on DX12. All savings are hypotheses. Exclude the three failed walks from timing claims. Test each reversible change in at least three alternating pairs. Require gains above repeat variation and separate picture and validation passes.
 
-- [ ] Match profiles, visible draws, casters and histories on two CPU-limited routes and a GPU-heavy control.
-- [ ] Compare real frame times, tails, latency, memory and cold starts against optimized R4 and any equivalent DX12 build.
-- [ ] Check a second adapter, FIFO restore behaviour, driver variation and remaining compatibility gaps.
-- [ ] Publish the evidence, uncertainty, maintenance cost and recommendation for further rollout.
+- [ ] Add Vulkan GPU timers. Use passing Cordon routes for quiet play, different object and light densities, a 25-minute fight and first visits versus returns. Separate cold model and texture loads. Log live allocations against the driver limit.
+- [ ] Measure up to eight mesh checks. Try reusing the checked frame plan, discarding it on any change or skipped frame. Then check each mesh once. Measure verification of new images separately.
+- [ ] Compare direct draws, CPU lists, GPU culling and GPU counts in that order. Test one whole-layer lamp shadow clear. Compare full-size image reuse with dropping a copy as alternatives. Never add their savings.
+- [ ] Repeat the routes against R4 and DX12 at equal workload. Report medians, tails, input delay, memory, hitches and uncertainty. Separate shared repairs from API gains. Check a second adapter, drivers, FIFO restore and rollout cost.
 
 ---
 

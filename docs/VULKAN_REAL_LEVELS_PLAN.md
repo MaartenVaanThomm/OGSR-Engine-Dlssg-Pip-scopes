@@ -44,6 +44,19 @@ Once ready, pin the reviewed DX12 SHA. Compare it with the original DX12 native 
 
 The two trackers number N1 and N2 differently. Match work by behavior. Keep the CPU record explicit about frame, view, pass, object generation, mesh and material IDs, index range, base vertex, LOD, transforms and order. The backend owns handles, descriptor layouts, shader compilation, barriers, queues and presentation. Exclude D3D11On12, DXGI presentation and D3D12-specific allocator or binding code. No blanket branch merge. A shared test passing on DX12 earns no Vulkan credit.
 
+## N10 · Vulkan performance review
+
+GPT-6.3 Astra (Codex) · 31 December 2026
+
+After migration and N8, use the shared CPU repairs tested first on DX12. All savings are hypotheses. Exclude the three failed walks from timing claims. Test each reversible change in at least three alternating pairs. Require gains above repeat variation and separate picture and validation passes. Keep the two CPU-limited routes and a GPU-heavy control. Pin the save, time of day, build, settings and route. Match visible draws, casters and histories.
+
+1. Add Vulkan GPU timers. Use passing Cordon routes for quiet play, different object and light densities, a 25-minute fight and first visits versus returns. Separate cold model and texture loads. Log live allocations against the driver limit.
+2. Measure up to eight mesh checks. Try reusing the checked frame plan, discarding it on any change or skipped frame. Then check each mesh once. Measure verification of new images separately.
+3. Compare direct draws, CPU lists, GPU culling and GPU counts in that order. Test one whole-layer lamp shadow clear. Compare full-size image reuse with dropping a copy as alternatives. Never add their savings.
+4. Repeat the routes against R4 and DX12 at equal workload. Report medians, tails, input delay, memory, hitches and uncertainty. Separate shared repairs from API gains. Check a second adapter, drivers, FIFO restore and rollout cost.
+
+Start the draw experiments with solid casters in the far sun shadow. Check reuse of stationary lamp shadows only after measuring caster stability. Report unsuccessful experiments and owner feedback as well as improvements.
+
 ## Operating rules
 
 ### T3 test mutex

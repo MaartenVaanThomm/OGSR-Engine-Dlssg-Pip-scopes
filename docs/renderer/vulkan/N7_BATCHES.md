@@ -4,7 +4,7 @@
 
 [Plan and approval criteria](N7_PLAN.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md)
 
-**7 of 8 batches complete · Vulkan 31/36 · V6 passed our tests, waiting for the owner’s playtest** ([checkpoint](#checkpoint-paused-on-28-december-2026))
+**8 of 8 batches complete · Vulkan 32/36 · N7 closed** ([owner sign-off and limits](#cordon-results-on-31-december-2026))
 
 | Batch | Content | Owner | Status | Revision | Decision and evidence |
 |---|---|---|---|---|---|
@@ -12,10 +12,10 @@
 | V0b | Flat frame format specification | Lead | Approved | `93c97f06c` | [Frame format, ABI 13](N7_FRAME_FORMAT.md). Written and approved by the lead, with no independent review |
 | V1 | Formats, tests, shaders, format header | Worker A | Approved | `e3d143916` | CPU tests 1415/0. Startup smoke passes on vanilla; GA deferred frame byte-equal to the unfixed base. `V:\BzExcluded\R5-Archive\Vulkan\N7-V1-20261223` |
 | V2 | Offscreen sun shadow pass | Worker A | Approved | `a20f99805` | Offscreen only: depth matches the CPU expectation in all three cascades and every planted fault is detected. `V:\BzExcluded\R5-Archive\Vulkan\N7-V2-20261223` |
-| V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla run still owed in V6. Runs and scores (rev 1 and 2): `V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224`. |
-| V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae` | Final stock and torch sets passed: worst gated class 0.07% of pixels outside tolerance on any scored frame, R4 repeats identical, planted faults detected. Earlier scores FAILED (tree hemisphere, point light colour, stalker offset) and stay on record. The sky is reported, not gated. Vanilla run still owed in V6 |
-| V5 | Effects and first-person weapon (M3, and M4's comparison) | Workers A, B, C and D | Approved | frozen build C5: exe `694472c23` (`4536dca8`), module `36ff7c707` (`f624583e`); criteria revision 11 `af71b133e` | [Result and limits](N7_M3.md). Six views passed against ordinary R4, Vulkan repeats byte-identical, all planted faults detected, validation 0/0 in 29 runs. `torch` FAILED on C3 and `sun` on C4; both stay on record. Freeze checks B3 and C not met. Completes M3. M4 waits for the preview, the owner's play session and the gap list in V6. GA only. `D:\VKN7\v5c5` |
-| V6 | Preview, evidence and independent review | Vulkan lead | Waiting for the owner's playtest | `7152f25be` on `vulkan-n7-v6-c3` | [Cycle 3 passed our tests on vanilla Cordon](#cordon-results-on-31-december-2026). Cycles 1 and 2 failed and remain on record. M4 is open. |
+| V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla check completed in V6. Runs and scores (rev 1 and 2): `V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224`. |
+| V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae` | Final stock and torch sets passed: worst gated class 0.07% of pixels outside tolerance on any scored frame, R4 repeats identical, planted faults detected. Earlier scores FAILED (tree hemisphere, point light colour, stalker offset) and stay on record. The sky is reported, not gated. Vanilla check completed in V6 |
+| V5 | Effects and first-person weapon (M3, and M4's comparison) | Workers A, B, C and D | Approved | frozen build C5: exe `694472c23` (`4536dca8`), module `36ff7c707` (`f624583e`); criteria revision 11 `af71b133e` | [Result and limits](N7_M3.md). Six views passed against ordinary R4, Vulkan repeats byte-identical, all planted faults detected, validation 0/0 in 29 runs. `torch` FAILED on C3 and `sun` on C4; both stay on record. Freeze checks B3 and C not met. Completes M3. M4 closed in V6. GA only. `D:\VKN7\v5c5` |
+| V6 | Preview, evidence and independent review | Vulkan lead | Approved | Cycle 3 at 7152f25be, final player code 465ddc803 | [N7 M4 closed](#cordon-results-on-31-december-2026). Cycles 1 and 2 remain failed. |
 
 **Parallel tracks** (not batches; offscreen results earn no milestone credit):
 
@@ -28,12 +28,14 @@
 
 ## Cordon results on 31 December 2026
 
-**N7 passed our tests, waiting for the owner's playtest.** The Tech Lead accepted the cycle 3 result subject to independent review. Claude Opus 5.6 reviewed the results, seals, pins, carry-over and rulings and found no blocker. GPT-6.3 Astra inspected every selected picture and recorded the failures and qualifications. The count stays at 3 of 4 N7 milestones and 31 of 36 overall. R4 remains the default.
+**N7 closed, 4/4 milestones and 32/36 Cordon checks.** Claude Opus 5.6 independently checked the cycle 3 evidence and found no blocker. GPT-6.3 Astra inspected every selected picture. The Tech Lead accepted the owner's quick playtest on 31 December. R4 remains the default. Vulkan work pauses before migration and N8.
+
+- [Final build, owner session and untried steps](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/d50d1f8e4f0b729a00e8e196162dfed7d19d537a/docs/renderer/vulkan/N7_CLOSED.md). About nine minutes, 29,086/29,086 frames, one quicksave, clean exit, validation off. No owner credit for quickload, evening, a separate R4 start or the full route.
 
 - [Comparison and rulings](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_CYCLE3_RESULTS.md). All 42 runs were sealed. All 24 Vulkan repeat frames matched exactly. All four planted faults were detected. V3, option changes, saves, the Cordon walk and the six smoke checks passed on the original build.
 - [Picture inspection](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_CYCLE3_PICTURES.md). Only weapon pixels in firing frames 995 and 1005 use the corrected R4 reference. Against the shipped R4 weapon shadow, both fail the 2% limit and tile checks. The lamp view uses shipped R4 throughout.
-- [Known gaps](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_OMISSIONS.md). No water was visible. The tests cover dry Cordon only. Scope lenses, rain, terrain parallax, F12 screenshots and save pictures are among the omissions. The plain walk peaked at 370 ms near the bunker exit. The owner still needs to check controls, menus, combat, saving and any freeze over half a second.
-- The player executable is `6893A4E0` from `51a6b2fac`. Its cycle 2 replay failed because computer uptime changed the sound clock and NPC poses in both renderers. Cycle 3 used `D8BCDD3C` with that reference-only fault fixed. Both use Vulkan DLL `2DA80038`. No interactive test ran the new clock path. The Vulkan, R4 and second Vulkan rehearsals used the player's pair.
+- [Known gaps](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7152f25bee72fd8b58e3df1df8f51f005912483d/docs/renderer/vulkan/N7_V6_OMISSIONS.md). No water was visible. The tests cover dry Cordon only. Scope lenses, rain, terrain parallax, F12 screenshots and save pictures are among the omissions. The plain walk peaked at 370 ms near the bunker exit. The quick playtest did not measure hitches.
+- Cycle 2 used 6893A4E0. Cycle 3 used D8BCDD3C with the reference sound clock fixed. The owner found an Options crash missed by the rehearsal and a clipped window masked by background placement. The final executable F2A66475 includes both fixes and keeps DLL 2DA80038. Two sealed day runs matched all 181 cycle 3 capture files for those runs.
 
 The entries below record earlier checkpoints. The results above supersede their outstanding test requests.
 
@@ -83,7 +85,7 @@ We kept two failed runs. B2 first failed because the test logged three completed
 
 **Author: Claude Opus 5.6 (Claude Code), Vulkan lead. Facts from the coordinator, Claude Sonnet 5.6 (Claude Code).**
 
-The owner paused all Vulkan work on 28 December and lifted the hold on 29 December. N7 stays open at 31/36, and nothing below is an approved V6 result.
+The owner paused all Vulkan work on 28 December and lifted the hold on 29 December. At that checkpoint N7 was open at 31/36. The dated entries below preserve that history.
 
 ### State
 

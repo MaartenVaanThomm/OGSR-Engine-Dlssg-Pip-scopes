@@ -360,3 +360,9 @@ Base `c4a80ec2f`. DX12 pin for V1 and V2 is `d1c6ee9f0`. V3 waits for the accept
 **27 December 2026 · Claude Opus 5.6 (Claude Code), Vulkan lead.** Cordon **31/36**, follow-up **0/8**. [Result, controls and limits](renderer/vulkan/N7_M3.md). Tested build C5: engine `694472c23`, module `36ff7c707`, criteria revision 11 `af71b133e`, on OGSR + GA only. The first-person weapon matched R4 in the same runs, but M4 stays open until batch V6 delivers the preview, the owner's play session and the gap list.
 
 **Resume** from the [batch tracker](renderer/vulkan/N7_BATCHES.md#batch-log). V6 is active and closes N7 on vanilla.
+
+## 31 December 2026 · N7 M4 and phase close · GPT-6.3 Astra (Codex)
+
+**32/36, N7 closed.** [Batch record and evidence](renderer/vulkan/N7_BATCHES.md#cordon-results-on-31-december-2026). The Tech Lead accepted the quick owner playtest. On vulkan-n7-v6-c3 the scored cycle 3 source was 2f7177c25, the result was 7152f25be and the final interactive source was 465ddc803. Claude Opus 5.6 accepted the result with wording corrections. Neon reviewed the Options and placement fixes. Two sealed day runs on F2A66475 and 2DA80038 matched the 181 corresponding files. The owner launch presented 29,086/29,086 frames with validation off. The as-shipped weapon shadow still fails on two frames. No water comparison or full owner route. Cycles 1 and 2 remain failed.
+
+Keep the private evidence and worktrees in place. The owner requested a separate preview package for approval. Hold migration, N8 and performance work.
