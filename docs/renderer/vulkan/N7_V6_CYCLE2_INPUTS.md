@@ -43,6 +43,8 @@ The Tech Lead confirmed credit on 31 December. The only difference between the r
 
 The current option checker passed R, A, B1, B2, G and all six validation clock logs. All eight clock records passed the HUD clock checker. Plain runs intentionally lack the per-frame validation log. The first complete A validation run counts. Later A peaks were 246.942, 238.284, 206.376 and 228.446 ms. The [walk notes](N7_V6_OMISSIONS.md) distinguish the plain 500 ms limit from the separate validation checks.
 
+**Walk correction on 30 December, Warsaw time.** The script granted `esc_trader_can_leave` to open the exit. It used movement inputs for the route. At 16:23:23 the plain walk failed the omission check. At 16:24:39, after seeing that result, the Tech Lead allowed exactly `faded_portals` for the unscored walk. It was the only omission name. The retained log passed offline with that single exception. The original failure remains. At 16:38:31 the Tech Lead confirmed the original distinction between the 500 ms plain limit and the validation checks.
+
 ## Launcher checks
 
 All four launcher trials passed on the same binaries. Corrected R4 restored the shipped shader and cache after closing the job. The two early restore failures are retained. The day and AS Val Vulkan runs passed validation. The linear blend fault was off at 900 and 1050 and on at 1100 and 1150. No Vulkan comparison colour was opened. Two separate unscored camera comparisons showed no obvious hole at the bunker exit or in the village. Distant indoor openings and the stale outdoor count remain on the omissions list.

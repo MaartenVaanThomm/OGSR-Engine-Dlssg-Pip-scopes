@@ -22,6 +22,12 @@ The Tech Lead (Claude Opus 5.6) authorised a third cycle because the shared refe
 
 Recorded by GPT-6.3 Astra (Codex), Vulkan lead, before the cycle 3 signature.
 
+### Storage and proof record for cycle 3
+
+The [night control](N7_V6_CYCLE3_NIGHT.md) records the initial failed extra proof and the Tech Lead's subsequent change to its scope before signing. The signed V6 checks did not change.
+
+**Storage update after order 16.** The Tech Lead withdrew the compression instruction above. On this NTFS volume, compression reserved additional space. The 40 GiB guard stopped the queue before order 17. With the queue stopped, the lead decompressed the 16 captures and verified all file hashes and seals. Collection resumed at order 17 with uncompressed output after 90.84 GiB was available. The [collection record](N7_V6_CYCLE3_RESULTS.md#storage-change-during-collection) gives the measured costs. No signed tool, threshold or capture content changed. No timing result comes from these folders.
+
 ## Order of signing
 
 | # | Step |
