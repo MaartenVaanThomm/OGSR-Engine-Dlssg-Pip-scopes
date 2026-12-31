@@ -30,9 +30,7 @@ The numbers are in `DEVICES` and `COLORS` of `helmet_nv.ps` and in `helmet_nv_li
 
 ## The picture and the glass
 
-The night vision is a part of the helmet, so it has the shape of its glass (`docs/HELMET_GLASS.md`): with the tactical helmet, the Sphere and the exoskeleton it fills the visor, with other helmets and in third person it is a circle. Beyond it there is the ordinary view, much darker, with a faint shine of the picture on the edge, but not on the nose of the tactical helmet and the Sphere.
-
-The lens has a thick edge inside of the picture, `RIM` wide. It bends the view like the edge of the glass without night vision, with the numbers of `helmet_glass.ps`; the circle has those of the gas mask.
+The night vision is a part of the helmet, so it has the shape of its glass (`docs/HELMET_GLASS.md`): with the tactical helmet, the Sphere and the exoskeleton it fills the visor, with other helmets and in third person it is a circle. Beyond it there is the ordinary view, much darker, with a faint shine of the picture on the edge.
 
 Order of the passes:
 
