@@ -24,6 +24,43 @@
 
 namespace
 {
+// Interactive Vulkan uses R4's borderless placement. CW_USEDEFAULT belongs
+// to the initial 640x480 window and would clip a desktop-sized client.
+bool PlaceVkWindow(HWND window, HWND after, int width, int height, UINT flags)
+{
+    const auto& position = window_mode::position();
+    int x = position.x, y = position.y;
+    if (vk_startup::options.collect && vk_startup::options.interactive)
+    {
+        if (psDeviceFlags.test(rsFullscreen))
+        {
+            MONITORINFO info{};
+            info.cbSize = sizeof(info);
+            if (!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &info))
+                return false;
+
+            const RECT& screen = info.rcMonitor;
+            width = screen.right - screen.left;
+            height = screen.bottom - screen.top;
+            if (!position.valid)
+            {
+                x = screen.left;
+                y = screen.top;
+            }
+        }
+        else if (!position.valid && strstr(Core.Params, "-center_screen"))
+        {
+            x = (GetSystemMetrics(SM_CXSCREEN) - width) / 2;
+            y = (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
+        }
+        // Otherwise use the requested background origin or R4's default (0, 0).
+    }
+    else if (!position.valid || (flags & SWP_FRAMECHANGED))
+        flags |= SWP_NOMOVE;
+
+    return SetWindowPos(window, after, x, y, width, height, flags | SWP_NOACTIVATE) != FALSE;
+}
+
 bool ConfigureVkWindow(HWND window)
 {
     if (!window || !IsWindow(window))
@@ -40,8 +77,7 @@ bool ConfigureVkWindow(HWND window)
     SetLastError(ERROR_SUCCESS);
     if ((!SetWindowLongPtrW(window, GWL_STYLE, style) && GetLastError() != ERROR_SUCCESS)
         || !AdjustWindowRectEx(&bounds, style, FALSE, extendedStyle)
-        || !SetWindowPos(window, HWND_NOTOPMOST, 0, 0, bounds.right - bounds.left, bounds.bottom - bounds.top,
-            SWP_NOMOVE | SWP_FRAMECHANGED | SWP_NOACTIVATE)
+        || !PlaceVkWindow(window, HWND_NOTOPMOST, bounds.right - bounds.left, bounds.bottom - bounds.top, SWP_FRAMECHANGED)
         || !SetWindowTextW(window, L"OGSR Engine / R5 Vulkan"))
     {
         Msg("! R5VK game window setup failed win32=%lu", GetLastError());
@@ -197,10 +233,8 @@ public:
                 // The collector uses a borderless client. Keep its monitor,
                 // z-order and activation state even for a background restart.
                 const u32 w = psCurrentVidMode[0], h = psCurrentVidMode[1];
-                const auto& position = window_mode::position();
                 if (!w || !h || w > level_view::kMaxRenderWidth || h > level_view::kMaxRenderHeight ||
-                    !SetWindowPos(window, nullptr, position.x, position.y, static_cast<int>(w), static_cast<int>(h),
-                        (position.valid ? 0 : SWP_NOMOVE) | SWP_NOZORDER | SWP_NOACTIVATE))
+                    !PlaceVkWindow(window, nullptr, static_cast<int>(w), static_cast<int>(h), SWP_NOZORDER))
                 {
                     Msg("! R5VK vid_restart failed to set client to %ux%u", w, h);
                     return;
