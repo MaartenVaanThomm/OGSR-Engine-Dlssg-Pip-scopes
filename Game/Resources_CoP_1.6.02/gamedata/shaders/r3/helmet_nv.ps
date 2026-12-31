@@ -15,6 +15,7 @@ uniform float4 nv_depth; // xy - from the z-buffer to metres
 // Lengths are in heights of the screen
 static const float HALF_16_9 = 16.0 / 18.0;
 static const float CIRCLE = 0.857;
+static const float RIM = 0.07; // width of the lens's thick edge
 static const float NEAR_BLUR = 0.0085; // radius for things right at the eye
 #define TAPS 28
 
@@ -60,6 +61,8 @@ float light_of(float3 c)
 float2 to_tc(float2 p) { return p * float2(screen_res.y / screen_res.x, 1.0) + 0.5; }
 float light_at(float2 p) { return light_of(s_image.SampleLevel(smp_rtlinear, to_tc(p), 0).rgb); }
 float glow_at(float2 p) { return light_of(s_blur_8.SampleLevel(smp_rtlinear, to_tc(p), 0).rgb); }
+
+float gauss(float x, float width) { return exp(-x * x / (width * width)); }
 
 float3 random3(int3 cell)
 {
@@ -117,22 +120,35 @@ float4 main(p_screen I) : SV_Target
     const int frame = (int)(timers.x * 40.0) & 0xFFFF;
 
     // Distance to the edge of the picture, > 0 inside. It fills the glass of the helmet, or a circle where the helmet has none
+    // n - direction to the edge. The rest is the edge of the glass as in helmet_glass.ps, for the circle that of the gas mask
     const bool visor = kind == TACTICAL_HELMET || kind == EXOSKELETON;
     float d = CIRCLE - length(screen);
-    float2 p = screen;
+    float2 n = normalize(screen + 1e-6);
+    float width = 0.20, bend = 0.088, jump = 0.085, fade = 0.075, lines = 1.0, along = 1.0, before = 1.0;
     if (visor)
     {
         const float2 a = float2(max(abs(screen.x) + HALF_16_9 - half_width, 0.0), screen.y);
-        d = s_glass_edge.SampleLevel(smp_rtlinear, float2(((kind == TACTICAL_HELMET ? 1.0 : 2.0) + clamp(a.x / HALF_16_9, 0.5 / 480.0, 1.0 - 0.5 / 480.0)) / 3.0, a.y + 0.5), 0).x;
+        const float4 edge = s_glass_edge.SampleLevel(smp_rtlinear, float2(((kind == TACTICAL_HELMET ? 1.0 : 2.0) + clamp(a.x / HALF_16_9, 0.5 / 480.0, 1.0 - 0.5 / 480.0)) / 3.0, a.y + 0.5), 0);
+        d = edge.x;
+        n = normalize(edge.yz + 1e-6) * float2(screen.x < 0.0 ? -1.0 : 1.0, 1.0);
+        if (kind == TACTICAL_HELMET)
+            width = 0.14, bend = 0.055, jump = 0.055, lines = 0.75, along = before = sqrt(edge.w);
+        else
+            width = 0.15, bend = -0.045, jump = 0.110, fade = 0.090, lines = 1.3, along = smoothstep(0.0, 0.25, half_width - abs(screen.x + n.x * d)), before = edge.w * along; // its sides are outside of the screen
     }
-    else
-    {
-        // The lens squeezes the picture towards its edge, but never from outside of the screen
-        const float t = saturate(1.0 - d / 0.24);
-        const float2 r = abs(screen) / float2(half_width, 0.5);
-        p *= 1.0 + 0.085 * (0.35 * pow(t, 1.5) + 0.65 * pow(t, 4.0)) * (1.0 - pow(max(r.x, r.y), 6.0));
-    }
-    const float inside = visor ? smoothstep(-0.0016, 0.0016, d) * (0.5 + 0.5 * smoothstep(0.0, 0.045, d)) : smoothstep(-0.043, 0.057, d);
+
+    // The lens has the same thick edge as the glass without night vision, but inside of the picture: it is squeezed towards the rim, jumps there and comes back
+    const float e = d - (visor ? RIM : RIM + 0.03);
+    const float2 room2 = (float2(half_width, 0.5) - abs(screen)) / max(abs(n), 1e-3) * (n * screen > 0.0 ? 1.0 : 9.0);
+    const float room = 0.8 * max(min(room2.x, room2.y) - max(e, 0.0), 0.0);
+    const float t = saturate(1.0 - e / width);
+    const float limited = bend > 0.0 ? bend * room * pow(max(bend * bend * bend * bend + room * room * room * room, 1e-12), -0.25) : bend;
+    const float squeezed = before * limited * (0.35 * pow(t, 1.5) + 0.65 * pow(t, 5.0));
+    const float jumped = -along * (jump * exp(min(e, 0.0) / fade) + 0.022 * gauss(e + 0.085, 0.030));
+    float2 p = screen + n * (e > 0.0 ? squeezed : jumped);
+    const float rim_shade = 1.0 - along * lines * (0.26 * gauss(e - 0.0040, 0.0042) + 0.16 * gauss(e + 0.0070, 0.0055));
+
+    const float inside = visor ? smoothstep(-0.0016, 0.0016, d) * (0.7 + 0.3 * smoothstep(0.0, 0.03, d)) : smoothstep(-0.043, 0.057, d);
     const float outside = visor ? smoothstep(0.0016, -0.0016, d) : 1.0 - inside;
 
     // The first generation: a few lines slip aside every few seconds
@@ -168,6 +184,7 @@ float4 main(p_screen I) : SV_Target
         }
         light += sum / TAPS;
     }
+    light = lerp(light, light_at(screen + n * (e > 0.0 ? jumped : squeezed)), 0.5 * smoothstep(0.0016, 0.0, abs(e)));
 
     // Bright surroundings lower the gain
     float around = 0.0;
@@ -188,7 +205,7 @@ float4 main(p_screen I) : SV_Target
     float signal = light * gain + device.halo * (1.0 - exp(-1.8 * halo));
     signal += 0.25 * device.halo * (1.0 - exp(-0.12 * max(glow_at(-0.85 * p) * gain - 2.5, 0.0))) * smoothstep(0.16, 0.02, d);
 
-    float bright = pow(1.0 - exp(-signal), device.contrast);
+    float bright = pow(1.0 - exp(-signal), device.contrast) * rim_shade;
     bright += device.noise * grain(p, device.grain, frame) * (1.0 - 0.6 * bright);
     bright += spark(p, device.sparks, frame / 2);
     if (device.lines > 0.0)
@@ -199,6 +216,7 @@ float4 main(p_screen I) : SV_Target
 
     // Beyond the picture there is the ordinary view, darker, with the shine of the picture on the edge of the glass
     const float3 image = s_image.Load(int3(I.hpos.xy, 0)).rgb;
-    const float3 shine = ramp(index, pow(1.0 - exp(-around * gain), device.contrast)) * started * outside * (visor ? 0.55 * exp(min(d, 0.0) / 0.012) : 0.10 * exp(-pow((d + 0.030) / 0.010, 2.0)));
-    return float4(lerp(image, picture + image * outside * (visor ? 0.50 : 0.22) + shine, saturate(4.0 * nv_setup.y)), 1.0);
+    const float on_edge = visor ? kind == TACTICAL_HELMET && screen.y > 0.0 ? 0.0 : 0.55 * exp(min(d, 0.0) / 0.012) : 0.10 * exp(-pow((d + 0.030) / 0.010, 2.0)); // none on the nose of the tactical helmet
+    const float3 shine = ramp(index, pow(1.0 - exp(-around * gain), device.contrast)) * started * outside * on_edge;
+    return float4(lerp(image, picture + image * outside * (visor ? 0.35 : 0.154) + shine, saturate(4.0 * nv_setup.y)), 1.0);
 }
