@@ -1,4 +1,5 @@
 #include "mini_test.h"
+#include "../ogsr_engine/Include/level_preview.h"
 
 #include "../ogsr_engine/Include/level_equipment.h"
 #include "../ogsr_engine/Include/level_hands.h"
@@ -31,8 +32,8 @@
 //  - level_hands::validate(view) required on active path
 //  - level_skin::validate(equipment) for immutable mesh rules
 //  - equipment.draws and equipmentBindings equal lengths, empty active legal
-//  - per-draw: object==1, shared nonzero lifetime, influences==1,
-//    binding.mode == Mode::Hud, binding validated with hands=true, rehash=false
+//  - per-draw: object==1, shared nonzero lifetime, material-specific validation
+// OGSR equipment regressions by GPT-6.3 Astra (Codex).
 // No names, counts, hardcoded IDs. No producer/GPU changes.
 // Author: Nemotron 3 Ultra (NVIDIA, T3 Code)
 
@@ -577,7 +578,7 @@ TEST(LevelEquipment, PerDrawSharedNonzeroLifetime)
     CHECK_INVALID(v, "equipment_lifetime_mismatch");
 }
 
-TEST(LevelEquipment, PerDrawInfluencesMustBeOne)
+TEST(LevelEquipment, TwoWeightsRequireAnOrdinaryModelMaterial)
 {
     level_view::View v = MakeBaseView(5u);
     v.equipment.active = true;
@@ -603,6 +604,12 @@ TEST(LevelEquipment, PerDrawInfluencesMustBeOne)
     v.equipment.draws.push_back(MakeEquipmentDraw(7u, mesh, 2u, 1.0f));
     v.equipmentBindings.push_back(MakeHudBinding(3));
     CHECK_INVALID(v, "equipment_influences_not_one");
+    auto& binding = v.equipmentBindings[0];
+    binding.mode = Mode::Classic;
+    binding.parallax = 0.02f;
+    CHECK_INVALID(v, "equipment_binding_invalid");
+    binding.images[2] = MakeImage();
+    CHECK_VALID(v);
     // Null geometry - caught by stream validation
     v.equipment.draws.clear();
     v.equipmentBindings.clear();
@@ -621,10 +628,9 @@ TEST(LevelEquipment, PerDrawBindingValidatedAsHudHandsTrueRehashFalse)
     v.equipment.generation = 5u;
     v.equipment.draws.push_back(MakeEquipmentDraw(7u, mesh, 1u, 1.0f));
     Binding b = MakeHudBinding(3);
-    // Wrong mode
-    b.mode = Mode::Flat;
+    b.mode = Mode::Aref;
     v.equipmentBindings.push_back(b);
-    CHECK_INVALID(v, "equipment_binding_mode_not_hud");
+    CHECK_INVALID(v, "equipment_binding_mode_unsupported");
     // Wrong hands flag
     b = MakeHudBinding(3);
     b.mode = Mode::Hud;
@@ -719,6 +725,81 @@ TEST(LevelEquipment, MultipleDrawsWithSharedGeometryAndLifetime)
     v.equipment.draws[1].child = 1u;
     v.equipmentBindings.push_back(MakeHudBinding(3));
     CHECK_VALID(v);
+}
+
+// Interactive pass isolation by GPT-6.3 Astra (Codex).
+TEST(LevelEquipment, PreviewRecognizesOnlyTheSupportedPairs)
+{
+    using level_preview::equipmentShaderIssue;
+    constexpr auto rigid = "deffer_model_hud_bump-hq_0";
+    constexpr auto skin = "deffer_model_hud_bump-hq_1";
+    constexpr auto pixel = "deffer_base_hud_bump-hq";
+    CHECK(!equipmentShaderIssue(rigid, pixel, true, false, false));
+    CHECK(!equipmentShaderIssue(skin, pixel, false, false, false));
+    const auto checkReason = [](const char* reason, const char* expected) {
+        CHECK(reason && std::strcmp(reason, expected) == 0);
+    };
+    checkReason(equipmentShaderIssue(rigid, "different", true, false, false), "equipment_ps_unsupported");
+    checkReason(equipmentShaderIssue(skin, pixel, true, false, false), "equipment_vs_unsupported");
+    checkReason(equipmentShaderIssue(rigid, pixel, false, false, false), "equipment_vs_unsupported");
+    checkReason(equipmentShaderIssue(rigid, pixel, true, true, false), "equipment_tess_unsupported");
+    checkReason(equipmentShaderIssue(skin, pixel, false, false, true), "equipment_tess_unsupported");
+    CHECK(!level_preview::canOmit(false, level_preview::Issue::Shader));
+    CHECK(!level_preview::canOmit(false, level_preview::Issue::PassLayout));
+}
+
+TEST(LevelEquipment, OgsrMaterialPairsMatchTheRealSkinLayout)
+{
+    using level_preview::equipmentShaderIssue;
+    constexpr auto flat = "deffer_base_flat";
+    constexpr auto bump = "deffer_base_bump-hq";
+    CHECK(!equipmentShaderIssue("deffer_model_flat_0", flat, true, false, false));
+    CHECK(!equipmentShaderIssue("deffer_model_bump-hq_1", bump, false, false, false, 1));
+    CHECK(!equipmentShaderIssue("deffer_model_bump-hq_2", bump, false, false, false, 2));
+    CHECK(equipmentShaderIssue("deffer_model_bump-hq_2", bump, false, false, false, 1));
+    CHECK(equipmentShaderIssue("deffer_model_flat_0", bump, true, false, false));
+    CHECK(equipmentShaderIssue("deffer_model_flat_0", flat, true, true, false));
+    CHECK(equipmentShaderIssue("deffer_model_flat_0", flat, false, false, false, 0));
+    CHECK(equipmentShaderIssue("deffer_model_flat_5", flat, false, false, false, 5));
+    CHECK(equipmentShaderIssue("deffer_model_hud_bump-hq_2", "deffer_base_hud_bump-hq", false, false, false, 2));
+}
+
+TEST(LevelEquipment, OgsrFlatUsesOnlyTheBaseTexture)
+{
+    auto v = MakeBaseView(5u);
+    v.equipment.active = true;
+    v.equipment.generation = 5u;
+    v.equipment.draws.push_back(MakeEquipmentDraw(7u, MakeEquipmentMesh(), 1u, 1.0f));
+    auto b = MakeHudBinding(3);
+    b.mode = Mode::Flat;
+    v.equipmentBindings.push_back(b);
+    CHECK_INVALID(v, "equipment_binding_invalid");
+    v.equipmentBindings[0].images[1].reset();
+    CHECK_VALID(v);
+}
+
+TEST(LevelEquipment, PreviewKeepsValidSiblingsAndBindingOrder)
+{
+    auto v = MakeBaseView(5u);
+    v.equipment.active = true;
+    v.equipment.generation = 5u;
+    const auto mesh = MakeEquipmentMesh();
+    for (uint32_t child = 0; child < 3; ++child)
+    {
+        const auto* ps = child == 1 ? "unrecognized" : "deffer_base_hud_bump-hq";
+        if (level_preview::equipmentShaderIssue("deffer_model_hud_bump-hq_0", ps, true, false, false) &&
+            level_preview::canOmit(true, level_preview::Issue::Shader))
+            continue;
+        auto draw = MakeEquipmentDraw(7u, mesh, 1u, static_cast<float>(child));
+        draw.child = child;
+        v.equipment.draws.push_back(draw);
+        v.equipmentBindings.push_back(MakeHudBinding(3));
+    }
+    CHECK_VALID(v);
+    CHECK(v.equipment.draws.size() == 2 && v.equipmentBindings.size() == 2);
+    CHECK(v.equipment.draws.at(0).child == 0 && v.equipment.draws.at(1).child == 2);
+    v.equipmentBindings.pop_back();
+    CHECK_INVALID(v, "equipment_draws_bindings_length_mismatch");
 }
 
 TEST(LevelEquipment, ConstantValues)

@@ -219,6 +219,12 @@ public:
                 view.staticGloss[draw.ordinal];
             const std::size_t glossImageCount =
                 level_texture::instance().names.size();
+            // The HQ terrain pass must never shade the base as its own blend mask.
+            // A valid gloss table alone does not prove a surface binding (GPT-6.3 Astra).
+            if (gloss.mode == level_gloss::Mode::Terrain &&
+                (binding->kind != level_surface::Kind::Terrain ||
+                 binding->images[1] == binding->images[0] || binding->scale != gloss.scale))
+                return E_INVALIDARG;
             if (!level_gloss::validateDetail(gloss, glossImageCount))
                 return E_INVALIDARG;
             // Static parallax (N7 M1 static parallax v1): validateParallax

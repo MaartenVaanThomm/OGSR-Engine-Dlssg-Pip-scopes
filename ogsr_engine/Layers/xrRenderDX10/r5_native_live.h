@@ -634,7 +634,7 @@ public:
             count += slot.targets[1].localCapture.count();
         }
         // N7 local (L): the one shared depth array, counted once.
-        count += local_.count();
+        count += local_.count() + largeLocal_.count();
         // N7 M2 models (L): one shared shadow-model cache, counted once.
         count += shadow_.modelCount();
         // N7 M1 deferred animated models (L): owned geometry plus image
@@ -978,19 +978,8 @@ private:
 
     static bool equipmentGate(const level_view::View& view)
     {
-        if (!level_equipment::validate(view) ||
-            view.equipment.active !=
-                (view.wallmarks.active && !view.pip))
-        {
-            return false;
-        }
-        for (const level_model_surface::Binding& binding :
-            view.equipmentBindings)
-        {
-            if (binding.mode != level_model_surface::Mode::Hud)
-                return false;
-        }
-        return true;
+        // The shared validator checks both activity and every material/mesh pair.
+        return level_equipment::validate(view);
     }
 
     HRESULT recordFrame(ID3D12Device* device, ID3D12GraphicsCommandList* list,
@@ -1423,7 +1412,9 @@ private:
                 target.localIssued.clear();
                 if (view.local.active && !view.local.volumes.empty())
                 {
-                    const HRESULT localHr = local_.ensure(device);
+                    if (sampled && view.local.sizes != level_local::Sizes{})
+                        return E_INVALIDARG;
+                    const HRESULT localHr = localTargets(view.local).ensure(device, view.local.sizes.array);
                     if (FAILED(localHr))
                         return localHr;
                     const HRESULT localCaptureHr =
@@ -1470,7 +1461,7 @@ private:
             if (view.shadows.active)
             {
                 const HRESULT shadowHr = target.shadowTargets.ensure(device,
-                    sampled);
+                    sampled, view.shadows.sizes);
                 if (FAILED(shadowHr))
                     return shadowHr;
             }
@@ -2518,6 +2509,7 @@ private:
             {
                 return E_OUTOFMEMORY;
             }
+            LocalTargets& maps = localTargets(view.local);
             const bool localSampled = !view.directory.empty();
             for (std::size_t volume = 0;
                 volume < view.local.volumes.size(); ++volume)
@@ -2545,7 +2537,7 @@ private:
                 LocalIssuedVolume& receipts = target.localIssued[volume];
                 const HRESULT localHr = shadow_.recordLocal(device, list,
                     view.local.generation, view.shadows.wind, entry.graph,
-                    entry.edge, local_.dsv(static_cast<UINT>(volume)),
+                    entry.edge, maps.dsv(static_cast<UINT>(volume)),
                     localSampled, receipts.statics, arena, receipts.trees,
                     models_, receipts.models);
                 if (FAILED(localHr))
@@ -2561,12 +2553,12 @@ private:
                 D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             if (localSampled)
             {
-                const HRESULT captureHr = local_.capture(list, view.local,
+                const HRESULT captureHr = maps.capture(list, view.local,
                     target.localCapture);
                 if (FAILED(captureHr))
                     return captureHr;
             }
-            localDepth = local_.texture();
+            localDepth = maps.texture();
         }
 
         // N7 M4 particles: stage every stream image (including Phase 3)
@@ -3173,7 +3165,7 @@ private:
                         if (FAILED(sunHr))
                             return sunHr;
                         const UINT64 edge =
-                            static_cast<UINT64>(ShadowTargets::edge(cascade));
+                            static_cast<UINT64>(starget.shadowTargets.mapEdge(cascade));
                         const UINT64 sunExpect = edge * edge * 4ull;
                         if (edge == 0 || sunExpect == 0 ||
                             static_cast<UINT64>(sunBytes.size()) != sunExpect)
@@ -4602,6 +4594,7 @@ private:
         // N7 local (L): the one shared depth array, idle-owned like the
         // per-target captures above.
         local_.reset();
+        largeLocal_.reset();
     }
 
     HRESULT poison(HRESULT hr)
@@ -4637,7 +4630,13 @@ private:
     // N7 local (L): one shared depth array for all views and slots (one
     // direct queue). Pinned device until idle drain/reset; never
     // released on failure.
-    LocalTargets local_;
+    // Presets can change while older slots still reference the shared DSVs.
+    // Allocate each size lazily and retain it until the existing idle drain.
+    LocalTargets& localTargets(const level_local::Stream& stream) noexcept
+    {
+        return stream.sizes.array == level_local::kPreviewMaxEdge ? largeLocal_ : local_;
+    }
+    LocalTargets local_, largeLocal_;
     // N7 M1 deferred animated models (L): one resident cache for the
     // whole frame, staged once per display frame per slot above. Pinned
     // device/generation until idle drain/reset; never released on failure.

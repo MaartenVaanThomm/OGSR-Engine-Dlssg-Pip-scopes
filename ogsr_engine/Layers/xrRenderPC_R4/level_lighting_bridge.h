@@ -125,8 +125,10 @@
 #include <vector>
 
 #include <shellapi.h>
+#include "level_interactive.h"
 
 #include "../../Include/level_lighting.h"
+#include "../../Include/level_preview_lights.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_view.h"
 #include "../../xrGame/ImmersionReplay.h"
@@ -470,7 +472,7 @@ inline bool beginLightView(uint32_t dev, bool pip, bool nativeSite)
         fail("duplicate_light_view");
         return false;
     }
-    if (!ImmersionReplay::ReferenceActive())
+    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
     {
         fail("reference_inactive");
         return false;
@@ -529,11 +531,30 @@ inline bool isIdentityProjection(const Fmatrix& m)
         m._41 == 0.0f && m._42 == 0.0f && m._43 == 0.0f && m._44 == 1.0f;
 }
 
+// Only the renderer needs a view identifier. Precache and the initial
+// identity camera keep the existing loading path, with no sun or FX packets.
+inline int renderFrameIndex()
+{
+    if (!level_interactive::enabled())
+        return ImmersionReplay::PlayFrameIndex();
+    if (Device.dwPrecacheFrame || isIdentityProjection(Device.mProject))
+        return -1;
+    return static_cast<int>(Device.dwFrame & 0x7fffffffu);
+}
+
 // Pure-rotation VP tail of the boot case, matching the verifier's numeric
 // check of the LEVELIVE viewProjection words [3,7,11,15].
 inline bool affineVpTail(const float vp[16])
 {
     return vp[3] == 0.0f && vp[7] == 0.0f && vp[11] == 0.0f && vp[15] == 1.0f;
+}
+
+// Interactive shadow budget by GPT-6.3 Astra (Codex). Use exactly the
+// same boundary for local map allocation and the lighting packet.
+inline bool shadowPrefix(const light_Package& sorted, size_t& keep)
+{
+    return level_preview_lights::shadowPrefix(sorted.v_shadowed, level_interactive::enabled(),
+        level_local::kMaxVolumes, IRender_Light::OMNIPART, IRender_Light::SPOT, keep);
 }
 
 // Captures this view's lighting input into view.lighting, before any
@@ -570,7 +591,7 @@ inline bool prepare(
     s.viewOpen = false;
     s.bootView = false;
     s.viewGen = 0;
-    if (!ImmersionReplay::ReferenceActive())
+    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
     {
         fail("reference_inactive");
         return false;
@@ -687,13 +708,19 @@ inline bool prepare(
         fail("light_count_limit");
         return false;
     }
+    size_t keep = 0;
+    if (!shadowPrefix(sorted, keep))
+    {
+        fail("invalid_shadow_group");
+        return false;
+    }
     stream.lights.reserve(total);
 
     // One candidate per package entry, exact R4 source formulae (accum_point
     // for Point, accum_spot for Spot/OmniFace). Fails closed on a null entry
     // or a type that cannot appear in its vector.
     bool ok = true;
-    auto appendLight = [&](light* L, level_lighting::Kind kind, uint32_t shadow) {
+    auto appendLight = [&](light* L, level_lighting::Kind kind, uint32_t shadow, bool fromCube = false) {
         if (!ok)
             return;
         if (!L)
@@ -702,9 +729,9 @@ inline bool prepare(
             ok = false;
             return;
         }
-        const uint32_t expected = kind == level_lighting::Kind::Point
+        const uint32_t expected = !fromCube && kind == level_lighting::Kind::Point
             ? static_cast<uint32_t>(IRender_Light::POINT)
-            : kind == level_lighting::Kind::OmniFace
+            : fromCube || kind == level_lighting::Kind::OmniFace
                 ? static_cast<uint32_t>(IRender_Light::OMNIPART)
                 : static_cast<uint32_t>(IRender_Light::SPOT);
         if (static_cast<uint32_t>(L->flags.type) != expected)
@@ -753,8 +780,9 @@ inline bool prepare(
     // v_shadowed first: all six OmniFace entries of a shadowed point light
     // and every shadowed SPOT, then v_point, then v_spot - the frozen group
     // order the stable per-group range sort already produced.
-    for (light* L : sorted.v_shadowed)
+    for (size_t index = 0; index < keep; ++index)
     {
+        light* L = sorted.v_shadowed[index];
         if (!L)
         {
             fail("null_light");
@@ -787,6 +815,12 @@ inline bool prepare(
             if (!ok)
                 break;
         }
+    if (ok && !level_preview_lights::appendOverflow(sorted.v_shadowed, keep,
+            IRender_Light::OMNIPART, stream, appendLight))
+    {
+        fail("invalid_direct_light_tail");
+        return false;
+    }
     if (!ok)
         return false;
 

@@ -65,7 +65,7 @@ cycles plus one shutdown:
   no unknown subcommands of those prefixes.
 
 Usage:
-    python level_life.py --log FILE --cycles N [--resizes WxH,WxH] [--gloss | --detail | --parallax | --wind | --local] [--output REPORT.json]
+    python level_life.py --log FILE --cycles N [--resizes WxH,WxH] [--gloss | --detail | --parallax | --wind | --local | --ogsr | --ogsr-local] [--output REPORT.json]
 
 Exit codes: 0 = pass, 1 = validation failed, 2 = bad caller input
 (missing/unreadable log, argparse error). The JSON report is printed to
@@ -401,7 +401,12 @@ def check_lifecycle_sequence(
 
 def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
              gloss: bool = False, detail: bool = False, parallax: bool = False, wind: bool = False,
-             local: bool = False) -> dict[str, Any]:
+             local: bool = False, ogsr_local: bool = False, ogsr: bool = False) -> dict[str, Any]:
+    profile = next(name for name, enabled in (
+        ("ogsr-local", ogsr_local), ("ogsr", ogsr), ("local", local),
+        ("wind", wind), ("parallax", parallax), ("detail", detail),
+        ("gloss", gloss), ("default", True)) if enabled)
+    local = local or ogsr_local
     errors = run.errors
     report: dict[str, Any] = {
         "tool": TOOL,
@@ -412,7 +417,7 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
         "parallax": parallax,
         "wind": wind,
         "local": local,
-        "profile": "local" if local else ("wind" if wind else ("parallax" if parallax else ("detail" if detail else ("gloss" if gloss else "default")))),
+        "profile": profile,
         "status": "pass",
         "errors": errors,
         "cycles_detail": [],
@@ -632,7 +637,13 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
             # --detail the detail cordon, --parallax the parallax cordon,
             # --wind the wind cordon, --local the exact wind inventory,
             # the default the N5 cordon. No auto-detection.
-            if local:
+            exp_buffers, exp_geometry = CORDON_BUFFERS, CORDON_GEO_BYTES
+            if ogsr or ogsr_local:
+                # OGSR-only l01_escape, fixed independently of the GA inventory.
+                # GPT-6.3 Astra (Codex), December 2026.
+                exp_buffers, exp_geometry = 41, 70026386
+                exp_textures, exp_tex_bytes = (666, 318425772) if ogsr_local else (312, 98682496)
+            elif local:
                 exp_textures, exp_tex_bytes = LOCAL_TEXTURES, LOCAL_TEX_BYTES
             elif wind:
                 exp_textures, exp_tex_bytes = WIND_TEXTURES, WIND_TEX_BYTES
@@ -645,7 +656,7 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
             else:
                 exp_textures, exp_tex_bytes = CORDON_TEXTURES, CORDON_TEX_BYTES
             if (v["buffers"], v["geoBytes"], v["textures"], v["texBytes"], v["heaps"]) != (
-                CORDON_BUFFERS, CORDON_GEO_BYTES, exp_textures,
+                exp_buffers, exp_geometry, exp_textures,
                 exp_tex_bytes, CORDON_HEAPS,
             ):
                 fail(
@@ -772,6 +783,10 @@ def main(argv=None) -> int:
                          help="require the parallax cordon on active load/resize rows (textures=1035, texBytes=821343872) instead of the default N5 cordon")
     profile.add_argument("--wind", action="store_true",
                          help="require the wind cordon on active load/resize rows (textures=1036, texBytes=821693396) instead of the default N5 cordon")
+    profile.add_argument("--ogsr", action="store_true",
+                         help="OGSR-only Cordon geometry and texture inventory for N5 atmosphere")
+    profile.add_argument("--ogsr-local", action="store_true",
+                         help="OGSR-only Cordon geometry and texture inventory with the local-light gates")
     profile.add_argument("--local", action="store_true",
                          help="require the exact wind texture/byte inventory with the 16 MiB arena bound on active load/resize rows (textures=1036, texBytes=821693396) plus at least one well-formed LEVELLOCAL dev play main|pip n cookieHash line instead of the default N5 cordon")
     parser.add_argument("--output", help="also write the JSON report to this path")
@@ -797,7 +812,7 @@ def main(argv=None) -> int:
     run = parse_log(lines)
     report = validate(run, args.cycles, resizes, gloss=args.gloss,
                       detail=args.detail, parallax=args.parallax, wind=args.wind,
-                      local=args.local)
+                      local=args.local, ogsr_local=args.ogsr_local, ogsr=args.ogsr)
     report["log"] = str(log_path)
     data = report
     if args.output:

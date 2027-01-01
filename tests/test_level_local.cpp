@@ -551,6 +551,32 @@ TEST(LevelLocal, EdgeBounds)
     }
 }
 
+// Interactive preset coverage by GPT-6.3 Astra (Codex).
+TEST(LevelLocal, PreviewTileBounds)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = BaseLighting();
+    s.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+    for (uint32_t edge : {256u, 512u, 2048u})
+    {
+        auto local = ActiveStream(s, {1.047f}, edge);
+        local.cookie = MakeCookie();
+        CHECK(!Valid(local, s, cat));
+        local.sizes = {3072, 2048, 256};
+        CHECK(Valid(local, s, cat));
+        local.sizes.array = 1536;
+        CHECK(Valid(local, s, cat) == (edge <= 1536));
+        local.sizes.array = 4096;
+        CHECK(!Valid(local, s, cat));
+        local.sizes = {0, 2048, 256};
+        CHECK(!Valid(local, s, cat));
+    }
+    level_local::Stream empty{};
+    empty.sizes = {2048, 1536, 256};
+    CHECK(!Valid(empty, s, cat));
+}
+
 TEST(LevelLocal, CookieInvalid)
 {
     level_catalog::Catalog cat;

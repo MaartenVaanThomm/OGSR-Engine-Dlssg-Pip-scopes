@@ -73,6 +73,7 @@
 #include <vector>
 
 #include "../../Include/level_local.h"
+#include "level_interactive.h"
 #include "../xrRender/light_package.h"
 #include "../xrRender/r__dsgraph_structure.h"
 #include "level_lighting_bridge.h"
@@ -158,7 +159,7 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
     L->optimize_smap_size();
 
     const uint32_t edge = L->X.S.size;
-    if (edge < level_local::kMinEdge || edge > level_local::kMaxEdge)
+    if (!stream.sizes.accepts(edge))
     {
         char edgeText[16]{};
         std::snprintf(edgeText, sizeof(edgeText), "%u", edge);
@@ -319,7 +320,7 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
     // Shadow maps camera view to the standalone tile: atlas placement is 1px
     // (pos 0) and the size is this light's edge, so
     // view_dim=(edge-2)/edge and view_sx=view_sy=1/edge with the .5/edge
-    // texel shift. Lmap keeps the R4 .5/3072 atlas shift. All words memcpy.
+    // texel shift. Lmap keeps the R4 half-texel atlas shift. All words memcpy.
     Fmatrix m_Shadow, m_Lmap;
     {
         const float depthScale = ps_r2_ls_depth_scale;
@@ -407,7 +408,14 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
     {
         // Pinned R4 accumulation settings: the runtime values the receivers
         // below are computed from, fail-closed on any deviation.
-        if (RImplementation.o.lights_smapsize != level_local::kAtlasSize)
+        if (level_interactive::enabled())
+        {
+            out.local.sizes.atlas = RImplementation.o.lights_smapsize;
+            out.local.sizes.minimum = level_local::kPreviewMinEdge;
+            if (ps_ssfx_shadows.y > static_cast<float>(level_local::kMaxEdge))
+                out.local.sizes.array = level_local::kPreviewMaxEdge;
+        }
+        if (!out.local.sizes.valid() || RImplementation.o.lights_smapsize != out.local.sizes.atlas)
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "smapsize_unpinned");
             return;
@@ -449,6 +457,20 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
         // quality 0 are already pinned by the sun arm.)
         light_Package sorted = renderer.Lights.package;
         sorted.sort();
+        // Preview overflow by GPT-6.3 Astra (Codex). Only trim this copy.
+        // The lighting producer still emits the excess direct lights.
+        size_t keep = 0;
+        if (!level_lighting_bridge::shadowPrefix(sorted, keep))
+        {
+            rejectRow(dev, play, pip, detail::kNoVolume, "invalid_shadow_group");
+            return;
+        }
+        if (keep < sorted.v_shadowed.size())
+        {
+            Msg("N7LIGHTBUDGET %u %s requested=%u kept=%u", dev, pip ? "pip" : "main",
+                static_cast<unsigned>(sorted.v_shadowed.size()), static_cast<unsigned>(keep));
+            sorted.v_shadowed.resize(keep);
+        }
         if (sorted.v_shadowed.size() > level_local::kMaxVolumes)
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "volume_count_limit");

@@ -79,6 +79,7 @@
 
 #include "level_catalog.h"
 #include "level_shadow_model.h"
+#include "level_shadow_sizes.h"
 
 namespace level_shadow {
 
@@ -139,6 +140,7 @@ struct Stream {
     uint32_t generation = 0;
     Cascade cascades[3]{};
     Wind wind{};
+    SunSizes sizes{};
 };
 
 constexpr float kCascadeSpans[3] = {25.f, 60.f, 160.f};
@@ -662,8 +664,10 @@ namespace detail {
 // rules here, then delegates the draw graph to validateDraws().
 inline bool validateStream(const Stream& s, const level_catalog::Catalog& cat, uint32_t imageCount,
                            bool inspectModels) noexcept {
+    if (!s.sizes.valid())
+        return false;
     if (!s.active) {
-        if (s.generation != 0 || !isDefaultWind(s.wind))
+        if (s.sizes != SunSizes{} || s.generation != 0 || !isDefaultWind(s.wind))
             return false;
         for (const Cascade& c : s.cascades) {
             if (c.treeBatches != 0 || c.treeInstances != 0 || c.dynamic != 0 || !c.statics.empty() ||

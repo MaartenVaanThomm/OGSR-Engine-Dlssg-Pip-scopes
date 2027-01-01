@@ -24,6 +24,8 @@
 #include "r5_scene.h"
 
 #include <windows.h>
+#include "../xrRenderPC_R4/level_interactive.h"
+#include "r5_preview_label.h"
 #include <limits>
 #include <vector>
 
@@ -81,6 +83,7 @@ struct State
     // N6 M4 UI pass (A): flat HUD/menu overlay rendered onto the swap-chain
     // output after the world copy or blank clear, on native no-import only.
     native::NativeUi levelUi;
+    PreviewLabel previewLabel;
     native::TextureUpload levelTextures;
     // N1m3 pipe: one tiny offscreen draw per hybrid frame sampling the
     // M2 epoch texture; one PSO cache retained across resize epochs.
@@ -1013,6 +1016,14 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             D3D12_RESOURCE_STATE_COMMON);
         g.list->ResourceBarrier(1, &release);
     }
+    if (useNative && level_interactive::enabled() && g.previewLabel.prepare(g.device12.Get(), output.Get()))
+    {
+        const auto dest = Transition(output.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST);
+        g.list->ResourceBarrier(1, &dest);
+        g.previewLabel.draw(g.list.Get(), output.Get());
+        const auto restore = Transition(output.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        g.list->ResourceBarrier(1, &restore);
+    }
     const D3D12_RESOURCE_BARRIER toPresent = Transition(output.Get(),
         D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     g.list->ResourceBarrier(1, &toPresent);
@@ -1212,6 +1223,7 @@ HRESULT drain()
         hr = g.levelUi.drain();
         if (FAILED(hr))
             return hr;
+        g.previewLabel = {};
     }
 
     // Reset the frame list/allocators while the GPU is known idle so the
@@ -1315,6 +1327,7 @@ void destroy()
         g.levelLive.reset();
     g.draw.reset();
     g.probe.reset();
+    g.previewLabel = {};
     g.levelUi.reset();
     g.native.release();
     g.nativeActive = false;

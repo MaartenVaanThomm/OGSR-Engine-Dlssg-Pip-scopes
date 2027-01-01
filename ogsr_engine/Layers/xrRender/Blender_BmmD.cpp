@@ -6,6 +6,7 @@
 
 #include "uber_deffer.h"
 #include "blender_BmmD.h"
+#include "../xrRenderPC_R4/level_interactive.h"
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -101,7 +102,10 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
         string256 mask;
         strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_mask");
 
-        uber_deffer(C, true, "terrain", "terrain_high", false, oT2_Name[0] ? oT2_Name : 0);
+        // GPT-6.3 Astra (Codex). Native interactive harvest reads pass zero.
+        // Finish it below, once all terrain channels and state are bound.
+        // Preserve the original two-pass graph for R4 and reference runs.
+        uber_deffer(C, true, "terrain", "terrain_high", false, oT2_Name[0] ? oT2_Name : nullptr, level_interactive::enabled());
 
         C.r_dx10Texture("s_mask", mask);
         C.r_dx10Texture("s_dt_r", oR_Name);
@@ -136,7 +140,13 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
         break;
     case SE_R2_SHADOW: // smap
     case SE_R2_SHADOW_LIGHTS:
-        C.r_Pass("shadow_direct_terrain", "shadow_direct_base", FALSE, TRUE, TRUE, FALSE);
+        // The R4 terrain VS lowers the caster by 0.1 to compensate for its
+        // parallax depth output. Native N7 uses the original mesh depth for
+        // the receiver, so use that same depth for sun and local casters.
+        if (level_interactive::enabled())
+            C.r_Pass("shadow_direct_base", "dumb", FALSE, TRUE, TRUE, FALSE);
+        else
+            C.r_Pass("shadow_direct_terrain", "shadow_direct_base", FALSE, TRUE, TRUE, FALSE);
         C.r_dx10Texture("s_base", C.L_textures[0]);
         C.r_dx10Sampler("smp_base");
         C.r_dx10Sampler("smp_linear");

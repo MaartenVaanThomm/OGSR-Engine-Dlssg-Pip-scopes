@@ -6,7 +6,7 @@
 
 ## Delivery contract
 
-Load the existing OGSR GA save on Cordon (`l01_escape`) through normal engine startup. The player must be able to walk, turn, enter a building, see moving actors, use the HUD and switch into and out of PiP. The engine must simulate the level and render the complete agreed profile on D3D12. **Phase N8 completes delivery.** R4 stays selectable and remains the default.
+For [future R5 tests](../CLAUDE.md#r5-test-installations), start Cordon (`l01_escape`) through normal engine startup on OGSR alone. Use a separate OGSR + GA run for the scope and PiP checks. Report both configurations separately. The player must be able to walk, turn, enter a building, see moving actors, use the HUD and switch into and out of PiP. The engine must simulate the level and render the complete agreed profile on D3D12. **Phase N8 completes delivery.** R4 stays selectable and remains the default.
 
 | Phase | What the player sees | What it proves |
 | --- | --- | --- |

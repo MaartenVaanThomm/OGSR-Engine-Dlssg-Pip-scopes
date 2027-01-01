@@ -43,6 +43,18 @@ public:
 
     const char* GetLoadedName() const override { return loadedName.c_str(); }
 
+    // Native UI captures the actual bound frame, including a cached bind.
+    // Keep GetName() as the logical texture identity. By GPT-6.3 Astra (Codex).
+    const char* GetUiImageName() const
+    {
+        if (m_seqSRView.empty())
+            return GetName();
+        for (const auto& frame : m_seqSRView)
+            if (frame.view && frame.view == m_pSRView)
+                return frame.name.c_str();
+        return nullptr;
+    }
+
     void Preload();
     void Preload(const char* Name);
 
@@ -126,7 +138,12 @@ private:
     xr_vector<ID3DShaderResourceView*> srv_per_slice;
 
     // Sequence view data
-    xr_vector<ID3DShaderResourceView*> m_seqSRView;
+    struct SequenceView
+    {
+        ID3DShaderResourceView* view{};
+        shared_str name;
+    };
+    xr_vector<SequenceView> m_seqSRView;
 
     shared_str loadedName;
 

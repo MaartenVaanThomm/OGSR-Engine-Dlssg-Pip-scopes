@@ -97,6 +97,9 @@ public:
     CResourceManager() : bDeferredLoad(TRUE) {}
     ~CResourceManager();
 
+    // Serialize a loaded shader family into caller-owned memory without exporting files.
+    bool DescribeBlender(LPCSTR name, CInifile& ini) const;
+    bool IsTerrainBlender(LPCSTR name) const;
     void _GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps);
     void _DumpMemoryUsage();
 

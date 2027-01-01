@@ -1,4 +1,6 @@
 #pragma once
+// Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
+// below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 emissive CPU producer (D). Included from R4 translation units after
 // stdafx.h / r4.h only: by r4_R_render.cpp right after the forward harvest.
 // Never include from a backend header.
@@ -59,6 +61,7 @@
 #include "../xrRender/r__dsgraph_structure.h"
 #include "level_lighting_bridge.h"
 #include "level_live_bridge.h"
+#include "level_preview_bridge.h"
 #include "level_model_images.h"
 #include "level_shadow_bridge.h"
 #include "level_shadow_model_bridge.h"
@@ -94,6 +97,8 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     // null, failed-cast and 0xFFFF ids, rejected fail-closed below.
     const uint32_t object = level_shadow_bridge::detail::shadowObjectId(item.pObject);
     auto reject = [&](const char* vsn, const char* psn, const char* reason) {
+        if (level_preview::omit(level_preview::Issue::DrawInput, "emissive", reason, vsn, psn))
+            return false;
         Msg("LEVELEMITREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
             vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", object,
             reason != nullptr ? reason : "unknown");
@@ -114,7 +119,9 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     // multi-pass element, and a second pass would change the shading.
     if (item.se->passes.size() != 1u)
     {
-        reject(nullptr, nullptr, "single_pass_required");
+        if (item.se->passes.size() < 2u ||
+            !level_preview::omit(level_preview::Issue::PassLayout, "emissive", "single_pass_required"))
+            reject(nullptr, nullptr, "single_pass_required");
         return;
     }
     const SPass* pass = item.se->passes[0]._get();
@@ -141,7 +148,8 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     const SDS* ds = pass->ds._get();
     if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
     {
-        reject(vsn, psn, "hsds_present");
+        if (!level_preview::omit(level_preview::Issue::Shader, "emissive", "hsds_present", vsn, psn))
+            reject(vsn, psn, "hsds_present");
         return;
     }
     // Actual 0/1 influence from the live skeleton: rigidSingle or exactly
@@ -170,7 +178,8 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     level_emissive::Mode mode{};
     if (!level_emissive::classify(vsn, psn, influences, mode))
     {
-        reject(vsn, psn, "unknown_pair");
+        if (!level_preview::omit(level_preview::Issue::Shader, "emissive", "unknown_pair", vsn, psn))
+            reject(vsn, psn, "unknown_pair");
         return;
     }
     level_shadow_model::Draw geometry{};
@@ -250,9 +259,9 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         failRow("emit_generation_mismatch");
         return;
     }
-    // HUD emissives have no proven portable packet yet: any submission
-    // fails closed instead of being silently dropped.
-    if (!dsgraph.mapHUDEmissive.empty())
+    // HUD draws cannot share the world projection. Preserve the world list.
+    if (!dsgraph.mapHUDEmissive.empty() &&
+        !level_preview::omit(level_preview::Issue::Projection, "emissive", "emit_hud_nonempty"))
     {
         failRow("emit_hud_nonempty");
         return;

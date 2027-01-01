@@ -29,12 +29,9 @@
 // Per-draw active rules (for each index i):
 //  - equipment.draws[i].object == 1 (separate namespace, real primary slot)
 //  - all draws share one common nonzero lifetime
-//  - equipment.draws[i].geometry->influences == 1 (rigid single represented by
-//    1W palette: one actual bone and joint0, others genuine 1W)
-//  - equipmentBindings[i].mode == level_model_surface::Mode::Hud
-//  - equipmentBindings[i] validated via
-//    level_model_surface::validateBinding(binding, true, draw.geometry->vb.size(),
-//    false) — hands=true, rehash=false
+//  - Hud uses one influence. OGSR Flat and Classic use the validated skin layout.
+//  - Binding validation follows the actual material even in the HUD viewport.
+// OGSR equipment support by GPT-6.3 Astra (Codex).
 // No names, counts, hardcoded IDs. No producer/GPU changes.
 //
 // Equipment fields by Nemotron 3 Ultra (NVIDIA, T3 Code)
@@ -52,6 +49,11 @@
 namespace level_equipment {
 
 inline constexpr uint32_t kIdBase = 0xf0000000u;
+
+inline constexpr bool supports(level_model_surface::Mode mode) noexcept {
+    using level_model_surface::Mode;
+    return mode == Mode::Hud || mode == Mode::Classic || mode == Mode::Flat;
+}
 
 inline bool validate(const level_view::View& view, std::string& error) {
     const level_skin::Stream& equipment = view.equipment;
@@ -157,25 +159,24 @@ inline bool validate(const level_view::View& view, std::string& error) {
             return false;
         }
 
-        // Rigid single: influences == 1 (1W palette, one actual bone, joint0)
+        // Rigid parts use a one-entry palette and joint zero.
         if (!draw.geometry) {
             error = "equipment_null_geometry";
             return false;
         }
-        if (draw.geometry->influences != 1u) {
+        const bool hud = binding.mode == level_model_surface::Mode::Hud;
+        if (hud && draw.geometry->influences != 1u) {
             error = "equipment_influences_not_one";
             return false;
         }
 
-        // Binding must be Mode::Hud (validateBinding with hands=true also accepts HudPN)
-        if (binding.mode != level_model_surface::Mode::Hud) {
-            error = "equipment_binding_mode_not_hud";
+        if (!supports(binding.mode)) {
+            error = "equipment_binding_mode_unsupported";
             return false;
         }
 
-        // Validate binding as Mode::Hud with hands=true, rehash=false
         const size_t replicaRows = draw.geometry->vb.size();
-        if (!level_model_surface::validateBinding(binding, true, replicaRows, false)) {
+        if (!level_model_surface::validateBinding(binding, hud, replicaRows, false)) {
             error = "equipment_binding_invalid";
             return false;
         }

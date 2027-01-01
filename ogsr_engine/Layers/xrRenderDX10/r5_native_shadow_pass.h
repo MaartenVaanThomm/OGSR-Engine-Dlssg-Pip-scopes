@@ -69,6 +69,7 @@
 #if defined(OGSR_N7_SHADOW_CONTROLS)
 #include "r5_native_shadow_control.h"
 #endif
+#include "../../Include/level_local.h"
 #include "r5_native_shadow_models.h"
 #include "r5_native_shadow_pipeline.h"
 #include "r5_native_shadow_targets.h"
@@ -211,7 +212,9 @@ public:
         for (unsigned c = 0; c < 3; ++c)
         {
             const level_shadow::Cascade& cascade = stream.cascades[c];
-            const UINT edge = ShadowTargets::edge(c);
+            const UINT edge = targets.mapEdge(c);
+            if (edge != stream.sizes.edge(c))
+                return E_INVALIDARG;
 #if defined(OGSR_N7_SHADOW_CONTROLS)
             ShadowControl* selected = sampled && control.cascade == c &&
                 control.kind != ShadowControl::Kind::None ? &control : nullptr;
@@ -261,7 +264,7 @@ public:
     // Records one independent local-light depth map into the caller's
     // dedicated DSV slice: same static/tree ordinal merge, model tail,
     // pipelines and sampled receipt semantics as one sun cascade, but
-    // with the caller-owned viewport edge (1024..1536 square) and DSV.
+    // with the caller-owned viewport edge (validated against the bound local array) and DSV.
     // No barriers, capture, target ownership, submission, reset or
     // release. The caller validates the draw graph with
     // level_shadow::validateDraws, stages every image and passes the
@@ -283,7 +286,7 @@ public:
             return E_INVALIDARG;
         if (generation == 0)
             return E_INVALIDARG;
-        if (edge < 1024u || edge > 1536u)
+        if (edge < level_local::kPreviewMinEdge || edge > level_local::kPreviewMaxEdge)
             return E_INVALIDARG;
         if (dsv.ptr == 0)
             return E_INVALIDARG;

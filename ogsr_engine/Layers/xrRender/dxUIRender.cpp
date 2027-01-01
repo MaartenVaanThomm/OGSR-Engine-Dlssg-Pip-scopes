@@ -198,7 +198,7 @@ void dxUIRender::FlushPrimitive()
             CTexture* texture = RCache.get_ActiveTexture(0);
             const u32 drawn = (PrimitiveType == ptTriList) ? primCount * 3 : primCount * 2;
             level_ui_collect::submit_ui(Device.dwWidth, Device.dwHeight, drawn,
-                texture ? texture->GetName() : nullptr, texture ? texture->get_Width() : 0,
+                texture ? texture->GetUiImageName() : nullptr, texture ? texture->get_Width() : 0,
                 texture ? texture->get_Height() : 0);
         }
     }

@@ -333,6 +333,7 @@ inline void submit_ui(std::uint32_t displayWidth, std::uint32_t displayHeight, s
         draw.image = level_ui_images::resolve(draw.name, role, atlasWidth, atlasHeight);
         if (!draw.image)
         {
+            Msg("! LEVELUI unresolved image name=%.255s size=%ux%u role=%u", draw.name.c_str(), atlasWidth, atlasHeight, static_cast<unsigned>(role));
             detail::fail("ui_image");
             return;
         }
@@ -423,6 +424,7 @@ inline void submit_font(std::uint32_t displayWidth, std::uint32_t displayHeight,
     draw.image = level_ui_images::resolve(draw.name, role, atlasWidth, atlasHeight);
     if (!draw.image)
     {
+        Msg("! LEVELUI unresolved image name=%.255s size=%ux%u role=%u", draw.name.c_str(), atlasWidth, atlasHeight, static_cast<unsigned>(role));
         detail::fail("ui_image");
         return;
     }

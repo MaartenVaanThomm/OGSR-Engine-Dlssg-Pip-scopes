@@ -1,4 +1,6 @@
 #pragma once
+// Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
+// below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 fx wallmark producer (-level_fx, exact argv switch, D). Included from
 // R4 translation units after stdafx.h / r4.h only: by r4_R_render.cpp at the
 // sun consume site. Never include from a backend header.
@@ -75,6 +77,7 @@
 #include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_gloss_loader.h"
 #include "level_live_bridge.h"
+#include "level_preview_bridge.h"
 
 namespace level_wallmark_bridge
 {
@@ -133,19 +136,20 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
         failRow("wm_generation_mismatch");
         return;
     }
+    level_preview::DrawFailure reject{"wallmark", failRow};
     if (!binding.normal.valid)
     {
-        failRow("wm_normal_ref_invalid");
+        reject("wm_normal_ref_invalid");
         return;
     }
     if (binding.type != level_wallmark::kTypeFull && binding.type != level_wallmark::kTypeProgressive)
     {
-        failRow("wm_visual_type_unsupported");
+        reject("wm_visual_type_unsupported");
         return;
     }
     if (binding.shaderId == 0)
     {
-        failRow("wm_shader_id_zero");
+        reject("wm_shader_id_zero");
         return;
     }
 
@@ -153,12 +157,12 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     // geometry: a dynamic owner or a real transform is unsupported input.
     if (item.second.pObject != nullptr)
     {
-        failRow("wm_owner_unsupported");
+        reject("wm_owner_unsupported");
         return;
     }
     if (!isIdentityMatrix(item.second.Matrix))
     {
-        failRow("wm_transform_not_identity");
+        reject("wm_transform_not_identity");
         return;
     }
 
@@ -166,35 +170,38 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     // exact wmark vertex shader + simple pixel shader pair.
     if (item.second.se == nullptr)
     {
-        failRow("wm_null_shader_element");
+        reject("wm_null_shader_element");
         return;
     }
     if (item.second.se->passes.size() != 1)
     {
-        failRow("wm_single_pass_required");
+        if (item.second.se->passes.size() < 2u ||
+            !level_preview::omit(level_preview::Issue::PassLayout, "wallmark", "wm_single_pass_required"))
+            reject("wm_single_pass_required");
         return;
     }
     const SPass* pass = item.second.se->passes[0]._get();
+    reject.pass = pass;
     if (pass == nullptr)
     {
-        failRow("wm_null_pass");
+        reject("wm_null_pass");
         return;
     }
     const SPS* ps = pass->ps._get();
     if (ps == nullptr || ps->cName.c_str() == nullptr)
     {
-        failRow("wm_pass_shader_missing");
+        reject("wm_pass_shader_missing");
         return;
     }
     const SVS* vs = pass->vs._get();
     if (vs == nullptr || vs->cName.c_str() == nullptr)
     {
-        failRow("wm_vertex_shader_missing");
+        reject("wm_vertex_shader_missing");
         return;
     }
     if (std::strcmp(vs->cName.c_str(), "wmark") != 0 || std::strcmp(ps->cName.c_str(), "simple") != 0)
     {
-        failRow("wm_pass_shader_pair_unsupported");
+        level_preview::unsupported(level_preview::Issue::Shader, "wallmark", "wm_pass_shader_pair_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     // An empty stage wrapper is fine; a real hull or domain shader is not,
@@ -202,13 +209,13 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     const SHS* hs = pass->hs._get();
     if (hs != nullptr && hs->sh != nullptr)
     {
-        failRow("wm_hull_shader_unsupported");
+        level_preview::unsupported(level_preview::Issue::Shader, "wallmark", "wm_hull_shader_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     const SDS* ds = pass->ds._get();
     if (ds != nullptr && ds->sh != nullptr)
     {
-        failRow("wm_domain_shader_unsupported");
+        level_preview::unsupported(level_preview::Issue::Shader, "wallmark", "wm_domain_shader_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
 
@@ -216,26 +223,26 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     // name map without any append: an unmapped image is a hard error.
     if (!pass->T._get() || pass->T->size() != 1 || (*pass->T)[0].first != 0)
     {
-        failRow("wm_stage_not_sole_t0");
+        reject("wm_stage_not_sole_t0");
         return;
     }
     const CTexture* tex = (*pass->T)[0].second._get();
     if (tex == nullptr)
     {
-        failRow("wm_stage_null");
+        reject("wm_stage_null");
         return;
     }
     const std::string name = level_gloss_loader::normalizeName(tex->cName.c_str());
     if (name.empty())
     {
-        failRow("wm_stage_bad_name");
+        reject("wm_stage_bad_name");
         return;
     }
     const level_gloss_loader::State& gloss = level_gloss_loader::state();
     const auto image = gloss.nameToId.find(name);
     if (image == gloss.nameToId.end())
     {
-        failRow("wm_image_unmapped");
+        reject("wm_image_unmapped");
         return;
     }
 
@@ -245,7 +252,7 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     // mutation, no private mirror of the recorder, no guess.
     if (pass->state._get() == nullptr)
     {
-        failRow("wm_state_missing");
+        reject("wm_state_missing");
         return;
     }
     D3D_BLEND_DESC blend;
@@ -256,13 +263,13 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
         rt0.DestBlend != D3D_BLEND_INV_SRC_ALPHA || rt0.BlendOp != D3D_BLEND_OP_ADD ||
         blend.AlphaToCoverageEnable)
     {
-        failRow("wm_blend_state_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "wallmark", "wm_blend_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     if (rt0.RenderTargetWriteMask !=
         (D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN | D3D11_COLOR_WRITE_ENABLE_BLUE))
     {
-        failRow("wm_write_mask_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "wallmark", "wm_write_mask_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     D3D_DEPTH_STENCIL_DESC depth;
@@ -271,7 +278,7 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     if (!depth.DepthEnable || depth.DepthFunc != D3D_COMPARISON_LESS_EQUAL ||
         depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO)
     {
-        failRow("wm_depth_state_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "wallmark", "wm_depth_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
 
@@ -283,40 +290,40 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     const level_catalog::VisualEntry* entry = cat.findVisual(binding.visual);
     if (entry == nullptr || entry->shaderId != binding.shaderId)
     {
-        failRow("wm_shader_id_mismatch");
+        reject("wm_shader_id_mismatch");
         return;
     }
     if (entry->type != binding.type)
     {
-        failRow("wm_visual_meta_mismatch");
+        reject("wm_visual_meta_mismatch");
         return;
     }
     const Fvisual* mesh = smart_cast<const Fvisual*>(item.second.pVisual);
     if (mesh == nullptr)
     {
-        failRow("wm_visual_cast_failed");
+        reject("wm_visual_cast_failed");
         return;
     }
     if (static_cast<uint32_t>(mesh->Type) != entry->type)
     {
-        failRow("wm_visual_type_mismatch");
+        reject("wm_visual_type_mismatch");
         return;
     }
     if (mesh->getLevelShaderId() != entry->shaderId)
     {
-        failRow("wm_shader_id_mismatch");
+        reject("wm_shader_id_mismatch");
         return;
     }
     if (!level_view::geometryRefsMatch(entry->normal.ref, mesh->lv_normal))
     {
-        failRow("wm_normal_ref_mismatch");
+        reject("wm_normal_ref_mismatch");
         return;
     }
 
     const float distance2 = item.first;
     if (!std::isfinite(distance2) || distance2 < 0.f)
     {
-        failRow("wm_bad_distance");
+        reject("wm_bad_distance");
         return;
     }
 
@@ -325,7 +332,7 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
             static_cast<uint32_t>(stream.draws.size()), binding.visual, image->second,
             distance2, calcLOD(item.first), draw))
     {
-        failRow("wm_select_failed");
+        reject("wm_select_failed");
         return;
     }
     stream.draws.push_back(draw);

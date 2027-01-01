@@ -86,6 +86,7 @@
 #include <shellapi.h>
 
 #include "../xrRender/SkeletonX.h"
+#include "level_interactive.h"
 #endif
 
 namespace level_skin_bridge
@@ -143,6 +144,32 @@ inline void normalizeSafe(float n[3])
         n[1] *= scale;
         n[2] *= scale;
     }
+}
+
+// Interactive preview by GPT-6.3 Astra (Codex). R4 FSkinned.cpp saturates
+// the stored byte weights. Clamp finite source values before multiplication
+// to avoid integer overflow. Leave implicit residuals and replay untouched.
+inline bool preparePreviewWeights(float (&weights)[4], uint32_t influences,
+    uint32_t& changed, const char*& error)
+{
+    changed = 0;
+    if (influences < 1u || influences > 4u) {
+        error = "skin_influences";
+        return false;
+    }
+    for (uint32_t i = 0; i + 1u < influences; ++i) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &weights[i], sizeof(bits));
+        if ((bits & 0x7f800000u) == 0x7f800000u) {
+            error = "skin_weight_not_finite";
+            return false;
+        }
+        if (weights[i] < 0.f || weights[i] > 1.f) {
+            weights[i] = weights[i] < 0.f ? 0.f : 1.f;
+            changed |= 1u << i;
+        }
+    }
+    return true;
 }
 
 // One portable vertex row from one source row. influences is the number of
@@ -648,6 +675,18 @@ inline bool packRow(const CSkeletonX::SSkinReplica& replica, uint32_t row, uint3
         weights[2] = src.w[2];
         break;
     }
+    }
+    if (level_interactive::enabled()) {
+        uint32_t changed = 0;
+        if (!core::preparePreviewWeights(weights, influences, changed, error))
+            return false;
+        if (changed) {
+            static uint32_t reports = 0;
+            if (reports < 12u) {
+                ++reports;
+                Msg("N7SKINCLAMP %u row=%u influences=%u mask=%u", Device.dwFrame, row, influences, changed);
+            }
+        }
     }
     return core::packVertex(position, normal, joints, weights, influences, out, error);
 }

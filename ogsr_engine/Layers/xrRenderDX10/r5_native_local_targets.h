@@ -429,6 +429,7 @@ public:
             dsvStride_ = other.dsvStride_;
             device_ = other.device_;
             sized_ = other.sized_;
+            arrayEdge_ = other.arrayEdge_;
             other.invalidate();
         }
         return *this;
@@ -436,19 +437,19 @@ public:
     ~LocalTargets() = default;
 
     // (Re)uses the shared depth array. First call creates the
-    // 64-slice 1536x1536 R24G8_TYPELESS texture with a D24_UNORM_S8_UINT
+    // 64-slice R24G8_TYPELESS texture at the requested edge with a D24_UNORM_S8_UINT
     // 1/0 optimized clear, initially in DEPTH_WRITE, plus one CPU DSV
     // heap with a per-slice DSV; later calls reuse everything and
     // never release. Requires a different device to fail rather than
     // rebuild: the same device must be used until reset(). Any
     // failure leaves the object invalid for capture(). Never throws.
-    HRESULT ensure(ID3D12Device* device) noexcept
+    HRESULT ensure(ID3D12Device* device, UINT arrayEdge = kEdge) noexcept
     {
-        if (device == nullptr)
+        if (device == nullptr || (arrayEdge != kEdge && arrayEdge != level_local::kPreviewMaxEdge))
             return E_INVALIDARG;
         if (sized_ && texture_ && dsvHeap_)
         {
-            if (device_ != device)
+            if (device_ != device || arrayEdge_ != arrayEdge)
                 return E_UNEXPECTED;
             return S_OK;
         }
@@ -458,6 +459,7 @@ public:
         // no fence is outstanding here. Any failure below leaves the
         // object invalid for capture().
         invalidate();
+        arrayEdge_ = arrayEdge;
         HRESULT hr = createTexture(device);
         if (FAILED(hr))
             return hr;
@@ -468,7 +470,8 @@ public:
             return hr;
         }
         createViews(device);
-        hr = computeFootprints(device);
+        // The large interactive array cannot be sampled for reference dumps.
+        hr = arrayEdge_ == kEdge ? computeFootprints(device) : S_OK;
         if (FAILED(hr))
         {
             invalidate();
@@ -515,7 +518,7 @@ public:
             out.captured_ = false;
             return E_INVALIDARG;
         }
-        if (!sized_ || !texture_ || device_ == nullptr)
+        if (!sized_ || !texture_ || device_ == nullptr || arrayEdge_ != kEdge)
         {
             out.captured_ = false;
             return E_UNEXPECTED;
@@ -627,7 +630,8 @@ private:
     {
         D3D12_HEAP_PROPERTIES heap{};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
-        const D3D12_RESOURCE_DESC desc = arrayDesc();
+        D3D12_RESOURCE_DESC desc = arrayDesc();
+        desc.Width = desc.Height = arrayEdge_;
         D3D12_CLEAR_VALUE clear{};
         clear.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
         clear.DepthStencil.Depth = 1.0f;
@@ -718,6 +722,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsvHeap_;
     D3D12_SUBRESOURCE_FOOTPRINT footprints_[kSlices]{};
     UINT dsvStride_ = 0;
+    UINT arrayEdge_ = kEdge;
     ID3D12Device* device_ = nullptr;
     bool sized_ = false;
 };

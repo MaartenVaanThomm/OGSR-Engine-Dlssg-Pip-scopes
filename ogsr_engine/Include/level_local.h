@@ -16,7 +16,7 @@
 // the world->light clip X.S.combine (projection built by
 // optimize_smap_size), shadow maps camera view to the standalone tile
 // normalized [0,1] (1 px inset, .5 texel offset, no atlas placement) and
-// lmap maps camera view to the projected texture keeping the R4 .5/3072
+// lmap maps camera view to the projected texture keeping the R4 .5/atlas
 // atlas shift. All three are row-major row-vector float4x4. A real
 // physical D3D12 depth array may scale the normalized tile UV by
 // edge/arrayEdge; that scaling lives in the backend, never here. No R4
@@ -24,7 +24,7 @@
 //
 // Texel adjust (standalone-tile form of r4_rendertarget_accum_spot.cpp):
 // d=(edge-2)/edge for shadow else 1; dx=dy=1/edge for shadow else 0;
-// texel=.5/edge for shadow else .5/3072; rows (.5*d,0,0,0),
+// texel=.5/edge for shadow else .5/atlas; rows (.5*d,0,0,0),
 // (0,-.5*d,0,0), (0,0,DEPTH_SCALE,0),
 // (.5*d+dx+texel,.5*d+dy+texel,DEPTH_BIAS,1), with
 // DEPTH_SCALE=asfloat(0x3f800054) ~1.00001 (ps_r2_ls_depth_scale) and
@@ -38,7 +38,8 @@
 // shadow prefix (volumes.size() equals the leading shadow==1 count,
 // volume[i].ordinal == i, every prefix kind Spot/OmniFace, no other shadow
 // flags anywhere), at most kMaxVolumes volumes, an empty prefix staying
-// legal, 1024<=edge<=1536 per volume, validateDraws() per graph with at
+// legal, reference edges 1024..1536 or validated preset bounds per volume,
+// validateDraws() per graph with at
 // most 65536 statics+treeBatches+dynamic draws summed over all volumes,
 // one shared cookie (validateImage, any name) when the prefix holds a
 // shadowed Spot and none when it holds only OmniFace; a second distinct
@@ -85,6 +86,27 @@ inline constexpr uint32_t kMaxVolumes = 64;
 inline constexpr uint32_t kMinEdge = 1024;
 inline constexpr uint32_t kMaxEdge = 1536;
 inline constexpr uint32_t kAtlasSize = 3072;
+
+// OGSR preview by GPT-6.3 Astra (Codex). R4's atlas determines the
+// projector offset. The independent D3D12 array bounds each light tile.
+inline constexpr uint32_t kPreviewMinEdge = 256;
+inline constexpr uint32_t kPreviewMaxEdge = 2048;
+struct Sizes {
+    uint32_t atlas = kAtlasSize;
+    uint32_t array = kMaxEdge;
+    uint32_t minimum = kMinEdge;
+
+    constexpr bool operator==(const Sizes&) const noexcept = default;
+    constexpr bool valid() const noexcept {
+        if (minimum == kMinEdge)
+            return *this == Sizes{};
+        return minimum == kPreviewMinEdge && (array == kMaxEdge || array == kPreviewMaxEdge) &&
+            (atlas == 2048 || atlas == 2560 || atlas == 3072 || atlas == 4096);
+    }
+    constexpr bool accepts(uint32_t edge) const noexcept {
+        return edge >= minimum && edge <= array;
+    }
+};
 inline constexpr uint64_t kMaxTotalDraws = 65536;
 
 struct Volume {
@@ -106,6 +128,7 @@ struct Stream {
     // original ordinal.
     std::shared_ptr<const level_model_surface::Image> cookie2{};
     uint64_t cookie2Mask = 0;
+    Sizes sizes{};
 };
 
 // Portable failure diagnosis for validate(): reason names the first failed
@@ -194,7 +217,7 @@ inline bool checkClipShape(const float m[16]) noexcept {
 }
 
 // Standalone-tile texel adjust of the brief, row-major float.
-inline void texelAdjust(uint32_t edge, bool shadow, float t[16]) noexcept {
+inline void texelAdjust(uint32_t edge, bool shadow, float t[16], uint32_t atlas = kAtlasSize) noexcept {
     double d, dx, dy, tex;
     if (shadow) {
         d = static_cast<double>(edge - 2) / static_cast<double>(edge);
@@ -205,7 +228,7 @@ inline void texelAdjust(uint32_t edge, bool shadow, float t[16]) noexcept {
         d = 1.0;
         dx = 0.0;
         dy = 0.0;
-        tex = 0.5 / static_cast<double>(kAtlasSize);
+        tex = 0.5 / static_cast<double>(atlas);
     }
     t[0] = static_cast<float>(0.5 * d);
     t[1] = 0.0f;
@@ -322,6 +345,8 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
         diag.index = index;
         return false;
     };
+    if (!s.sizes.valid() || (!s.active && s.sizes != Sizes{}))
+        return fail("invalid_shadow_sizes", kNoIndex);
     if (!s.active) {
         if (s.generation != 0u)
             return fail("inactive_generation", kNoIndex);
@@ -437,7 +462,7 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
         const Volume& v = s.volumes[i];
         if (v.ordinal != static_cast<uint32_t>(i))
             return fail("ordinal_mismatch", i);
-        if (v.edge < kMinEdge || v.edge > kMaxEdge)
+        if (!s.sizes.accepts(v.edge))
             return fail("edge_range", i);
         for (int k = 0; k < 16; ++k) {
             if (!std::isfinite(v.shadow[k]))
@@ -452,7 +477,7 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
         float shadowAdjust[16]{};
         float lmapAdjust[16]{};
         detail::texelAdjust(v.edge, true, shadowAdjust);
-        detail::texelAdjust(v.edge, false, lmapAdjust);
+        detail::texelAdjust(v.edge, false, lmapAdjust, s.sizes.atlas);
         if (!detail::checkForward(lights.view, v.shadow, v.graph.transform, shadowAdjust))
             return fail("shadow_relation", i);
         if (!detail::checkForward(lights.view, v.lmap, v.graph.transform, lmapAdjust))

@@ -94,6 +94,36 @@ float4 PSMain(VSOutput input) : SV_Target0
         base.rgb * input.lighting * 2.0f, input.fog);
     return float4(color, base.a * input.fog * input.fog);
 }
+
+// OGSR static light planes (GPT-6.3 Astra, Codex). Transform both
+// directions in world space, where the view rotation cancels in the dot.
+VSOutput VSPlane(VSInput input)
+{
+    VSOutput o = (VSOutput)0;
+    o.position = mul(float4(input.position, 1), viewProjection);
+    o.texcoord = (float2(input.texcoord) + float2(input.tangent.w, input.binormal.w)) / 1024.0f;
+    float3 ray = input.position - flags.yzw;
+    float3 n = 2.0f * input.normal.xyz - 1.0f;
+    o.fog = abs(dot(ray, n)) * rsqrt(max(dot(ray, ray) * dot(n, n), 1e-20f));
+    return o;
+}
+
+float4 PSPlane(VSOutput input) : SV_Target0
+{
+    float4 color = baseTexture.Sample(levelSampler, input.texcoord);
+    return float4(color.rgb, color.a * input.fog);
+}
+
+// The selflight pass has no texture inputs and uses ZERO/ONE blending.
+float4 VSPreserve(float3 position : POSITION0) : SV_Position
+{
+    return mul(float4(position, 1), viewProjection);
+}
+
+float4 PSPreserve() : SV_Target0
+{
+    return 0.0f;
+}
 )";
 
 } // namespace level_forward_shader
