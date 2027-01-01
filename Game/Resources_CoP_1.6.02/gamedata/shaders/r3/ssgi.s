@@ -21,7 +21,7 @@ end
 function element_1(shader, t_base, t_second, t_detail)
 	pass(shader, "ssgi_trace")
 	shader:dx10texture("s_ssgi_pos", "$user$ssgi_pos")
-	shader:dx10texture("s_ssgi_color", "$user$ssgi_color")
+	shader:dx10texture("s_ssgi_color", "$user$generic_temp") -- lit scene of the previous frame
 	shader:dx10texture("s_velocity", "$user$velocity")
 	shader:dx10texture("s_bluenoise", "fx\\blue_noise")
 	samplers(shader)

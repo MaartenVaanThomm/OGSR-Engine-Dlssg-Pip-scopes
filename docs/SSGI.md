@@ -31,6 +31,8 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 
 The colour of the previous frame is `$user$generic_temp`, the copy that OGSR makes right after `combine_1` for the water. It has no particles, water or weapon glass in it.
 
+Up to build 3.588 `ssgi.s` asked for `$user$ssgi_color`, a texture that this branch never creates, so the rays read black: the occlusion worked, the bounced light was always 0. Only the shader script had to change, the engine is the same.
+
 The buffers cost 10 bytes per pixel of render resolution (about 37 MB at 2560x1440).
 
 ## Reading the result
@@ -68,6 +70,11 @@ The numbers for trees come from one willow of the level Zaton: its real mesh was
 ## Checks
 
 - The result was compared with a direct integral in a test room (a 2 x 1 m bright patch on a wall, shaders compiled with FXC and run on D3D11 through Wine): the average on the floor is within 1 %, the remaining noise 9 % of the local value after 100 frames.
+- The whole loop (trace, accumulation, blur, `combine_1`, its output fed back to the rays) was run with the shaders of the Enhanced Edition look pack, `r_ssgi 1`:
+  - a wall in the shade opposite a sunlit one gets 9 steps of 255 brighter, a lamp-lit room with `r_indoor_light 0.05` at most 2, a night scene none;
+  - the light fed back settles in about 100 frames, also in a room with an albedo of 0.8;
+  - the flicker on a high-contrast texture is 0.13 steps, as much as without the light (0.12), so a half-resolution copy of the scene would gain nothing;
+  - NaN and infinity in the lit scene are gone one frame after their source.
 - Not measured: the cost on a real GPU.
 - The unit tests and the replay harness of `pip-dlssg` are not ported to CoP, so the rules that need them could not be met.
 
