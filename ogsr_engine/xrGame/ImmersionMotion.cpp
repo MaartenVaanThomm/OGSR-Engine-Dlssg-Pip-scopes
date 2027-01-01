@@ -2,6 +2,7 @@
 #include "ImmersionMotion.h"
 #include "PipAds.h"
 #include "../Include/pip_ads_classic.h"
+#include "../Include/pip_ads_camera.h"
 #include "ActorCondition.h"
 #include "ImmersionReplay.h"
 #include "../Include/pip_dlssg_math.h"
@@ -167,7 +168,7 @@ struct ViewHistory
     u32 frame{u32(-1)}, tick{}, cameraTick{};
     Fvector position{};
     FollowView eye{};
-    HeadShake shake{};
+    CameraFollow camera{};
     Carry body{};
     LookMix sensitivity{};
     float yaw{}, pitch{};
@@ -312,7 +313,6 @@ void Mouse(int dx, int dy, float horizontal, float vertical)
     {
         viewer.yaw += horizontal;
         viewer.pitch += vertical;
-        if (g_camera_mode.active) viewer.shake.AddMouse(horizontal,vertical);
     }
     if (!runtime.owner) return;
     runtime.rawX += dx;
@@ -424,18 +424,14 @@ static bool AdvanceView(CActor* actor, bool betweenUpdates, float heading, float
     state.tick = now;
     state.frame = Device.dwFrame;
     state.position = position;
-    if (loose > 0.f)
-        state.shake.StepMouse(dt);
-    else
-        state.shake.Reset();
     if (!betweenUpdates)
     {
-        state.eye.CarryCamera(heading,elevation,-state.yaw,-state.pitch);
+        state.camera.CarryCamera(heading,elevation,-state.yaw,-state.pitch);
         state.yaw = state.pitch = 0.f;
     }
     const auto gait = loose > 0.f ? ReadLocomotion(actor,aiming) : Locomotion{};
-    state.eye.Update(heading,elevation,dt,ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f),
-                     aiming,g_iron_center_speed,gait,loose);
+    state.eye = state.camera.Update(heading,elevation,dt,ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f),
+                                    aiming,g_iron_center_speed,gait,loose);
     state.body.Follow(state.eye.heading,state.eye.pitch,dt);
     state.sensitivity.Step(UnarmedLook(actor),dt);
     state.residual.mul(std::exp(-dt/.050f));
@@ -448,7 +444,7 @@ static void PresentUnarmed(float heading, float elevation)
     Fmatrix basis;
     basis.set(Device.vCameraRight,Device.vCameraTop,Device.vCameraDirection,Fvector{});
     auto view = FollowRotation(basis,state.eye,heading,elevation,1.f);
-    if (g_camera_mode.active) ShakeView(view,state.shake,1.f);
+    if (g_camera_mode.active) ShakeView(view,state.camera.shake,1.f);
     Fvector travel;
     travel.mul(view.i,state.eye.hipX).mad(view.j,state.eye.hipY);
     LimitTravel(Device.vCameraPosition,travel);
@@ -726,7 +722,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         if (handling.hip > 0.f)
             view = FollowRotation(view,r.classic.eye,heading,elevation,handling.hip);
     }
-    if (loose > 0.f) ShakeView(view,viewer.shake,loose);
+    if (loose > 0.f) ShakeView(view,viewer.camera.shake,loose);
     const auto& c = weapon->PipVisual().camera;
     const float cam = ReadImmersionFloat(g_immersion_cam_scale,1.f,0.f,2.5f);
     Fmatrix mount;

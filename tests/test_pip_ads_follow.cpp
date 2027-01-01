@@ -1,6 +1,6 @@
 #include "mini_test.h"
 #include "../ogsr_engine/Include/camera_mode.h"
-#include "../ogsr_engine/Include/pip_ads_follow.h"
+#include "../ogsr_engine/Include/pip_ads_camera.h"
 #include <limits>
 
 namespace
@@ -323,17 +323,22 @@ TEST(PipFollow, AimedFilterIgnoresLooseHeadBank)
 {
     for (float dt : {1.f/30,1.f/60,1.f/144})
     {
-        pipads::FollowView original, adjusted;
+        pipads::FollowView original;
+        pipads::CameraFollow camera;
         for (int i=0;i<320;++i)
         {
             const float h = 2.8f*std::sin(i*.042f);
             const float p = .6f*std::cos(i*.071f);
             const float zoom = (std::min)(1.f,float(i%160)/80.f);
             original.Update(h,p,dt,25.f,zoom,1.3f);
-            adjusted.Update(h,p,dt,25.f,zoom,1.3f,{i<160 ? 1.f : -1.f,3.25f,i%80<40},1.f-zoom);
+            const auto adjusted = camera.Update(h,p,dt,25.f,zoom,1.3f,{i<160 ? 1.f : -1.f,3.25f,i%80<40},1.f-zoom);
+            if (zoom < 1.f) continue;
             CHECK_EQ(original.heading,adjusted.heading);
             CHECK_EQ(original.pitch,adjusted.pitch);
-            if (zoom == 1.f) CHECK_EQ(original.roll,adjusted.roll);
+            CHECK_EQ(original.roll,adjusted.roll);
+            CHECK_EQ(camera.shake.yaw,0.f);
+            CHECK_EQ(camera.shake.pitch,0.f);
+            CHECK_EQ(camera.shake.roll,0.f);
             CHECK_EQ(original.ironX,adjusted.ironX);
             CHECK_EQ(original.ironY,adjusted.ironY);
             CHECK_EQ(original.x,adjusted.x);
@@ -362,21 +367,20 @@ TEST(PipFollow, NativeStepMotionDoesNotStartExtraShake)
 {
     for (float dt : {1.f/30,1.f/60,1.f/144})
     {
-        pipads::FollowView original, adjusted;
-        pipads::HeadShake shake;
+        pipads::FollowView original;
+        pipads::CameraFollow camera;
         for (int i=0;i<500;++i)
         {
             // A native effector changes both angles independently of the mouse.
             const float h = .012f*std::cos(i*dt*14.f);
             const float p = .012f*std::abs(std::sin(i*dt*14.f));
             original.CarryCamera(h,p,0.f,0.f);
-            adjusted.CarryCamera(h,p,0.f,0.f);
+            camera.CarryCamera(h,p,0.f,0.f);
             original.Update(h,p,dt,25.f,0.f);
-            adjusted.Update(h,p,dt,25.f,0.f,1.f,{0.f,i<250 ? 1.25f : 3.25f},1.f);
-            shake.StepMouse(dt);
-            CHECK_EQ(shake.pitch,0.f);
-            CHECK_EQ(shake.yaw,0.f);
-            CHECK_EQ(shake.roll,0.f);
+            const auto adjusted = camera.Update(h,p,dt,25.f,0.f,1.f,{0.f,i<250 ? 1.25f : 3.25f},1.f);
+            CHECK_EQ(camera.shake.pitch,0.f);
+            CHECK_EQ(camera.shake.yaw,0.f);
+            CHECK_EQ(camera.shake.roll,0.f);
             CHECK_EQ(original.heading,adjusted.heading);
             CHECK_EQ(original.pitch,adjusted.pitch);
             CHECK_NEAR(original.roll,adjusted.roll,.000001f);
@@ -392,7 +396,7 @@ TEST(PipFollow, StrafeAndSprintBankTheHeadAsInSlopRay)
         // turn in units of 125 deg/s, 5 s at 120 fps.
         pipads::FollowView view;
         for (int i=0;i<=600;++i)
-            view.Update(-float(i)*turn*2.18166156f/120.f,0.f,1.f/120.f,25.f,aiming,1.f,gait,1.f-aiming);
+            view.Update(-float(i)*turn*2.18166156f/120.f,0.f,1.f/120.f,25.f,aiming,1.f,gait);
         return view.roll*57.2957795f;
     };
     // Full strafe is 5 deg, a fast turn 8 deg, the head shows 43 % of it.
@@ -414,33 +418,56 @@ TEST(PipFollow, StrafeAndSprintBankTheHeadAsInSlopRay)
     CHECK_EQ(pipads::HeadSpeed(std::numeric_limits<float>::quiet_NaN(),3.f,9.f,false,false),0.f);
 }
 
-TEST(PipFollow, HeadShakeNeedsAFastMouseTurn)
+TEST(PipFollow, AdjustedUnarmedMatchesReferenceWithoutContinuousStepNoise)
 {
-    pipads::HeadShake mouse;
-    for (int i=0;i<60;++i)
+    // Recorded from a96c6a7 with only the continuous walking noise set to zero.
+    // A slow strafe, sprint turn and reversal exercise pulse timing and the
+    // coupling of bank to both tracked orientations and the hip displacement.
+    pipads::CameraFollow camera;
+    constexpr float dt = 1.f/120.f;
+    float h{}, p{};
+    for (int i=0;i<96;++i)
     {
-        mouse.AddMouse(.014f,0.f); // 96 degrees per second, even across skipped actor ticks
-        mouse.StepMouse(1.f/120.f);
-        CHECK_EQ(mouse.pitch,0.f);
-        CHECK_EQ(mouse.yaw,0.f);
-        CHECK_EQ(mouse.roll,0.f);
+        const float u = i==0 || i>=72 ? 0.f : i<17 ? -.006f : i<56 ? -.034f : .045f;
+        const float v = u*.4f;
+        h += u;
+        p += v;
+        camera.CarryCamera(h,p,u,v);
+        const auto eye = camera.Update(h,p,dt,25.f,0.f,1.f,{i<56 ? 1.f : -1.f,i<32 ? 1.25f : 3.25f},1.f);
+        if (i==12)
+        {
+            CHECK_NEAR(camera.shake.pitch,.000649992f,.000001f);
+            CHECK_NEAR(camera.shake.roll,-.000610893f,.000001f);
+        }
+        if (i==55)
+        {
+            CHECK_NEAR(eye.heading,-1.00169349f,.000002f);
+            CHECK_NEAR(eye.pitch,-.40908343f,.000002f);
+            CHECK_NEAR(eye.roll,-.00719903f,.000002f);
+            CHECK_NEAR(eye.hipX,.017247558f,.0000001f);
+            CHECK_NEAR(eye.hipY,-.004056779f,.0000001f);
+        }
+        if (i==70)
+        {
+            CHECK_NEAR(camera.shake.pitch,-.004997972f,.000001f);
+            CHECK_NEAR(camera.shake.yaw,-.002150939f,.000001f);
+            CHECK_NEAR(camera.shake.roll,.005872635f,.000001f);
+        }
     }
-    mouse.AddMouse(.07f,0.f);
-    mouse.AddMouse(.02f,0.f);
-    for (int i=0;i<6;++i) mouse.StepMouse(1.f/120.f);
-    CHECK(std::abs(mouse.pitch)+std::abs(mouse.yaw)+std::abs(mouse.roll) > 0.f);
-    for (int i=0;i<30;++i) mouse.StepMouse(1.f/120.f);
-    CHECK_EQ(mouse.pitch,0.f);
-    CHECK_EQ(mouse.yaw,0.f);
-    CHECK_EQ(mouse.roll,0.f);
+    CHECK_EQ(camera.shake.pitch,0.f);
+    CHECK_EQ(camera.shake.yaw,0.f);
+    CHECK_EQ(camera.shake.roll,0.f);
+}
 
+TEST(PipFollow, StationaryHeadShakeNeedsAFastTurn)
+{
     const auto spread = [](float turn,int fps) {
         pipads::HeadShake shake;
         double sum = 0.;
         float peak = 0.f;
         for (int i=0;i<20*fps;++i)
         {
-            shake.Step(turn,0.f,1.f/float(fps));
+            shake.Step(turn,0.f,0.f,1.f/float(fps));
             sum += double(shake.pitch)*shake.pitch+double(shake.yaw)*shake.yaw+double(shake.roll)*shake.roll;
             peak = (std::max)({peak,std::abs(shake.pitch),std::abs(shake.yaw),std::abs(shake.roll)});
         }
@@ -459,16 +486,16 @@ TEST(PipFollow, HeadShakeNeedsAFastMouseTurn)
     }
     // The last pulse fades within .2 s of the stop.
     pipads::HeadShake shake;
-    for (int i=0;i<120;++i) shake.Step(5.f,0.f,1.f/120.f);
+    for (int i=0;i<120;++i) shake.Step(5.f,0.f,0.f,1.f/120.f);
     CHECK(std::abs(shake.pitch)+std::abs(shake.yaw)+std::abs(shake.roll) > 0.f);
     const auto held = shake;
-    shake.Step(5.f,0.f,0.f);
+    shake.Step(5.f,0.f,0.f,0.f);
     CHECK_EQ(shake.pitch,held.pitch);
-    for (int i=0;i<30;++i) shake.Step(0.f,0.f,1.f/120.f);
+    for (int i=0;i<30;++i) shake.Step(0.f,0.f,0.f,1.f/120.f);
     CHECK_EQ(shake.pitch,0.f);
     CHECK_EQ(shake.yaw,0.f);
     CHECK_EQ(shake.roll,0.f);
-    shake.Step(std::numeric_limits<float>::quiet_NaN(),0.f,.01f);
+    shake.Step(std::numeric_limits<float>::quiet_NaN(),0.f,0.f,.01f);
     CHECK_EQ(shake.roll,0.f);
 }
 

@@ -33,42 +33,25 @@ inline float HeadSpeed(float speed, float run, float sprint, bool crouch, bool a
     return speed <= sprint ? 1.25f+2.f*(speed-run)/(sprint-run) : 3.25f*speed/sprint;
 }
 
-// Only fast mouse turns start pulses. Locomotion must never drive or
-// amplify them: CEffectorBobbing owns the rhythm of each step.
+// Locomotion scales a turn pulse but produces no continuous vibration.
+// Leave the rhythm of walking, running and limping to CEffectorBobbing.
 struct HeadShake
 {
     float pitch{}, yaw{}, roll{};
 
     void Reset() { *this = HeadShake{}; }
 
-    // Use the accepted mouse delta only. Camera effectors (including bob
-    // and recoil) can rotate the view even with no mouse input.
-    void AddMouse(float horizontal, float vertical)
-    {
-        dx += horizontal;
-        dy += vertical;
-    }
-
-    // Consume every rendered frame, even when the actor scheduler skips
-    // a tick. Two frames of motion must not count as one faster turn.
-    void StepMouse(float dt)
-    {
-        const float step = 2.18166156f*(std::max)(dt,.0005f);
-        Step(dx/step,dy/step,dt);
-        dx = dy = 0.f;
-    }
-
-    // Look rates in units of 125 deg/s. Up to 30 pulses per second.
-    void Step(float turn, float lift, float dt)
+    // turn, lift: look rates in units of 125 deg/s. speed: Locomotion::speed.
+    void Step(float turn, float lift, float speed, float dt)
     {
         if (dt == 0.f) return;
-        if (!(dt > 0.f && dt <= .4f) || !std::isfinite(turn) || !std::isfinite(lift))
+        if (!(dt > 0.f && dt <= .4f) || !std::isfinite(turn) || !std::isfinite(lift) || !std::isfinite(speed))
         {
             Reset();
             return;
         }
         const float rate = std::abs(turn)+std::abs(lift);
-        Start(rate,dt);
+        Start(rate,speed,dt);
         float p{}, y{}, r{}; // degrees
         for (auto& pulse : pulses)
         {
@@ -94,7 +77,8 @@ private:
     static constexpr float life = .2f;
     struct Pulse { float age{}, scale{}, tilt{}, side{}, bank{}; };
     std::array<Pulse,8> pulses{}; // at most seven overlap
-    float wait{}, dx{}, dy{};
+    float wait{};
+    bool moved{};
     std::uint32_t seed{0x51ed27u};
 
     static float Unit(float t) { return (std::clamp)(t,0.f,1.f); }
@@ -105,17 +89,21 @@ private:
         return 6.2831853f*float(seed >> 8)/16777216.f;
     }
 
-    void Start(float rate, float dt)
+    void Start(float rate, float speed, float dt)
     {
-        // A sub-threshold mouse sample must not consume the next pulse.
-        if (rate <= 1.f)
+        // A pause in the mouse movement lets the next flick start at once.
+        const bool moving = 125.f*rate*dt > .00025f;
+        const bool event = moving || moved;
+        moved = moving;
+        if (!event)
         {
-            wait = (std::max)(0.f,wait-dt);
+            wait = 0.f;
             return;
         }
         if (wait > 0.f && (wait -= dt) > 0.f) return;
         wait = (std::max)(0.f,wait+1.f/30.f);
-        const float scale = 1.5f*Unit((rate-1.f)/3.f);
+        const float scale = 1.5f*Unit((rate-1.f)/3.f)+.75f*Unit(speed/6.f);
+        if (!(scale > 0.f)) return;
         auto* slot = &pulses[0];
         for (auto& pulse : pulses)
             if (pulse.scale <= 0.f) { slot = &pulse; break; }
