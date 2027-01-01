@@ -205,6 +205,12 @@ static class cl_near_fog final : public R_constant_setup
     }
 } binder_near_fog;
 
+// The two Enhanced Editions differ in this: Call of Pripyat bends the brightness in combine_1, Shadow of Chernobyl does not
+static class cl_tone_curve final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, g_pGamePersistent->Environment().CurrentEnv->tone_curve, 0.f, 0.f, 0.f); }
+} binder_tone_curve;
+
 // Shader packs made for the HDR10 output: this branch has none yet, so there is no light above white
 static class cl_hdr_setup final : public R_constant_setup
 {
@@ -972,6 +978,7 @@ void CBlender_Compile::SetMapping() const
     r_Constant("wind_params_old", &binder_wind_params_old);
     r_Constant("water_waves", &binder_water_waves);
     r_Constant("near_fog", &binder_near_fog);
+    r_Constant("tone_curve", &binder_tone_curve);
     r_Constant("sky_turn", &binder_sky_turn);
     r_Constant("hdr_setup", &binder_hdr_setup);
     r_Constant("hdr_screen", &binder_hdr_screen);

@@ -726,6 +726,15 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR fs_name)
     ProcessExternalMods(base_path);
 #endif
 
+    // fsgame.ltx of Shadow of Chernobyl has no paths for weathers in the format of Call of Pripyat. Without them such a folder would be ignored
+    if (path_exist(fsgame::game_configs) && !path_exist(fsgame::game_weathers) && exist(fsgame::game_configs, "environment\\environment.ltx"))
+    {
+        const LPCSTR configs = get_path(fsgame::game_configs)->m_Path;
+        append_path(fsgame::game_weathers, configs, "environment\\weathers\\", FALSE);
+        append_path(fsgame::game_weather_effects, configs, "environment\\weather_effects\\", FALSE);
+        Msg("FS: weathers in [%senvironment\\weathers\\], not set in fsgame.ltx", configs);
+    }
+
     u32 M2 = Memory.mem_usage();
     Msg("FS: %d files cached, %dKb memory used.", files.size(), (M2 - M1) / 1024);
 

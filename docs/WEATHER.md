@@ -2,13 +2,14 @@
 
 *Written by Claude Opus 5.6.*
 
-Branch `soc-ee-look`, ported from `cop-ee-look`. Three optional keys in the sections of `config\environment\weathers\*.ltx`. Without them nothing changes.
+Branch `soc-ee-look`, ported from `cop-ee-look`. Four optional keys in the sections of `config\environment\weathers\*.ltx`. Without them nothing changes.
 
 | Key | Value |
 |---|---|
 | `sky_sun` | azimuth of the sun in the sky texture, in degrees: 0 is the middle of the +Z side, 90 of the +X side |
 | `moon_color` | light of the night, three numbers like `sun_color` |
 | `near_fog` | mist around the player, 0 to 1 |
+| `tone_curve` | 1: the colours of this weather were chosen for a tone curve in `combine_1`, 0 (default): for none. Given to the shaders as `tone_curve.x`, interpolated. The repository's shaders do not use it |
 
 ## Sky that follows the sun
 
@@ -35,3 +36,7 @@ The blend of two weathers is exported to scripts, so that a saved game can bring
 | `level.get_weather_env_cycle(i)` | cycle of the descriptor `i` (0 or 1) that is being blended, `""` during an effect |
 | `level.get_weather_env_id(i)` | its key, for example `13:00:00` |
 | `level.restore_weather_envs(target, cycle0, id0, cycle1, id1)` | sets both descriptors and the cycle that follows; `false` if one of them does not exist |
+
+## Where the weathers are
+
+The engine reads this format when the path `$game_weathers$` exists. `fsgame.ltx` of Shadow of Chernobyl does not have it, so a folder `config\environment\weathers` was ignored without a message. Now the engine adds `$game_weathers$` and `$game_weather_effects$` by itself when `config\environment\environment.ltx` exists, and writes that to the log.
