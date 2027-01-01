@@ -171,7 +171,7 @@ public:
     Fvector3 sun_color;
     Fvector3 moon_color{}; // Replaces sun_color while the sun is below the horizon
     float near_fog{}; // Mist around the player, 0 to 1. For shader packs
-    float tone_curve{}; // 1: colours made for a tone curve of the shaders, 0: for none. For shader packs
+    float soc_light{}; // 1: colours made for Shadow of Chernobyl: the light of the sky comes from sky_color, hemi_color is only for forward shaders
     Fvector3 sun_dir;
 
     float m_fSunShaftsIntensity;

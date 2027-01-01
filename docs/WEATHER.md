@@ -9,7 +9,7 @@ Branch `soc-ee-look`, ported from `cop-ee-look`. Four optional keys in the secti
 | `sky_sun` | azimuth of the sun in the sky texture, in degrees: 0 is the middle of the +Z side, 90 of the +X side |
 | `moon_color` | light of the night, three numbers like `sun_color` |
 | `near_fog` | mist around the player, 0 to 1 |
-| `tone_curve` | 1: the colours of this weather were chosen for a tone curve in `combine_1`, 0 (default): for none. Given to the shaders as `tone_curve.x`, interpolated. The repository's shaders do not use it |
+| `soc_light` | 1: a weather of Shadow of Chernobyl written in this format. The light of the sky comes from `sky_color` instead of `hemisphere_color`, and the light modifiers of the maps (`level.env_mod`) count as in the original format. 0 (default): as in Call of Pripyat. Shaders get it as `soc_light.x` (always 1 with weathers in the original format), for example to leave out a tone curve made for Call of Pripyat; the repository's shaders do not use it |
 
 ## Sky that follows the sun
 

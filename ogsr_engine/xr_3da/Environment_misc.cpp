@@ -418,7 +418,7 @@ void CEnvDescriptor::load(CEnvironment& environment, CInifile& config)
         sky_rotation = 0;
     sky_sun = READ_IF_EXISTS((&config), r_float, m_identifier.c_str(), "sky_sun", -1.f);
     near_fog = READ_IF_EXISTS((&config), r_float, m_identifier.c_str(), "near_fog", 0.f);
-    tone_curve = READ_IF_EXISTS((&config), r_float, m_identifier.c_str(), "tone_curve", 0.f);
+    soc_light = READ_IF_EXISTS((&config), r_float, m_identifier.c_str(), "soc_light", 0.f);
     far_plane = config.r_float(m_identifier.c_str(), "far_plane");
     fog_color = config.r_fvector3(m_identifier.c_str(), "fog_color");
     fog_density = config.r_float(m_identifier.c_str(), "fog_density");
@@ -641,9 +641,10 @@ void CEnvDescriptorMixer::lerp(CEnvironment* env, CEnvDescriptor& A, CEnvDescrip
     bloom_sky_intensity = fi * A.bloom_sky_intensity + f * B.bloom_sky_intensity;
 
     // colors
+    soc_light = fi * A.soc_light + f * B.soc_light;
     sky_color.lerp(A.sky_color, B.sky_color, f);
     if (Mdf.use_flags.test(eSkyColor))
-        sky_color.add(Mdf.sky_color).mul(modif_power);
+        sky_color.mad(Mdf.sky_color, 1.f + soc_light).mul(modif_power); // the maps of SoC add to half of sky_color, see load_shoc
 
     ambient.lerp(A.ambient, B.ambient, f);
     if (Mdf.use_flags.test(eAmbientColor))
@@ -666,7 +667,6 @@ void CEnvDescriptorMixer::lerp(CEnvironment* env, CEnvDescriptor& A, CEnvDescrip
     sun_color.lerp(A.sun_color, B.sun_color, f);
     moon_color.lerp(A.moon_color, B.moon_color, f);
     near_fog = fi * A.near_fog + f * B.near_fog;
-    tone_curve = fi * A.tone_curve + f * B.tone_curve;
 
 	if (rain_density > 0.f)
         env->wetness_factor += (rain_density * puddles_wetting) / 10000.f;

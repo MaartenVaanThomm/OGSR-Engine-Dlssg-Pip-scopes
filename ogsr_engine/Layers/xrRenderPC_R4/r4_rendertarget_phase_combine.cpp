@@ -54,7 +54,13 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             Fvector4 envclr;
     
             if (g_pGamePersistent->Environment().USED_COP_WEATHER)
-                envclr = {envdesc.hemi_color_unmodded.x * 2 + EPS, envdesc.hemi_color_unmodded.y * 2 + EPS, envdesc.hemi_color_unmodded.z * 2 + EPS, envdesc.weight};
+            {
+                // Weathers with soc_light are lit as in the branch below. There sky_color was halved by load_shoc
+                const float soc = envdesc.soc_light;
+                const Fvector4& hemi = envdesc.hemi_color_unmodded;
+                envclr = {_lerp(hemi.x * 2, envdesc.sky_color.x, soc) + EPS, _lerp(hemi.y * 2, envdesc.sky_color.y, soc) + EPS, _lerp(hemi.z * 2, envdesc.sky_color.z, soc) + EPS,
+                          envdesc.weight};
+            }
             else
                 envclr = {envdesc.sky_color.x * 2 + EPS, envdesc.sky_color.y * 2 + EPS, envdesc.sky_color.z * 2 + EPS, envdesc.weight};
     
