@@ -58,6 +58,7 @@ ENGINE_API
 extern float psHUD_FOV_def;
 extern float psSqueezeVelocity;
 
+extern int g_wind_dust;
 extern int x_m_x;
 extern int x_m_z;
 #ifdef DEBUG
@@ -1854,4 +1855,5 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_immersion_ads_keep", &g_immersion_ads_keep, 0.0f, 0.35f);
     CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);
     CMD4(CCC_Float, "g_immersion_ads_wpn_scale", &g_immersion_ads_wpn_scale, 0.0f, 2.0f);
+    CMD4(CCC_Integer, "g_wind_dust", &g_wind_dust, 0, 1);
 }

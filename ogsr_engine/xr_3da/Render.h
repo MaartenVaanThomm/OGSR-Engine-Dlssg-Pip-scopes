@@ -48,6 +48,7 @@ public:
 
     virtual void set_volumetric_intensity(float) = 0;
     virtual void set_volumetric_distance(float) = 0;
+    virtual void set_volumetric_rank(int) = 0; // the beam is drawn from this value of r_lamp_beams on
 
     virtual void set_flare(bool b) = 0;
     virtual bool get_flare() = 0;

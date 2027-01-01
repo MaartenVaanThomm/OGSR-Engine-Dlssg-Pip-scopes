@@ -83,7 +83,7 @@ float3 SSFX_yaw_vector(float3 Vec, float Rot)
 
 float SSFX_get_depth(float2 tc, uint iSample : SV_SAMPLEINDEX)
 {
-    return s_position.Sample(smp_nofilter, tc).z;
+    return s_position.SampleLevel(smp_nofilter, tc, 0).z;
 }
 
 float4 SSFX_get_position(float2 tc, uint iSample : SV_SAMPLEINDEX)

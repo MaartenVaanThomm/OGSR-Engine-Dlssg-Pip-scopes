@@ -982,6 +982,10 @@ void CRender::CalculateInternal()
 
     r_rain.run();
     }
+
+    // The map from above does not depend on the view: whichever pass of the frame comes first draws it
+    r_roof.init();
+    r_roof.run();
 }
 
 

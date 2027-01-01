@@ -44,7 +44,12 @@ public:
     //	Reset value to current state's value if override is disabled.
     void OverrideScissoring(bool bOverride = true, BOOL bValue = TRUE);
 
+    // Slope scaled depth bias for every rasterizer state set while the override is on, none after it
+    void OverrideDepthBias(bool bOverride, float SlopeScaled = 0.f, float Clamp = 0.f);
+
 private:
+    void SetDepthBias(float SlopeScaled, float Clamp);
+
     void ValidateRDesc();
     void ValidateDSDesc();
     void ValidateBDesc();
@@ -86,6 +91,10 @@ private:
 
     bool m_bOverrideScissoring;
     BOOL m_bOverrideScissoringValue;
+
+    bool m_bOverrideDepthBias{};
+    float m_fOverrideSlopeScaledDepthBias{};
+    float m_fOverrideDepthBiasClamp{};
     UINT m_uiSampleMask;
 
     CBackend& cmd_list;

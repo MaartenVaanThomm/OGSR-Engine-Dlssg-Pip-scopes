@@ -1,0 +1,13 @@
+#include "common.h"
+
+// Average of 4 pixels
+float4 main(p_screen I) : SV_Target
+{
+    const int2 p = int2(I.hpos.xy) * 2;
+
+    float3 sum = 0;
+    [unroll] for (int i = 0; i < 4; i++)
+        sum += max(s_image.Load(int3(p + int2(i & 1, i >> 1), 0)).rgb, 0); // also throws away NaN
+
+    return float4(sum / 4, 1);
+}

@@ -1,4 +1,8 @@
 #include "common.h"
+#ifdef PARTICLE_LIGHT
+#define PARTICLE_LIGHT_PS
+#include "particle_light.h"
+#endif
 
 struct v2p
 {
@@ -7,6 +11,9 @@ struct v2p
     float4 hpos : SV_Position;
     float fog : FOG;
     float4 tctexgen : TEXCOORD1;
+#ifdef PARTICLE_LIGHT
+    float3 lamps : TEXCOORD2;
+#endif
 };
 
 struct p_particle_out
@@ -36,6 +43,10 @@ p_particle_out main(v2p I) : SV_Target
     result.a *= I.fog * I.fog; // ForserX: Port Skyloader fog fix
 
     O.main = result;
+#ifdef PARTICLE_LIGHT
+    [branch] if (particle_light.x > 0.0)
+        O.main.rgb = lerp(result.rgb, particle_lit(result.rgb, I.lamps), particle_lit_amount(result.rgb));
+#endif
 
     if (result.a > 0.2)
     {

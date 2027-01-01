@@ -44,8 +44,12 @@
 
 // sun smap - в конце строки добавляется номер каскада
 #define r2_RT_smap_sun_cascade "$user$smap_sun_cascade_"
+// sun smap of the weapon and hands
+#define r2_RT_smap_hud "$user$smap_hud"
 // rain smap
 #define r2_RT_smap_rain "$user$smap_rain"
+// the level from above
+#define r2_RT_smap_roof "$user$smap_roof"
 // lights smap
 #define r2_RT_smap_lights "$user$smap_lights"
 
@@ -88,6 +92,17 @@
 #define r2_RT_ssr2 "$user$ssr2" // [ SSS ] Full res - D3DFMT_A8B8G8R8F
 
 constexpr const char* c_sbase = "s_base";
+
+// Screen space global illumination, half resolution
+#define r2_RT_ssgi "$user$ssgi" // Result, read by combine_1
+#define r2_RT_ssgi_temp "$user$ssgi_temp"
+#define r2_RT_ssgi_history "$user$ssgi_history" // Result of the previous frame before the blur
+#define r2_RT_ssgi_pos "$user$ssgi_pos"
+#define r2_RT_ssgi_prev_pos "$user$ssgi_prev_pos"
+#define r2_RT_ssgi_color "$user$ssgi_color" // Lit scene of the previous frame
+#define r2_RT_ssgi_history_pip "$user$ssgi_history_pip" // The same for the view through the scope
+#define r2_RT_ssgi_prev_pos_pip "$user$ssgi_prev_pos_pip"
+#define r2_RT_ssgi_color_pip "$user$ssgi_color_pip"
 
 #define r2_RT_ssfx_bloom1 "$user$ssfx_bloom1" // Bloom
 #define r2_RT_ssfx_bloom_emissive "$user$ssfx_bloom_emissive" // Bloom

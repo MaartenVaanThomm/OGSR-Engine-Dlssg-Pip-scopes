@@ -280,6 +280,17 @@ CRenderTarget::CRenderTarget()
         rt_ssr1.create(r2_RT_ssr1, w, h, DXGI_FORMAT_R8G8B8A8_UNORM); // Generic RT
         rt_ssr2.create(r2_RT_ssr2, w, h, DXGI_FORMAT_R8G8B8A8_UNORM); // Temp RT 8B
 
+        const u32 ssgi_w = w / 2, ssgi_h = h / 2;
+        rt_ssgi.create(r2_RT_ssgi, ssgi_w, ssgi_h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        rt_ssgi_temp.create(r2_RT_ssgi_temp, ssgi_w, ssgi_h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        rt_ssgi_history.create(r2_RT_ssgi_history, ssgi_w, ssgi_h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        rt_ssgi_pos.create(r2_RT_ssgi_pos, ssgi_w, ssgi_h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        rt_ssgi_prev_pos.create(r2_RT_ssgi_prev_pos, ssgi_w, ssgi_h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        rt_ssgi_color.create(r2_RT_ssgi_color, ssgi_w, ssgi_h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        rt_ssgi_history_pip.create(r2_RT_ssgi_history_pip, ssgi_w, ssgi_h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        rt_ssgi_prev_pos_pip.create(r2_RT_ssgi_prev_pos_pip, ssgi_w, ssgi_h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        rt_ssgi_color_pip.create(r2_RT_ssgi_color_pip, ssgi_w, ssgi_h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+
         rt_flares.create(r2_RT_flares, displayW, displayH, DXGI_FORMAT_R8G8B8A8_UNORM);
 
         rt_Velocity.create(r2_RT_velocity, w, h, DXGI_FORMAT_R16G16_FLOAT);
@@ -331,6 +342,8 @@ CRenderTarget::CRenderTarget()
     s_flare.create("effects\\lensflare", "shaders\\lensflare");
     s_lut.create("ogsr_lut");
     s_ssr.create("ogsr_ssr");
+    s_ssgi.create("ssgi");
+    s_ssgi_pip.create("ssgi_pip");
 
     s_ssfx_bloom.create("ogsr_bloom");
     s_ssfx_bloom_lens.create("ogsr_bloom_flares");
@@ -347,7 +360,9 @@ CRenderTarget::CRenderTarget()
         smap_name += std::to_string(idx);
         rt_smap_sun_cascade[idx++].create(smap_name.c_str(), size, size, DXGI_FORMAT_R24G8_TYPELESS);
     }
+    rt_smap_hud.create(r2_RT_smap_hud, 2048, 2048, DXGI_FORMAT_R24G8_TYPELESS);
     rt_smap_rain.create(r2_RT_smap_rain, options.rain_smapsize, options.rain_smapsize, DXGI_FORMAT_R24G8_TYPELESS);
+    rt_smap_roof.create(r2_RT_smap_roof, 1024, 1024, DXGI_FORMAT_R24G8_TYPELESS);
     rt_smap_lights.create(r2_RT_smap_lights, options.lights_smapsize, options.lights_smapsize, DXGI_FORMAT_R24G8_TYPELESS, 1, R__NUM_CONTEXTS, {});
 
     s_accum_mask.create("accum_sun_mask");

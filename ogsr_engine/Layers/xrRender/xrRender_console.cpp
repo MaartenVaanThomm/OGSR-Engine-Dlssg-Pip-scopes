@@ -12,8 +12,8 @@ constexpr xr_token CascadesSmapSizeToken[]{// {"512x512", 512},
                                       {"2560x2560", 2560},
                                       {"3072x3072", 3072},
                                       {"4096x4096", 4096},
-                                      //{"6144x6144", 6144},
-                                      //{"8192x8192", 8192},
+                                      {"6144x6144", 6144},
+                                      {"8192x8192", 8192},
                                       {}};
 
 u32 r2_SmapLightsSize = 3072;
@@ -93,14 +93,15 @@ int ps_r_3dss_pip{0};
 int ps_r_3dss_pip_3d_body{1};
 int ps_r_3dss_pip_smaa{0};
 int ps_r_3dss_pip_details{1};
+int ps_r_3dss_pip_ssgi{1}; // Bounced light in the view through the scope too (r_ssgi), 0 - ambient occlusion only
 int ps_r_3dss_pip_scissor{1};
 int ps_r_3dss_pip_share_sun{0};
 int ps_r_3dss_pip_share_rain{0};
 int ps_r_3dss_pip_opt_details_cull{1}; // PiP pass culls grass slots against the PiP frustum (0 = old behavior)
 int ps_r_3dss_pip_opt_lens_bounds{1}; // PiP scissor + cull frustum from the projected lens disc (0 = old behavior)
 int ps_r_3dss_pip_opt_combine_direct{1}; // PiP tonemap + bullets render straight into rt_Generic_combine_scope, no copies (0 = old behavior)
-int ps_r_3dss_pip_opt_skip_dead{1}; // PiP skips phase_bloom and the rt_zbuffer copy when nothing reads them (0 = old behavior)
-int ps_r_3dss_pip_opt_mrt_trim{1}; // PiP leaves rt_Velocity/rt_heat unbound and uncleared when nothing reads them (0 = old behavior)
+int ps_r_3dss_pip_opt_skip_dead{1}; // PiP skips phase_bloom (0 = old behavior)
+int ps_r_3dss_pip_opt_mrt_trim{1}; // PiP leaves rt_Velocity unbound and uncleared (0 = old behavior)
 int ps_r_3dss_pip_opt_sun_frustum{1}; // PiP sun cascades cull casters from the tight lens view (0 = old behavior)
 int ps_r_3dss_pip_opt_light_faces{1}; // PiP pass skips shadowed point-light faces outside the PiP frustum (0 = old behavior)
 float ps_r_3dss_pip_res_scale{0.80f};
@@ -222,6 +223,7 @@ Fvector4 ps_scope3_params = Fvector4().set(1.25f, 4.f, 0.0f, 0.0f); // relative 
 Flags64 ps_r2_ls_flags = {
     R2FLAG_SUN |
     R2FLAG_EXP_DONT_TEST_UNSHADOWED | 
+    R2FLAG_SMAP_HUD |
     R3FLAG_DYN_WET_SURF |
     R3FLAG_VOLUMETRIC_SMOKE |
     R2FLAG_DETAIL_BUMP | 
@@ -306,6 +308,21 @@ BOOL ps_ssfx_pom_refine{FALSE}, ps_ssfx_terrain_pom_refine{FALSE};
 Fvector4 ps_ssfx_pom = {16, 12, 0.035f, 0.4f}; // Samples , Range, Height, AO
 Fvector4 ps_ssfx_terrain_pom{12, 20, 0.04f, 1.0f}; // Samples, Range, Height, Water Limit
 Fvector4 ps_ssfx_terrain_offset{};
+float ps_r_ssgi{}, ps_r_ssgi_distance{30.f}, ps_r_ssgi_occlusion{1.f}; // Intensity (0 turns the stage off), ray length in m, how much of the sky light it takes away
+float ps_r_hud_light{1.f}, ps_r_hud_gloss{1.f}, ps_r_indoor_light{1.f}; // Light on the weapon in hand and its gloss; sky and bounced light in interiors. For shader packs
+float ps_r_outdoor_shade{}; // Light of the sky in shaded places without a roof above, 0 turns the map from above off. For shader packs
+float ps_r_cloud_shadows{}; // Strength of the moving cloud shadows (texture sunmask)
+float ps_r_leaf_light{}; // Sunlight through leaves and grass. For shader packs
+float ps_r_leaf_depth{}; // Darker and smoother shade inside trees, bushes and grass (needs r_ssgi). For shader packs
+int ps_r_far_leaf_shadows{1}; // Screen space sun shadows of SSS on plants in the far cascade
+int ps_r_lamp_beams{2}; // Beams of spot lamps: 0 - only marked by the level designer, 1 - and strong reflectors, 2 - all
+int ps_r_ssr_far{}; // Reflections on wet surfaces reach 400 m instead of 150
+float ps_r_water_waves{1.f}; // Waves of all waters, their height and speed: 0 - a mirror, 1 - as in OGSR
+float ps_r_fog_near{1.f}; // Mist around the player in the weathers with the key near_fog
+float ps_r_lamp_softness{}; // Size of lamps for the width of their shadows' edges, 0 - the old filter
+float ps_r_smoke_light{}; // Light of the sky, the sun and lamps on smoke and dust, 0 - always the same colour
+float ps_r_ssr_dry{}; // Reflections on smooth surfaces without rain
+
 Fvector4 ps_ssfx_ssr_1{1.f, 0.f, 0.f, 0.f}, ps_ssfx_ssr_2{1.f, 1.f, 0.2f, 0.015f};
 
 // Screen Space Shaders Stuff
@@ -932,6 +949,7 @@ void xrRender_initconsole()
 
     CMD3(CCC_Mask64, "r_smap_2side", &ps_r2_ls_flags, R2FLAG_SMAP_2SIDE);
     CMD3(CCC_Mask64, "r_smap_lights_2side", &ps_r2_ls_flags, R2FLAG_SMAP_LIGHTS_2SIDE);
+    CMD3(CCC_Mask64, "r_smap_hud", &ps_r2_ls_flags, R2FLAG_SMAP_HUD);
 
     CMD4(CCC_Float, "r2_sun_depth_far_scale", &ps_r2_sun_depth_far_scale, 0.5, 1.5);
     CMD4(CCC_Float, "r2_sun_depth_near_scale", &ps_r2_sun_depth_near_scale, 0.5, 1.5);
@@ -1017,6 +1035,7 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r_3dss_pip_3d_body", &ps_r_3dss_pip_3d_body, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_smaa", &ps_r_3dss_pip_smaa, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_details", &ps_r_3dss_pip_details, 0, 1);
+    CMD4(CCC_Integer, "r_3dss_pip_ssgi", &ps_r_3dss_pip_ssgi, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_scissor", &ps_r_3dss_pip_scissor, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_share_sun", &ps_r_3dss_pip_share_sun, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_share_rain", &ps_r_3dss_pip_share_rain, 0, 1);
@@ -1148,7 +1167,7 @@ void xrRender_initconsole()
     CMD4(CCC_Vector4, "ssfx_rain_3", &ps_ssfx_rain_3, (Fvector4{}), (Fvector4{1.f, 10.f, 10.f, 10.f}));
 
     CMD4(CCC_Vector4, "ssfx_grass_shadows", &ps_ssfx_grass_shadows, (Fvector4{}), (Fvector4{2.f, 0.f, 100.f, 0.f}));
-    CMD4(CCC_Vector3, "ssfx_shadow_cascades", &ps_ssfx_shadow_cascades, (Fvector3{1.0f, 1.0f, 1.0f}), (Fvector3{300.f, 300.f, 300.f}));
+    CMD4(CCC_Vector3, "ssfx_shadow_cascades", &ps_ssfx_shadow_cascades, (Fvector3{1.0f, 1.0f, 1.0f}), (Fvector3{300.f, 300.f, 600.f}));
     CMD4(CCC_Float, "ssfx_wpn_dof_2", &ps_ssfx_wpn_dof_2, 0, 1);
     CMD4(CCC_Vector4, "ssfx_grass_interactive", &ps_ssfx_grass_interactive, (Fvector4{}), (Fvector4{1.f, static_cast<float>(GRASS_SHADER_DATA_COUNT), 5000.f, 1.f}));
     CMD4(CCC_Vector4, "ssfx_int_grass_params_1", &ps_ssfx_int_grass_params_1, (Fvector4{}), (Fvector4{5.f, 5.f, 5.f, 60.f}));
@@ -1182,6 +1201,25 @@ void xrRender_initconsole()
     CMD4(CCC_Vector4, "ssfx_terrain_offset", &ps_ssfx_terrain_offset, (Fvector4{-1.f, -1.f, -1.f, -1.f}), (Fvector4{1.f, 1.f, 1.f, 1.f}));
     CMD4(CCC_Vector4, "ssfx_ssr_1", &ps_ssfx_ssr_1, (Fvector4{1.f, 0.f, 0.f, 0.f}), (Fvector4{2.f, 1.f, 1.f, 1.f}));
     CMD4(CCC_Vector4, "ssfx_ssr_2", &ps_ssfx_ssr_2, (Fvector4{}), (Fvector4{2.f, 2.f, 2.f, 2.f}));
+
+    CMD4(CCC_Float, "r_ssgi", &ps_r_ssgi, 0.f, 4.f);
+    CMD4(CCC_Float, "r_ssgi_distance", &ps_r_ssgi_distance, 1.f, 100.f);
+    CMD4(CCC_Float, "r_ssgi_occlusion", &ps_r_ssgi_occlusion, 0.f, 1.f);
+    CMD4(CCC_Float, "r_hud_light", &ps_r_hud_light, 0.f, 2.f);
+    CMD4(CCC_Float, "r_hud_gloss", &ps_r_hud_gloss, 0.f, 2.f);
+    CMD4(CCC_Float, "r_indoor_light", &ps_r_indoor_light, 0.f, 2.f);
+    CMD4(CCC_Float, "r_outdoor_shade", &ps_r_outdoor_shade, 0.f, 2.f);
+    CMD4(CCC_Float, "r_cloud_shadows", &ps_r_cloud_shadows, 0.f, 1.f);
+    CMD4(CCC_Float, "r_leaf_light", &ps_r_leaf_light, 0.f, 2.f);
+    CMD4(CCC_Float, "r_leaf_depth", &ps_r_leaf_depth, 0.f, 2.f);
+    CMD4(CCC_Integer, "r_far_leaf_shadows", &ps_r_far_leaf_shadows, 0, 1);
+    CMD4(CCC_Integer, "r_lamp_beams", &ps_r_lamp_beams, 0, 2);
+    CMD4(CCC_Integer, "r_ssr_far", &ps_r_ssr_far, 0, 1);
+    CMD4(CCC_Float, "r_water_waves", &ps_r_water_waves, 0.f, 1.f);
+    CMD4(CCC_Float, "r_fog_near", &ps_r_fog_near, 0.f, 1.f);
+    CMD4(CCC_Float, "r_lamp_softness", &ps_r_lamp_softness, 0.f, 3.f);
+    CMD4(CCC_Float, "r_smoke_light", &ps_r_smoke_light, 0.f, 1.f);
+    CMD4(CCC_Float, "r_ssr_dry", &ps_r_ssr_dry, 0.f, 1.f);
 
     CMD4(CCC_Float, "ssfx_exposure", &ps_r2_img_exposure, 0.5f, 1.5f);
     CMD4(CCC_Float, "ssfx_gamma", &ps_r2_img_gamma, 0.5f, 1.5f);

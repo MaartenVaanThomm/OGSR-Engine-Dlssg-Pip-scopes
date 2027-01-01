@@ -27,6 +27,8 @@
 #include "custommonster.h"
 #endif // MASTER_GOLD
 
+int g_wind_dust = 1; // 0: gusts of wind (effects of ambients.ltx) without their particles around the player
+
 #include "ai_debug.h"
 
 static void* ode_alloc(size_t size) { return xr_malloc(size); }
@@ -293,10 +295,13 @@ void CGamePersistent::WeathersUpdate()
                         ambient_effect_wind_out_time = Device.fTimeGlobal + eff->life_time / 1000.f + eff->wind_blast_out_time;
                         ambient_effect_wind_on = true;
 
-                        ambient_particles = CParticlesObject::Create(eff->particles.c_str(), FALSE, false);
                         Fvector pos;
                         pos.add(Device.vCameraPosition, eff->offset);
-                        ambient_particles->play_at_pos(pos);
+                        if (g_wind_dust)
+                        {
+                            ambient_particles = CParticlesObject::Create(eff->particles.c_str(), FALSE, false);
+                            ambient_particles->play_at_pos(pos);
+                        }
                         if (eff->sound._handle())
                             eff->sound.play_at_pos(0, pos);
 

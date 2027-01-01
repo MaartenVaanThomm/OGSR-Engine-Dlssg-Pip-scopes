@@ -16,6 +16,7 @@ private:
     vis_data hom{};    
 
     light* omnipart[6]{};
+    light* omniparent{}; // of a face
 
     u32 m_xform_frame{};
 
@@ -44,6 +45,7 @@ public:
 
     float m_volumetric_intensity;
     float m_volumetric_distance;
+    int m_volumetric_rank{};
 
     float fBlend; // For flares
 
@@ -115,6 +117,7 @@ public:
 
     virtual void set_volumetric_intensity(float fValue) { m_volumetric_intensity = fValue; }
     virtual void set_volumetric_distance(float fValue) { m_volumetric_distance = fValue; }
+    virtual void set_volumetric_rank(int value) { m_volumetric_rank = value; }
 
     virtual void set_position(const Fvector& P);
     virtual void set_rotation(const Fvector& D, const Fvector& R);
@@ -151,6 +154,8 @@ public:
 
     vis_data& get_homdata();
     float get_LOD() const;
+    // Faces 2 - 6 of a point light with shadows
+    bool is_repeated_face() const { return flags.type == IRender_Light::OMNIPART && omniparent && this != omniparent->omnipart[0]; }
 
     void xform_calc();
     void optimize_smap_size();

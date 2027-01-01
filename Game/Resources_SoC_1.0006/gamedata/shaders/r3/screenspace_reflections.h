@@ -16,6 +16,8 @@
 uniform float4 ssr_setup; // x: SSR Resolution | y: Blur Intensity | z: Temporal Intensity
 uniform float4 ssfx_ssr_2; // x: Intensity | y: Sky Intensity | z: Weapon Intensity | w: Max Weapon Intensity
 uniform float4 ssfx_is_underground;
+uniform float4 ssr_length; // length of the ray in m, number of steps
+uniform float4 ssr_dry; // x: reflections without rain, y: 0 dry - 1 wet
 
 Texture2D s_vollight;
 
@@ -39,8 +41,14 @@ float4 SSFX_ssr_fast_ray(float3 ray_start_vs, float3 ray_dir_vs, float2 tc)
 	uv_noise.x *= screen_res.x / screen_res.y;
 	float noise = s_vollight.Sample(smp_linear, uv_noise).x * ssr_setup.w * 0.1f;
 
-	// Initialize Ray
-	RayTrace ssr_ray = SSFX_ray_init(ray_start_vs, ray_dir_vs, 150, q_ssr_steps[SSFX_SSR_QUALITY].x, 1.0f);
+	// Initialize Ray. A ray towards the camera ends before it, behind the camera the projection turns over
+	const float ray_len = ray_dir_vs.z < 0.0f ? min(ssr_length.x, -0.9f * ray_start_vs.z / ray_dir_vs.z) : ssr_length.x;
+	RayTrace ssr_ray = SSFX_ray_init(ray_start_vs, ray_dir_vs, ray_len, 1, 0.0f);
+
+	// No step shorter than 1.5 pixels: within its own pixel the ray hits the surface it starts from
+	const int steps = clamp(length(ssr_ray.r_step * screen_res.xy) / 1.5f, 1.0f, ssr_length.y);
+	ssr_ray.r_step /= steps;
+	ssr_ray.r_pos += ssr_ray.r_step;
 
 	// Save the original step.x
 	float ori_x = ssr_ray.r_step.x;
@@ -51,8 +59,8 @@ float4 SSFX_ssr_fast_ray(float3 ray_start_vs, float3 ray_dir_vs, float2 tc)
 	float2 ray_check = 0;
 
 	// Ray-march
-	[unroll (q_ssr_steps[SSFX_SSR_QUALITY].x)]
-	for (int i = 0; i < q_ssr_steps[SSFX_SSR_QUALITY].x; i++)
+	[loop]
+	for (int i = 0; i < steps; i++)
 	{
 		// Ray out of screen...
 		if (ssr_ray.r_pos.y < 0.0f || ssr_ray.r_pos.y > 1.0f)
@@ -121,13 +129,39 @@ float4 SSFX_ssr_fast_ray(float3 ray_start_vs, float3 ray_dir_vs, float2 tc)
 		}
 
 		// Step the ray
-		ssr_ray.r_pos += ssr_ray.r_step * (1.0f + noise.x * (1.0f - smoothstep(0, q_ssr_steps[SSFX_SSR_QUALITY].x * 0.33f, i)));
+		ssr_ray.r_pos += ssr_ray.r_step * (1.0f + noise.x * (1.0f - smoothstep(0, steps * 0.33f, i)));
 		//ssr_ray.r_pos += ssr_ray.r_step * (1.0f + (1.0f - smoothstep(0, q_ssr_steps[SSFX_SSR_QUALITY].x * 0.33f, i)));
 	}
 
 	return float4(behind_hit, ray_check.y, sky_tc.y);
 }
 
+
+// Reflection on a smooth surface without rain: only what the ray really meets, softer with the distance, nothing in place of the sky.
+// rgb = colour, a = amount
+float4 dry_reflection(float2 hit, float3 P, float3 reVec, float2 pos2d)
+{
+	const float depth = SSFX_get_depth(hit, 0);
+	const float2 view = float2(1.0f / m_P._11, 1.0f / m_P._22);
+	const float3 found = float3((hit * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f)) * view, 1.0f) * depth - P;
+
+	// The ray may pass behind a thing that stands closer to the camera, such a thing is not what the surface reflects
+	const float len = dot(found, reVec);
+	const float amount = depth > 1.3f && len > 0.0f ? 1.0f - smoothstep(0.06f, 0.2f, length(found - reVec * len) / len) : 0.0f;
+	if (amount <= 0.0f)
+		return 0.0f;
+
+	const float2 blur = min(0.05f * len / depth, 0.03f) * 0.5f / view;
+	const float turn = 6.2831853f * frac(52.9829189f * frac(dot(pos2d, float2(0.06711056f, 0.00583715f))));
+	float3 color = 0.0f;
+	[unroll] for (int i = 0; i < 8; i++)
+	{
+		float2 o;
+		sincos(turn + i * 2.3999632f, o.y, o.x);
+		color += s_rimage.SampleLevel(smp_linear, saturate(hit + o * blur * sqrt((i + 0.5f) / 8.0f)), 0).rgb;
+	}
+	return float4(color / 8.0f, amount);
+}
 
 void SSFX_ScreenSpaceReflections(float2 tc, float4 P, float3 N, float gloss, inout float4 color)
 {
@@ -154,10 +188,20 @@ void SSFX_ScreenSpaceReflections(float2 tc, float4 P, float3 N, float gloss, ino
 	float fresnel_amount = pow(fresnel, 3);
 	refl_power *= fresnel_amount;
 
+	// Gloss of dry surfaces: concrete and rust 0 - 0.05, linoleum and painted walls 0.1, tiles 0.2, bare edges of metal 0.25 and more. Floors more than
+	// walls and people. No ground, plants and nothing in the hands
+	float dry_power = 0.0f;
+	if (ssr_dry.x > 0.0f && ssr_dry.y < 1.0f && !m_terrain && !m_flora)
+	{
+		const float grazing = 1.0f - saturate(dot(N, -inVec));
+		dry_power = ssr_dry.x * smoothstep(0.04f, 0.24f, gloss) * lerp(0.04f, 1.0f, pow(grazing, 4.0f)) * (0.3f + 0.7f * saturate(nw.y * 1.5f));
+		dry_power *= smoothstep(G_SSR_WEAPON_MAX_LENGTH - 0.2f, G_SSR_WEAPON_MAX_LENGTH, length(P.xyz));
+	}
+
 	float4 hit_uv = 0;
 
 	// Calc SSR ray. Discard low reflective pixels
-	if (refl_power > 0.02f)
+	if (refl_power * (ssr_dry.y > 0.0f) > 0.02f || dry_power > 0.01f)
 		hit_uv = SSFX_ssr_fast_ray(P.xyz, reVec, tc);
 
 	float3 refl_ray;
@@ -241,4 +285,19 @@ void SSFX_ScreenSpaceReflections(float2 tc, float4 P, float3 N, float gloss, ino
 
 	// Add the reflection to the scene.
 	color = float4(reflection, refl_power * fog * fog);//lerp(color, reflection, refl_power);
+
+	// Not wet yet: from the dry reflections to those above
+	if (ssr_dry.y < 1.0f)
+	{
+		float4 dry = 0.0f;
+		if (dry_power > 0.01f && all(hit_uv.xy))
+		{
+			dry = dry_reflection(hit_uv.xy, P.xyz, reVec, tc * screen_res.xy);
+			dry.a *= dry_power * saturate(hit_uv.y * G_SSR_VERTICAL_SCREENFADE) * fog * fog;
+		}
+
+		dry.a *= 1.0f - ssr_dry.y;
+		color.a *= ssr_dry.y;
+		color = float4((color.rgb * color.a + dry.rgb * dry.a) / max(color.a + dry.a, 1e-4f), color.a + dry.a);
+	}
 }

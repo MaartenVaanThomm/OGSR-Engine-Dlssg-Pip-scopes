@@ -89,6 +89,11 @@ public:
 
     ref_rt rt_ssr1, rt_ssr2;
 
+    // Screen space global illumination
+    ref_rt rt_ssgi, rt_ssgi_temp, rt_ssgi_history;
+    ref_rt rt_ssgi_pos, rt_ssgi_prev_pos, rt_ssgi_color;
+    ref_rt rt_ssgi_history_pip, rt_ssgi_prev_pos_pip, rt_ssgi_color_pip;
+
     ref_rt rt_LUM_pool[2]; // 1xfp32,1x1, exp-result -> scaler
 
     ref_texture t_LUM_src; // source
@@ -100,8 +105,14 @@ public:
 
     // sun smap
     ref_rt rt_smap_sun_cascade[R__NUM_SUN_CASCADES];
+    // sun smap of the weapon and hands
+    ref_rt rt_smap_hud;
+    Fmatrix m_smap_hud{}; // gbuffer position -> rt_smap_hud. All zeros (everything lit) in the frames without that map
     // rain smap
     ref_rt rt_smap_rain;
+    // the level from above
+    ref_rt rt_smap_roof;
+    Fmatrix m_smap_roof{}; // world -> rt_smap_roof
     // lights smap
     ref_rt rt_smap_lights;
 
@@ -171,6 +182,7 @@ private:
 
     ref_shader s_blur;
     ref_shader s_ssr;
+    ref_shader s_ssgi, s_ssgi_pip;
     ref_shader s_dof;
     ref_shader s_lut;
     ref_shader s_taa;
@@ -255,6 +267,8 @@ public:
     void phase_wallmarks(CBackend& cmd_list);
     // only sun && rain
     void phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase);
+    void phase_smap_hud(CBackend& cmd_list);
+    void phase_smap_hud_end(CBackend& cmd_list) const;
     void phase_smap_spot_clear(CBackend& cmd_list);
     void phase_smap_spot(CBackend& cmd_list, light* L) const;
     void phase_accumulator(CBackend& cmd_list);
@@ -285,6 +299,8 @@ public:
     void phase_combine(CBackend& cmd_list);
     void phase_pp(CBackend& cmd_list);
     void phase_combine_volumetric(CBackend& cmd_list);
+    void phase_ssgi(CBackend& cmd_list);
+    void phase_ssgi_color(CBackend& cmd_list);
 
     void phase_rain_drops(CBackend& cmd_list);
     void phase_fakescope(CBackend& cmd_list); // crookr

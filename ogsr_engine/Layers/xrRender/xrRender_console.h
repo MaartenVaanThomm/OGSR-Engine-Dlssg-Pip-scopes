@@ -29,14 +29,15 @@ extern int ps_r_3dss_pip;
 extern int ps_r_3dss_pip_3d_body;
 extern int ps_r_3dss_pip_smaa;
 extern int ps_r_3dss_pip_details;
+extern int ps_r_3dss_pip_ssgi;
 extern int ps_r_3dss_pip_scissor;
 extern int ps_r_3dss_pip_share_sun;
 extern int ps_r_3dss_pip_share_rain;
 extern int ps_r_3dss_pip_opt_details_cull; // 1 = PiP pass culls grass slots against the PiP frustum (0 = old behavior)
 extern int ps_r_3dss_pip_opt_lens_bounds; // 1 = PiP scissor + cull frustum from the projected lens disc (0 = old behavior)
 extern int ps_r_3dss_pip_opt_combine_direct; // 1 = PiP tonemap + bullets render straight into rt_Generic_combine_scope, no copies (0 = old behavior)
-extern int ps_r_3dss_pip_opt_skip_dead; // 1 = PiP skips phase_bloom and the rt_zbuffer copy when nothing reads them (0 = old behavior)
-extern int ps_r_3dss_pip_opt_mrt_trim; // 1 = PiP leaves rt_Velocity/rt_heat unbound and uncleared when nothing reads them (0 = old behavior)
+extern int ps_r_3dss_pip_opt_skip_dead; // 1 = PiP skips phase_bloom (0 = old behavior)
+extern int ps_r_3dss_pip_opt_mrt_trim; // 1 = PiP leaves rt_Velocity unbound and uncleared (0 = old behavior)
 extern int ps_r_3dss_pip_opt_sun_frustum; // 1 = PiP sun cascades cull casters from the tight lens view (0 = old behavior)
 extern int ps_r_3dss_pip_opt_light_faces; // 1 = PiP pass skips shadowed point-light faces outside the PiP frustum (0 = old behavior)
 extern float ps_r_3dss_pip_res_scale;
@@ -219,6 +220,11 @@ extern ECORE_API Fvector4 ps_ssfx_bloom_2;
 extern BOOL ps_ssfx_pom_refine, ps_ssfx_terrain_pom_refine;
 extern ECORE_API Fvector4 ps_ssfx_pom, ps_ssfx_terrain_pom, ps_ssfx_terrain_offset;
 extern Fvector4 ps_ssfx_ssr_1, ps_ssfx_ssr_2;
+extern float ps_r_ssgi, ps_r_ssgi_distance, ps_r_ssgi_occlusion;
+extern float ps_r_hud_light, ps_r_hud_gloss, ps_r_indoor_light, ps_r_cloud_shadows, ps_r_leaf_light, ps_r_leaf_depth, ps_r_water_waves, ps_r_fog_near;
+extern float ps_r_outdoor_shade;
+extern float ps_r_lamp_softness, ps_r_smoke_light, ps_r_ssr_dry;
+extern int ps_r_lamp_beams, ps_r_ssr_far, ps_r_far_leaf_shadows;
 
 extern ECORE_API float ps_r__opt_dist;
 
@@ -312,6 +318,7 @@ enum : u64
     R2FLAGEXT_SMAP_LOW_LOD = 1ull << 59,
     R2FLAGEXT_SHADER_CACHE = 1ull << 60,
     R2FLAGEXT_DISABLE_PARTICLES_COLLISION = 1ull << 61,
+    R2FLAG_SMAP_HUD = 1ull << 62,
 };
 
 extern void xrRender_initconsole();

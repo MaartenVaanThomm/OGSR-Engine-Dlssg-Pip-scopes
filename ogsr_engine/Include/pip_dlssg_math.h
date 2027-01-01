@@ -1793,6 +1793,15 @@ inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlan
     return true;
 }
 
+// Share of the previous frames in the bounced light (phase_ssgi) of the scope view after
+// `frames` scope frames in a row. The first one has no lit frame to take light from, so it
+// does not count; then a plain average, until the limit of the main view.
+inline float PipSsgiHistory(unsigned frames, float limit)
+{
+    const float n = static_cast<float>(frames);
+    return frames > 1 ? std::min((n - 1.f) / n, limit) : 0.f;
+}
+
 // Smoothstepped inspect-pose fade from ADS zoom factor: 1 at hip-fire (zoom 0), 0 at full zoom.
 inline float InspectPoseZoomFade(float zoomFactor)
 {

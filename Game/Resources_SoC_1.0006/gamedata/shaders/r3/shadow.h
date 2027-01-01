@@ -118,28 +118,65 @@ float shadow_pcss(float4 tc)
 
 float shadow(float4 tc) { return shadow_pcss(tc); }
 
-uniform float3x4 m_sunmask; // ortho-projection
-#ifdef USE_SUNMASK
-float4 sun_shafts_intensity;
-
-float sunmask(float4 P)
-{
-    float2 tc = mul(m_sunmask, P);
-    float sunmask = s_lmap.SampleLevel(smp_linear, tc, 0).w;
-    float sunmask_correction;
-
-    const float intensity = 0.6, ss_bebuff = 10;
-
-    sunmask = sunmask * intensity + (1.0 - intensity);
-    sunmask_correction = saturate(sun_shafts_intensity.x * ss_bebuff);
-
-    sunmask = lerp(sunmask, 1.0h, sunmask_correction);
-    return sunmask;
-}
-#else
-float sunmask(float4 P) { return 1.0; } //
-#endif
-
+uniform float4 lamp_shadow; // x * (depth - depth of the blocker) = width of the penumbra in the map, y * (1/zb - 1/z) the same, z = texel. 0 with r_lamp_softness 0
+uniform float4 lamp_tile; // place of the lamp in the map: left, top, right, bottom
 uniform float4x4 m_shadow;
+
+// Shadow of a lamp that has a size: sharp where it starts, softer with the distance from what casts it. P, N in the view space, tc = m_shadow * P
+float shadow_lamp(float4 P, float3 N, float4 tc, float2 pos2d)
+{
+    const float3 uvz = tc.xyz / tc.w;
+
+    // The map is flat for a flat surface: how its depth changes in the map. Without it a wide filter puts the surface into its own shadow
+    const float3 T = normalize(cross(N, abs(N.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
+    const float4 a4 = mul(m_shadow, P + float4(T * 0.05, 0));
+    const float4 b4 = mul(m_shadow, P + float4(cross(N, T) * 0.05, 0));
+    const float3 a = a4.xyz / a4.w - uvz;
+    const float3 b = b4.xyz / b4.w - uvz;
+    const float det = a.x * b.y - b.x * a.y;
+    float2 slope = float2(a.z * b.y - b.z * a.y, a.x * b.z - b.x * a.z) / (abs(det) > 1e-14 ? det : 1e-14);
+    slope *= min(1.0, 0.35 / (lamp_shadow.x * length(slope) + 1e-6)); // a steeper one sees the lamp at a grazing angle, there it does not matter
+    const float bias = 0.1 / lamp_shadow.x; // for bumps in N
+
+    // Another turn of the samples for every pixel and frame, temporal AA makes it smooth. Without it (m_taa_jitter.z = -1, also the view through the scope) the same turn everywhere: no grain
+    const float turn = 6.2831853 * frac(52.9829189 * frac(dot(pos2d + 5.588238 * floor(m_taa_jitter.z * 64.0), float2(0.06711056, 0.00583715)))) * (m_taa_jitter.z >= 0.0);
+
+    // What stands between the lamp and the surface, no nearer to the lamp than a quarter of the way
+    const float search = max(lamp_shadow.y * 3.0 / tc.w, lamp_shadow.z * 1.5);
+    float blockers = 0.0, depth = 0.0;
+    [loop] for (int i = 0; i < 16; i++)
+    {
+        const float r = (i + 0.5) / 16.0 * search; // denser in the middle: near blockers matter only there
+        float2 o;
+        sincos(turn + i * 2.3999632, o.y, o.x);
+        o *= r;
+        const float d = s_smap.SampleLevel(smp_nofilter, clamp(uvz.xy + o, lamp_tile.xy, lamp_tile.zw), 0).x;
+        const float hit = d < uvz.z + min(dot(slope, o), 0.0) - bias * r;
+        blockers += hit;
+        depth += d * hit;
+    }
+    if (blockers < 0.5)
+        return 1.0;
+    if (blockers > 15.5)
+        return 0.0;
+
+    const float width = clamp(lamp_shadow.x * (uvz.z - depth / blockers), lamp_shadow.z, search);
+    float s = 0.0;
+    [loop] for (int k = 0; k < 32; k++)
+    {
+        const float r = sqrt((k + 0.5) / 32.0) * width;
+        float2 o;
+        sincos(turn + k * 2.3999632, o.y, o.x);
+        o *= r;
+        s += s_smap.SampleCmpLevelZero(smp_smap, clamp(uvz.xy + o, lamp_tile.xy, lamp_tile.zw), uvz.z + dot(slope, o) - bias * r).x;
+    }
+    return s / 32.0;
+}
+
+uniform float3x4 m_sunmask; // ortho-projection
+uniform float4 cloud_shadows; // x = r_cloud_shadows
+
+// Shadows of the clouds, moved by the wind
+float sunmask(float4 P) { return lerp(1.0, s_lmap.SampleLevel(smp_linear, mul(m_sunmask, P).xy, 0).w, cloud_shadows.x); }
 
 #endif

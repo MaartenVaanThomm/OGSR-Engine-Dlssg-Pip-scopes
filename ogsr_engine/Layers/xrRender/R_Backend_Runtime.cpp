@@ -95,6 +95,7 @@ void CBackend::Invalidate()
         textures_vs[vs_it++] = nullptr;
 
     o_hemi = 0.f;
+    o_sky = 0.f;
     o_sun = 0.f;
 }
 
@@ -352,6 +353,8 @@ void CBackend::apply_lmaterial()
 {
     ZoneScoped;
 
+    const float sky = std::exchange(o_sky, 0.f);
+
     const R_constant* C = get_c(c_sbase)._get(); // get sampler
     if (!C)
         return;
@@ -365,7 +368,7 @@ void CBackend::apply_lmaterial()
 
     float mtl = T->m_material;
 
-    hemi.set_material(o_hemi, o_sun, 0.f, (mtl + .5f) / 4.f);
+    hemi.set_material(o_hemi, o_sun, sky, (mtl + .5f) / 4.f);
 
     if (!T->m_is_hot)
         hemi.set_hotness(0.f, 0.f, 0.f, 0.f);

@@ -122,6 +122,10 @@ BOOL CHangingLamp::net_Spawn(CSE_Abstract* DC)
     light_render->set_volumetric_intensity(0.25f);
     light_render->set_volumetric_distance(1.f);
 
+    // r_lamp_beams: 0 - only lamps with the flag of the level designer, 1 - and strong reflectors, 2 - all
+    if (need_force_volumetric && !lamp->flags.is(CSE_ALifeObjectHangingLamp::flVolumetricLight))
+        light_render->set_volumetric_rank(lamp->brightness > 0.75f && lamp->range >= 12.f ? 1 : 2);
+
     if (lamp->flags.is(CSE_ALifeObjectHangingLamp::flPointAmbient))
     {
         ambient_power = lamp->m_ambient_power;

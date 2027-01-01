@@ -419,8 +419,15 @@ void CRender::Render()
         RR_PIP_ZONE("rr_scene_part1");
         PIX_EVENT(DEFER_PART1_SPLIT);
 
+        Target->m_smap_hud = {};
+        const bool hud_shadow = bSUN && !m_bRenderingPipScope && ps_r2_ls_flags.test(R2FLAG_SMAP_HUD); // no weapon in the view through the scope
+        if (hud_shadow)
+            dsgraph.r_dsgraph_render_hud_shadow();
+
         // level
         Target->phase_scene_begin(cmd_list);
+        if (hud_shadow)
+            rmNormal(cmd_list);
         dsgraph.r_dsgraph_render_lods();
         if (Details && (!m_bRenderingPipScope || ps_r_3dss_pip_details))
             Details->Render(cmd_list);
@@ -451,31 +458,11 @@ void CRender::Render()
         RR_PIP_ZONE("rr_copy_zbuffer");
         PIX_EVENT(copy_zbuffer);
 
-        // PiP: the copied depth is only read inside the scope pass by the puddle shader
-        // (SSLR, wet weather). Skip when no puddle can draw this pass - same conditions as
-        // the puddle loop in render_forward(). The main pass always needs the copy (TAA /
-        // DLSS / FSR3 input depth, DLSS-G capture), so it is untouched.
-        bool copy_zbuffer_needed = !m_bRenderingPipScope || !ps_r_3dss_pip_opt_skip_dead;
-        if (!copy_zbuffer_needed && ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) && !fis_zero(g_pGamePersistent->Environment().wetness_factor))
-        {
-            const Fvector& cam_pos = Device.vCameraPositionSaved;
-            for (const auto& puddle : current_level_puddles)
-            {
-                if (cam_pos.distance_to_sqr(puddle.xform.c) <= PUDDLES_RENDER_RANGE_SQR && ViewBase.testSphere_dirty(puddle.xform.c, puddle.radius))
-                {
-                    copy_zbuffer_needed = true;
-                    break;
-                }
-            }
-        }
-
-        if (copy_zbuffer_needed)
-        {
-            ID3D11Resource* res{};
-            Target->get_base_zb()->GetResource(&res);
-            HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_zbuffer->pSurface, res);
-            _RELEASE(res);
-        }
+        // Also in the PiP pass: accum_sun_cascade0, ssgi_pos and shader packs know the weapon by its depth, the one left by the main view would put it there too
+        ID3D11Resource* res{};
+        Target->get_base_zb()->GetResource(&res);
+        HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_zbuffer->pSurface, res);
+        _RELEASE(res);
     }
 
     // Wall marks
@@ -492,6 +479,7 @@ void CRender::Render()
         //	Default: independent native r_rain.sync() per pass (4x sharper roof occlusion in PiP, 100% vanilla in main)
         RR_PIP_ZONE("rr_rain");
         PIX_EVENT(DEFER_RAIN);
+        r_roof.sync();
         if (!m_bRenderingPipScope && ps_r_3dss_pip_share_rain && m_bPipRainReady)
         {
             r_rain.apply_only(cmd_list);

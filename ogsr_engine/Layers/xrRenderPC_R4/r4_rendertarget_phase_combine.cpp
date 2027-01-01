@@ -23,7 +23,13 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 t_LUM_dest->surface_set(rt_LUM_pool[1]->pSurface);
         }
     
+        const bool pip = RImplementation.IsRenderingPipScope();
+        const float ssgi = pip && !ps_r_3dss_pip_ssgi ? 0.f : ps_r_ssgi;
+        if (ssgi > 0.f)
+            phase_ssgi(cmd_list);
+
         u_setrt(cmd_list, rt_Generic_0, nullptr, nullptr, nullptr, rt_Base_Depth->pZRT[cmd_list.context_id]);
+        RImplementation.rmNormal(cmd_list); // phase_ssgi works at half resolution, and without clouds nothing else resets the viewport
         cmd_list.set_CullMode(CULL_NONE);
         cmd_list.set_Stencil(FALSE);
     
@@ -94,6 +100,14 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     
             cmd_list.set_c("env_color", envclr);
             cmd_list.set_c("fog_color", fogclr);
+
+            cmd_list.set_c("ssgi_setup", ssgi, ps_r_ssgi_distance, 0.f, ps_r_ssgi_occlusion);
+            cmd_list.set_c("leaf_depth", ps_r_leaf_depth, 0.f, 0.f, 0.f);
+            // Light on the weapon, width of its field of view compared to that of the world, frame number for noise that only temporal AA can hide, light in interiors
+            cmd_list.set_c("hud_setup", ps_r_hud_light, Device.mProject._22 / Device.mProject_hud._22, ps_r_pp_aa_mode && !pip ? static_cast<float>(Device.dwFrame % 64) : 0.f, ps_r_indoor_light);
+            cmd_list.set_c("hud_gloss", ps_r_hud_gloss, 0.f, 0.f, 0.f);
+            cmd_list.set_c("outdoor_shade", ps_r_outdoor_shade, 0.f, 0.f, 0.f);
+            cmd_list.set_c("m_roof", m_smap_roof);
     
             cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, 3, 0, 1);
         }
@@ -101,9 +115,18 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         // Copy rt_Generic_0 to new RT
         HW.get_context(cmd_list.context_id)->CopyResource(rt_Generic_0_temp->pSurface, rt_Generic_0->pSurface);
     
-        if (ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) && !fis_zero(g_pGamePersistent->Environment().wetness_factor))
+        if (ssgi > 0.f)
+            phase_ssgi_color(cmd_list);
+
+        const float wetness = g_pGamePersistent->Environment().wetness_factor;
+        if (ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) && (!fis_zero(wetness) || !fis_zero(ps_r_ssr_dry)))
         {
             PIX_EVENT(PHASE_SSR_BLUR);
+
+            const auto ssr_reach = [&]() {
+                cmd_list.set_c("ssr_length", ps_r_ssr_far ? 400.f : 150.f, ps_r_ssr_far ? 64.f : 24.f, 0.f, 0.f);
+                cmd_list.set_c("ssr_dry", ps_r_ssr_dry, fis_zero(ps_r_ssr_dry) ? 1.f : _min(wetness * 20.f, 1.f), 0.f, 0.f);
+            };
     
             if (RImplementation.IsRenderingPipScope())
             {
@@ -117,6 +140,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                     cmd_list.set_c("ssfx_ssr_2", ps_ssfx_ssr_2);
                     cmd_list.set_c("m_current", Device.mProject);
                     cmd_list.set_c("m_previous", Device.mProject);
+                    ssr_reach();
                 });
     
                 RImplementation.ApplyPipScissor(cmd_list, true);
@@ -143,6 +167,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 cmd_list.set_c("ssfx_ssr_2", ps_ssfx_ssr_2);
                 cmd_list.set_c("m_current", m_current);
                 cmd_list.set_c("m_previous", m_previous);
+                ssr_reach();
             });
     
             HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssr1->pSurface, rt_ssr2->pSurface);

@@ -520,6 +520,117 @@ void ParticleRenderStream(CParticleEffect& pPE, PAPI::Particle* particles, FVF::
     }
 }
 
+// Light at the place of smoke and dust, for particle_blend.vs and .ps: how much of the sky and the sun it sees and the four strongest lamps around
+void CParticleEffect::SetLight(CBackend& cmd_list)
+{
+    static const shared_str c_light{"particle_light"}, c_lamps{"particle_lamps"};
+    R_constant* C = cmd_list.get_c(c_light)._get();
+    if (!C)
+        return;
+
+    if (!g_pGameLevel || fis_zero(ps_r_smoke_light))
+    {
+        cmd_list.set_c(C, 0.f, 0.f, 0.f, 0.f);
+        return;
+    }
+
+    Fvector center = vis.sphere.P;
+    if (m_RT_Flags.is(flRT_XFORM))
+        m_XFORM.transform_tiny(center);
+
+    const light* lamps[LAMPS]{};
+    float power[LAMPS]{};
+    const auto add = [&](const xr_vector<light*>& list) {
+        for (const light* L : list)
+        {
+            // A point light with shadows is here as its 6 faces
+            if (L->flags.bHudMode || L->is_repeated_face())
+                continue;
+
+            const float dist = _max(L->position.distance_to(center) - vis.sphere.R, 0.f);
+            float p = _max(1.f - _sqr(dist / (L->range * 0.95f)), 0.f) * (L->color.r + L->color.g + L->color.b);
+            for (u32 i = 0; i < LAMPS && L; i++)
+                if (p > power[i])
+                {
+                    std::swap(p, power[i]);
+                    std::swap(L, lamps[i]);
+                }
+        }
+    };
+    const light_Package& package = RImplementation.Lights.package;
+    add(package.v_shadowed);
+    add(package.v_spot);
+    add(package.v_point);
+
+    // Rays to the sun, the sky and the lamps. From a point a little closer to the camera: dust of a hit starts inside the wall
+    Fvector from;
+    from.sub(Device.vCameraPosition, center);
+    const float dist = from.magnitude();
+    from.mul(_min(0.3f, dist * 0.5f) / _max(dist, EPS_L)).add(center);
+
+    const auto trace = [&](const u32 i) {
+        constexpr Fvector sky[SKY_RAYS] = {{0.f, 1.f, 0.f}, {0.7f, 0.7f, 0.1f}, {-0.1f, 0.7f, 0.7f}, {-0.7f, 0.7f, -0.1f}, {0.1f, 0.7f, -0.7f}};
+        Fvector dir;
+        float range = 50.f;
+        if (i < LAMPS)
+        {
+            dir.sub(lamps[i]->position, from);
+            range = dir.magnitude() - 0.4f; // the lamp itself is not in the way
+        }
+        else if (i < LAMPS + SKY_RAYS)
+            dir.set(sky[i - LAMPS]);
+        else
+        {
+            dir.invert(smart_cast<light*>(RImplementation.Lights.sun_adapted._get())->direction);
+            range = 500.f;
+        }
+        m_Light.free[i] = range < EPS_L || !g_pGameLevel->ObjectSpace.RayTest(from, dir.normalize(), range, collide::rqtStatic, nullptr, nullptr);
+    };
+
+    // All at the start, then one ray per frame
+    const auto old = m_Light;
+    for (u32 i = 0; i < RAYS; i++)
+    {
+        const u32 was = i < LAMPS ? static_cast<u32>(std::find(old.lamps, old.lamps + LAMPS, lamps[i]) - old.lamps) : i;
+        const bool fresh = !old.started || (i < LAMPS && was == LAMPS);
+        if (!fresh)
+        {
+            m_Light.free[i] = old.free[was];
+            m_Light.seen[i] = old.seen[was];
+        }
+        if ((fresh || i == old.next) && (i >= LAMPS || lamps[i]))
+            trace(i);
+        const float target = m_Light.free[i] ? 1.f : 0.f;
+        m_Light.seen[i] = fresh ? target : m_Light.seen[i] + (target - m_Light.seen[i]) * _min(Device.fTimeDelta * 4.f, 1.f);
+    }
+    std::copy_n(lamps, LAMPS, m_Light.lamps);
+    m_Light.next = (old.next + 1) % RAYS;
+    m_Light.started = true;
+
+    const float* seen = m_Light.seen + LAMPS;
+    const float open = seen[0] * 0.4f + (seen[1] + seen[2] + seen[3] + seen[4]) * 0.15f;
+    // Interiors are dimmed as in combine_1, about half of r_indoor_light in a place as dark as most of them
+    const float ambient = 2.f * ps_r2_sun_lumscale_amb * (open + (1.f - open) * (0.5f + 0.5f * ps_r_indoor_light));
+    cmd_list.set_c(C, ps_r_smoke_light, ps_r2_sun_lumscale * seen[SKY_RAYS], ps_r2_sun_lumscale_hemi * ps_r2_sun_lumscale_hemi * open, ambient);
+
+    C = cmd_list.get_c(c_lamps)._get();
+    for (u32 i = 0; i < LAMPS; i++)
+    {
+        const light* L = lamps[i];
+        if (!L)
+        {
+            for (u32 k = 0; k < 3; k++)
+                cmd_list.set_ca(C, i * 3 + k, 0.f, 0.f, 0.f, 0.f);
+            continue;
+        }
+
+        const float scale = L->get_LOD() * m_Light.seen[i];
+        cmd_list.set_ca(C, i * 3 + 0, L->position.x, L->position.y, L->position.z, 1.f / _sqr(L->range * 0.95f));
+        cmd_list.set_ca(C, i * 3 + 1, L->color.r * scale, L->color.g * scale, L->color.b * scale, L->flags.type == IRender_Light::SPOT ? cosf(L->cone * 0.5f) : -2.f);
+        cmd_list.set_ca(C, i * 3 + 2, L->direction.x, L->direction.y, L->direction.z, 0.f);
+    }
+}
+
 void CParticleEffect::Render(CBackend& cmd_list, float, bool)
 {
     if (ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_PARTICLES))
@@ -557,6 +668,8 @@ void CParticleEffect::Render(CBackend& cmd_list, float, bool)
 
                 cmd_list.set_xform_world(Fidentity);
                 cmd_list.set_Geometry(geom);
+
+                SetLight(cmd_list);
 
                 cmd_list.set_CullMode(m_Def->m_Flags.is(CPEDef::dfCulling) ? (m_Def->m_Flags.is(CPEDef::dfCullCCW) ? CULL_CCW : CULL_CW) : CULL_NONE);
                 cmd_list.Render(D3DPT_TRIANGLELIST, dwOffset, 0, dwCount, 0, dwCount / 2);

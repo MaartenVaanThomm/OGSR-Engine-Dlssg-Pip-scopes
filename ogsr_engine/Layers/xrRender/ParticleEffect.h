@@ -7,6 +7,8 @@
 #include "../xrRender/dxParticleCustom.h"
 
 
+class light;
+
 namespace PS
 {
 class ECORE_API CParticleEffect : public dxParticleCustom
@@ -40,6 +42,18 @@ public:
 
 protected:
 
+    // Light on smoke, see SetLight
+    static constexpr u32 LAMPS = 4, SKY_RAYS = 5, RAYS = LAMPS + SKY_RAYS + 1;
+    struct
+    {
+        const light* lamps[LAMPS]{}; // only to compare, a lamp may be gone
+        bool free[RAYS]{}; // the last result of each ray: lamps, sky, sun
+        float seen[RAYS]{}; // the same smoothed
+        u32 next{};
+        bool started{};
+    } m_Light;
+
+    void SetLight(CBackend& cmd_list);
     void RefreshShader();
 
 public:

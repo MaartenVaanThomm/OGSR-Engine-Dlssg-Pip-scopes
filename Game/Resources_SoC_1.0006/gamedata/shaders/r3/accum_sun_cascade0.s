@@ -9,6 +9,8 @@ function case_0_1(shader, t_base, t_second, t_detail, smap_name)
 	shader:dx10texture("s_accumulator", "$user$accum")
 	shader:dx10texture("s_lmap", "sunmask")
 	shader:dx10texture("s_smap", smap_name)
+	shader:dx10texture("s_smap_hud", "$user$smap_hud")
+	shader:dx10texture("t_zbuffer", "$user$zbuffer")
 	shader:dx10texture("s_diffuse", "$user$albedo")
 
 	shader:dx10sampler("smp_nofilter")

@@ -1,0 +1,30 @@
+#include "common.h"
+#include "ssgi.h"
+
+Texture2D s_zbuffer;
+Texture2D s_heat;
+
+// Half resolution position: the closest of 4 pixels. The weapon is drawn into the first 2 % of the depth range
+float4 main(p_screen I) : SV_Target
+{
+    const int2 p = int2(I.hpos.xy) * 2;
+
+    float4 res = s_position.Load(int3(p, 0));
+    int2 best = p;
+    [unroll] for (int i = 1; i < 4; i++)
+    {
+        const int2 q = p + int2(i & 1, i >> 1);
+        const float4 P = s_position.Load(int3(q, 0));
+        if (P.z > SKY_EPS && (P.z < res.z || res.z <= SKY_EPS))
+        {
+            res = P;
+            best = q;
+        }
+    }
+
+    // A shader pack marks trees in the alpha of the heat buffer (2 of 255), and what only has the material number of plants (other values)
+    const float mark = round(s_heat.Load(int3(best, 0)).a * 255.0);
+    const bool grass = mark == 0 && abs(gbuf_unpack_mtl(res.w) - MAT_FLORA) <= MAT_FLORA_ELIPSON;
+
+    return float4(res.xyz, s_zbuffer.Load(int3(best, 0)).x < 0.02 ? 1.0 : mark == 2 ? SSGI_TREE : grass ? SSGI_GRASS : 0.0);
+}

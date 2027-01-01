@@ -95,6 +95,9 @@ void dxEnvDescriptorMixerRender::lerp(IEnvDescriptorRender* inA, IEnvDescriptorR
     sky_r_textures.clear();
     sky_r_textures.push_back(mk_pair(0, pA->sky_texture));
     sky_r_textures.push_back(mk_pair(1, pB->sky_texture));
+    // For shader packs: haze at the horizon
+    sky_r_textures.push_back(mk_pair(2, pA->sky_texture_env));
+    sky_r_textures.push_back(mk_pair(3, pB->sky_texture_env));
 
     sky_r_textures_env.clear();
     sky_r_textures_env.push_back(mk_pair(0, pA->sky_texture_env));

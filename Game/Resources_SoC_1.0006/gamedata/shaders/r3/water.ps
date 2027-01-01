@@ -39,6 +39,7 @@ Texture2D s_rainsplash;
 Texture2D s_watercaustics;
 
 uniform float4 ssfx_is_underground;
+uniform float4 water_waves; // x = r_water_waves
 
 float4 main(vf I) : SV_Target
 {
@@ -50,6 +51,7 @@ float4 main(vf I) : SV_Target
     float3 n1 = s_nmap.Sample(smp_base, I.tnorm0.zw);
     float3 basenormal = ((n0 + n1) * 0.5f) * 2.0f - 1.0f;
     basenormal += float3(0.1f, 0.1f, 0.1f); // Offset the normal to "center" the textures again
+    basenormal.xy *= water_waves.x;
 
     float2 PosTc = I.tctexgen.xy / I.tctexgen.z;
 
