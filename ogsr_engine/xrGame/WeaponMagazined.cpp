@@ -555,6 +555,15 @@ void CWeaponMagazined::Misfire()
 
 void CWeaponMagazined::DeviceSwitch()
 {
+    // The device animation exits zoom and clears cant, even without a HUD clip.
+    // Toggle the light in place so the current aim and its camera stay continuous.
+    if ((HeadLampSwitch || TorchSwitch) && (IsZoomed() || IsCanted()))
+    {
+        PlaySound(HeadLampSwitch ? sndItemOn : sndTactItemOn, get_LastFP());
+        DeviceUpdate();
+        return;
+    }
+
     inherited::DeviceSwitch();
 
     SetPending(TRUE);
@@ -624,8 +633,8 @@ void CWeaponMagazined::DeviceUpdate()
         }
         else if (HeadLampSwitch)
         {
-            auto pActorTorch = smart_cast<CTorch*>(pA->inventory().ItemFromSlot(TORCH_SLOT));
-            pActorTorch->Switch();
+            if (auto* pActorTorch = smart_cast<CTorch*>(pA->inventory().ItemFromSlot(TORCH_SLOT)))
+                pActorTorch->Switch();
             HeadLampSwitch = false;
         }
         else if (NightVisionSwitch)
