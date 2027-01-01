@@ -552,9 +552,13 @@ bool CInventory::Activate(u32 slot, EActivationReason reason, bool bForce, bool 
     //активный слот задействован
     else if (slot == NO_ACTIVE_SLOT || m_slots[slot].m_pIItem)
     {
-        if (m_slots[m_iActiveSlot].m_pIItem)
+        if (auto* current = m_slots[m_iActiveSlot].m_pIItem)
         {
-            m_slots[m_iActiveSlot].m_pIItem->Deactivate(now || (slot != NO_ACTIVE_SLOT && m_slots[slot].maySwitchFast()));
+            const bool immediate = now || (slot != NO_ACTIVE_SLOT && m_slots[slot].maySwitchFast());
+            const auto* hud = current->cast_hud_item();
+            // Retarget a switch without cancelling the outgoing item's hide motion.
+            if (immediate || !hud || (!hud->IsHiding() && !hud->IsActorHidePending()))
+                current->Deactivate(immediate);
         }
 
         m_iNextActiveSlot = slot;

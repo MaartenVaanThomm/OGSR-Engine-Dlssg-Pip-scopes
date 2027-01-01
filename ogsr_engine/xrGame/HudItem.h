@@ -115,6 +115,7 @@ public:
 
     virtual bool IsHidden() const { return GetState() == eHidden; } // Does weapon is in hidden state
     virtual bool IsHiding() const { return GetState() == eHiding; }
+    bool IsActorHidePending() const;
     virtual bool IsShowing() const { return GetState() == eShowing; }
     //посылка сообщения на сервер о смене состояния оружия
     virtual void SwitchState(u32 S);

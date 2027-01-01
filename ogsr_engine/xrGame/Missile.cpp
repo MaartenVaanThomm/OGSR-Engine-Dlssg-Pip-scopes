@@ -142,10 +142,12 @@ void CMissile::OnActiveItem()
 
 void CMissile::OnHiddenItem()
 {
-    SwitchState(eHiding);
     inherited::OnHiddenItem();
-    SetState(eHidden);
-    SetNextState(eHidden);
+    if (!IsActorHidePending())
+    {
+        SetState(eHidden);
+        SetNextState(eHidden);
+    }
 }
 
 void CMissile::spawn_fake_missile()

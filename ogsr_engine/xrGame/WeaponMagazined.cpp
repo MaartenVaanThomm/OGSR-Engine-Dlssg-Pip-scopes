@@ -1657,7 +1657,7 @@ void CWeaponMagazined::OnZoomOut()
 
     inherited::OnZoomOut();
 
-    if (GetState() == eIdle && !switchingToCant)
+    if (GetState() == eIdle && GetNextState() != eHiding && !switchingToCant)
         PlayAnimIdle();
 
     CActor* pActor = smart_cast<CActor*>(H_Parent());

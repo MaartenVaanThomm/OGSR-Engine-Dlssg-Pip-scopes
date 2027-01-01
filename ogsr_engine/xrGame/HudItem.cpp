@@ -10,6 +10,7 @@
 #include <array>
 #include "HUDManager.h"
 #include "Weapon.h"
+#include "inventory.h"
 #include "ActorCondition.h"
 #include "Missile.h"
 #include "../xr_3da/x_ray.h"
@@ -274,6 +275,17 @@ void CHudItem::Deactivate(bool now)
     OnHiddenItem();
 }
 
+bool CHudItem::IsActorHidePending() const
+{
+    // Hide(false) queues eHiding. The actor can update its HUD and active slot
+    // before that event starts the motion. Only its end should release the slot.
+    if (IsHidden() || GetNextState() != eHiding || !object().Local() || object().getDestroy())
+        return false;
+
+    const auto* inventory = item().m_pCurrentInventory;
+    return inventory && inventory->ActiveItem() == &item() && smart_cast<const CActor*>(object().H_Parent());
+}
+
 void CHudItem::UpdateCL()
 {
     m_dwStateTime += Device.dwTimeDelta;
@@ -524,6 +536,10 @@ void CHudItem::PlayAnimSprintEnd()
 
 bool CHudItem::TryPlayAnimIdle()
 {
+    // A movement update must not queue a sprint transition over the hide request.
+    if (GetState() == eIdle && GetNextState() == eHiding)
+        return true;
+
     if (const auto* gun = smart_cast<CWeapon*>(this); gun && gun->IsCanted())
     {
         SprintType = false;

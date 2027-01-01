@@ -917,8 +917,11 @@ void CWeapon::OnHiddenItem()
 {
     if (!lowReady.stowing) HolsterHandling();
     inherited::OnHiddenItem();
-    SetState(eHidden);
-    SetNextState(eHidden);
+    if (!IsActorHidePending())
+    {
+        SetState(eHidden);
+        SetNextState(eHidden);
+    }
     m_set_next_ammoType_on_reload = u32(-1);
 }
 
@@ -1000,7 +1003,7 @@ void CWeapon::UpdateCL()
         if (m_idle_state != state)
         {
             m_idle_state = state;
-            if (GetNextState() != eMagEmpty && GetNextState() != eReload)
+            if (GetNextState() != eMagEmpty && GetNextState() != eReload && GetNextState() != eHiding)
             {
                 SwitchState(eIdle);
             }
