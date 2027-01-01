@@ -1,0 +1,36 @@
+# menu_walk: forward kW, sprint_toggle kX via key. Camera blocking untested (mouse goes straight to actor, not sent).
+# Leading pip_bench replay enables true actor_x/y/z columns in the motion CSV; non-leading cmd r_fps_lock fpslock60 restores the 60 FPS lock after PipBench_ReplayStart's nofpslock.
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+cmd pip_bench replay
+marker bench_started
+wait 20
+cmd r_fps_lock fpslock60
+marker start
+wait 100
+key kW down
+wait 300
+marker walk_before
+wait 50
+key kX down
+wait 50
+key kX up
+wait 200
+marker sprint_before
+wait 50
+key kC down
+wait 600
+marker walk_open
+wait 2000
+marker walk_open_late
+wait 20
+key kC up
+wait 800
+marker walk_closed
+wait 50
+key kW up
+wait 800
+marker stopped
+wait 500
+quit

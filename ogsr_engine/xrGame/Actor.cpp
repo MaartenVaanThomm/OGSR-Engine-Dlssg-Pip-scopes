@@ -34,6 +34,7 @@
 #include "HudItem.h"
 #include "ai_sounds.h"
 #include "ai_space.h"
+#include "script_engine.h"
 #include "trade.h"
 #include "inventory.h"
 #include "Physics.h"
@@ -156,6 +157,7 @@ CActor::CActor() : CEntityAlive(), current_ik_cam_shift(0)
     m_pActorEffector = NULL;
 
     m_bZoomAimingMode = false;
+    m_wpn_menu_engine_started = false;
 
     m_sDefaultObjAction = nullptr;
 
@@ -783,6 +785,43 @@ float CActor::currentFOV()
 
 bool Is3dssZoomed{};
 
+void CActor::TryStartWpnAttachMenu()
+{
+    if (m_wpn_menu_engine_started || g_actor != this || object() == nullptr)
+        return;
+
+    lua_State* L = ai().script_engine().lua();
+    struct StackGuard
+    {
+        lua_State* L;
+        int top;
+        ~StackGuard() { lua_settop(L, top); }
+    } guard{L, lua_gettop(L)};
+
+    lua_getglobal(L, "db");
+    bool actor_set = false;
+    if (!lua_isnil(L, -1))
+    {
+        lua_getfield(L, -1, "actor");
+        actor_set = !lua_isnil(L, -1);
+        lua_pop(L, 1);
+    }
+    if (!actor_set)
+        return;
+
+    m_wpn_menu_engine_started = true;
+    if (!FS.exist("$game_scripts$", "wpn_attach_menu.script"))
+        return;
+
+    luabind::functor<void> start_fn;
+    if (!ai().script_engine().functor("wpn_attach_menu.start", start_fn))
+    {
+        Msg("! wpn_attach_menu: failed to resolve wpn_attach_menu.start()");
+        return;
+    }
+    start_fn();
+}
+
 void CActor::UpdateCL()
 {
     if (m_feel_touch_characters > 0)
@@ -801,6 +840,8 @@ void CActor::UpdateCL()
 
     VERIFY2(_valid(renderable.xform), *cName());
     inherited::UpdateCL();
+    if (!m_wpn_menu_engine_started)
+        TryStartWpnAttachMenu();
     VERIFY2(_valid(renderable.xform), *cName());
     m_pPhysics_support->in_UpdateCL();
     VERIFY2(_valid(renderable.xform), *cName());

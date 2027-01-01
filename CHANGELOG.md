@@ -30,6 +30,8 @@ Seven individually switchable optimizations reduce work in the second view. On o
 
 - **`scope-axis` · `55627a7f7`** changes how the lens image, pupil shadow and HUD motion respond to aiming. The visible-axis behavior is optional. This branch builds on the bodycam work.
 - **`quick-wpn-menu` · `0c3ccfb9b`** adds an attachment menu with a gamedata package and separate engine support for the HUD pose and movement. The tag `quick-weapon-menu` points here. Its base predates bodycam.
+- **`quick-wpn-menu` · weapon attachment menu** adds engine startup of the menu once per level load (no pack script hook required), a shipped default `wpn_attach_menu.ltx` with save-over-file priority, PL/EN strings chosen from `g_language`, a settings key-conflict warning, font-measured card widths, and removes PR backup/release/installer artifacts. Inspect pose speed is `g_attach_pose_speed` (default `4`, range `1` to `25`).
+  *Weapon attachment menu entry by Kimi K3.2 Flash*
 
 [Experiment history and compatibility](docs/history/experiments.md)
 

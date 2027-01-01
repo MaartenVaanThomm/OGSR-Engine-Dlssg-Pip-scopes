@@ -1,0 +1,68 @@
+# menu_fire_after_close (B4) on OGSR-pr9, menu key kC (hold mode), hard crosshair on, aim off.
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+cmd hud_crosshair_hard on
+marker idle
+wait 600
+key kC down
+wait 700
+marker open_50
+wait 100
+key kC up
+marker close_50
+wait 50
+marker shot_50
+key mouse1 down
+wait 20
+key mouse1 up
+wait 500
+key kC down
+wait 700
+marker open_150
+wait 100
+key kC up
+marker close_150
+wait 150
+marker shot_150
+key mouse1 down
+wait 20
+key mouse1 up
+wait 500
+key kC down
+wait 700
+marker open_250
+wait 100
+key kC up
+marker close_250
+wait 250
+marker shot_250
+key mouse1 down
+wait 20
+key mouse1 up
+wait 500
+key kC down
+wait 700
+marker open_400
+wait 100
+key kC up
+marker close_400
+wait 400
+marker shot_400
+key mouse1 down
+wait 20
+key mouse1 up
+wait 500
+key kC down
+wait 700
+marker open_900
+wait 100
+key kC up
+marker close_900
+wait 900
+marker shot_900
+key mouse1 down
+wait 20
+key mouse1 up
+wait 500
+quit

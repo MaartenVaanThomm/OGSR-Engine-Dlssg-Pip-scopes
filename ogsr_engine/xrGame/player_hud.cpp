@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "player_hud.h"
+#include "../Include/pip_dlssg_math.h"
 #include "physic_item.h"
 #include "actor.h"
 #include "ActorEffector.h"
@@ -7,10 +8,126 @@
 #include "ui_base.h"
 #include "level.h"
 #include "weapon.h"
-#include "../Include/pip_dlssg_math.h" // PipHudMotionExceeds (r_3dss_pip_opt_lens_bounds)
+#include "HUDManager.h"
+#include "ui/UIDialogWnd.h"
 #include "ImmersionMotion.h"
 
 player_hud* g_player_hud{};
+
+int g_attach_pose_enable{1};
+int g_attach_pose_onehand{1};
+bool g_attach_pose_active{false};
+static pipdlssg::InspectMotion attach_motion;
+float g_attach_pose_yaw{-44.f};
+float g_attach_pose_pitch{-34.f};
+float g_attach_pose_roll{-24.f};
+float g_attach_pose_x{0.00f};
+float g_attach_pose_y{0.09f};
+float g_attach_pose_z{0.26f};
+float g_attach_pose_pivot_z{0.38f};
+float g_attach_pose_speed{4.0f};
+
+static bool CanInspectWeapon(attachable_hud_item* item)
+{
+    if (!g_attach_pose_enable || !item || !item->m_parent_hud_item)
+        return false;
+    auto* weapon = smart_cast<CWeapon*>(item->m_parent_hud_item);
+    return weapon && !weapon->IsZoomed();
+}
+
+bool IsWeaponInspectMenuReady()
+{
+    // A disabled or unavailable pose must never leave the dialog invisible.
+    return !g_pGameLevel || !g_player_hud || !CanInspectWeapon(g_player_hud->attached_item(0)) || attach_motion.menuReady();
+}
+
+Fvector2 GetHudAttachAnchorScreen(int slot_idx)
+{
+    Fvector2 invalid{-1.f, -1.f};
+    if (!g_player_hud || !g_pGameLevel)
+        return invalid;
+
+    attachable_hud_item* hi = g_player_hud->attached_item(0);
+    if (!hi || !hi->m_model)
+        return invalid;
+
+    IKinematics* K = hi->m_model;
+    const Fmatrix& W = hi->m_item_transform;
+
+    // 1. Koniec lufy (fire_point w fire_bone)
+    Fvector p_muzzle{};
+    if (hi->m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+    {
+        const Fmatrix& fm = K->LL_GetTransform(hi->m_measures.m_fire_bone);
+        fm.transform_tiny(p_muzzle, hi->m_measures.m_fire_point_offset);
+        W.transform_tiny(p_muzzle);
+    }
+    else
+    {
+        p_muzzle.mad(W.c, W.k, 0.35f);
+    }
+
+    // 2. Srodek korpusu / komory zamkowej (wpn_body -> fallback shell_bone -> root)
+    Fvector p_body{};
+    u16 body_bone = K->LL_BoneID("wpn_body");
+    if (body_bone == BI_NONE && hi->m_measures.m_prop_flags.test(hud_item_measures::e_shell_point))
+        body_bone = hi->m_measures.m_shell_bone;
+    if (body_bone == BI_NONE)
+        body_bone = K->LL_GetBoneRoot();
+
+    if (body_bone != BI_NONE)
+    {
+        p_body.set(K->LL_GetTransform(body_bone).c);
+        W.transform_tiny(p_body);
+    }
+    else
+    {
+        p_body.set(W.c);
+    }
+
+    Fvector axis{};
+    axis.sub(p_muzzle, p_body);
+    if (axis.square_magnitude() < 0.0025f)
+    {
+        // Fallback dla krotkich modeli z bardzo bliskim wpn_body: uzyj osi forward broni
+        axis.mul(W.k, 0.30f);
+        p_body.sub(p_muzzle, axis);
+    }
+
+    // Punkty 3D na broni:
+    //   1 = Tlumik    -> sam koniec lufy
+    //   2 = Granatnik -> srodek lufy z lekkim offsetem ku srodkowi broni (0.42 od komory)
+    //   3 = Celownik  -> okolice spustu / poczatek kolby (-0.20 za komora)
+    Fvector p_rel{};
+    if (slot_idx == 1)
+        p_rel.set(p_muzzle);
+    else if (slot_idx == 2)
+        p_rel.mad(p_body, axis, 0.42f);
+    else if (slot_idx == 3)
+        p_rel.mad(p_body, axis, -0.20f);
+    else
+        return invalid;
+
+    // Przestrzen kamery (View Space)
+    Fvector p_view{};
+    Device.mView.transform_dir(p_view, p_rel);
+    if (p_view.z < 0.05f)
+        return invalid;
+
+    // Dokladna projekcja HUD (taka sama jak w rendererze broni)
+    extern ENGINE_API float psHUD_FOV;
+    const float hud_fov_deg = (psHUD_FOV <= 1.f) ? (psHUD_FOV * Device.fFOV) : psHUD_FOV;
+    Fmatrix hud_proj;
+    hud_proj.build_projection(deg2rad(hud_fov_deg), Device.fASPECT, HUD_VIEWPORT_NEAR, 100.f);
+
+    const float ndc_x = (p_view.x * hud_proj._11) / p_view.z;
+    const float ndc_y = (p_view.y * hud_proj._22) / p_view.z;
+
+    Fvector2 out{};
+    out.x = (ndc_x * 0.5f + 0.5f) * 1024.f;
+    out.y = (0.5f - ndc_y * 0.5f) * 768.f;
+    return out;
+}
 
 
 // Рассчитать стартовую секунду анимации --#SM+#--
@@ -298,7 +415,9 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
     fd.vShotPoint = fd.vLastShootPoint;
     fd.vShotFD = fd.vLastFD;
     fd.bShotClean = false;
-    if (m_item_swayed && m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+    // B4: un-apply the tagged inspect pose Q the same way as sway so ballistic shots ignore the pose
+    // while muzzle flash, sound and visible m_item_transform stay posed. Identity tag when absent.
+    if ((m_item_swayed || m_item_pose_valid) && m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
     {
         // Derivation: UpdateWeapon sways trans as T_s = T_c * M, with T_c the post-vanilla
         // pre-collision root. Nearwall C, attach offset A, script/movement blends B and the
@@ -308,10 +427,7 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
         // p to m_transform (.c.mad after the build); it rides through as (R_w - I) * p with p at
         // mm scale, i.e. sub-mm -- accepted, and exactly 0 at full PiP zoom where the sway is 0 (B2).
         {
-            Fmatrix sway_inv;
-            sway_inv.invert(m_item_sway_world);
-            Fmatrix clean_item;
-            clean_item.mul(sway_inv, m_item_transform);
+            const Fmatrix clean_item = pipdlssg::UnapplyWorldTags(m_item_transform, m_item_sway_world, m_item_swayed, m_item_pose_world, m_item_pose_valid);
 
             Fmatrix& fire_mat = m_model->LL_GetTransform(m_measures.m_fire_bone);
             if (m_measures.useCopFirePoint)
@@ -746,6 +862,8 @@ player_hud::player_hud()
     m_transform_2.identity();
     m_transform_sway[0].identity();
     m_transform_sway[1].identity();
+    m_transform_pose[0].identity();
+    m_transform_pose[1].identity();
 
     script_anim_part = u8(-1);
     script_anim_offset_factor = 0.f;
@@ -1062,6 +1180,8 @@ void player_hud::update(const Fmatrix& cam_trans)
     {
         m_transform_swayed[0] = false;
         m_transform_swayed[1] = false;
+        m_transform_pose_valid[0] = false;
+        m_transform_pose_valid[1] = false;
     }
 
     // B1: with a single attached item the other primary matrix is built from the same trans,
@@ -1071,11 +1191,15 @@ void player_hud::update(const Fmatrix& cam_trans)
     {
         m_transform_sway[0].set(m_transform_sway[1]);
         m_transform_swayed[0] = m_transform_swayed[1];
+        m_transform_pose[0].set(m_transform_pose[1]);
+        m_transform_pose_valid[0] = m_transform_pose_valid[1];
     }
     else if (m_attached_items[0] && !m_attached_items[1])
     {
         m_transform_sway[1].set(m_transform_sway[0]);
         m_transform_swayed[1] = m_transform_swayed[0];
+        m_transform_pose[1].set(m_transform_pose[0]);
+        m_transform_pose_valid[1] = m_transform_pose_valid[0];
     }
 
     {
@@ -1092,6 +1216,8 @@ void player_hud::update(const Fmatrix& cam_trans)
             // B1: the sway is discarded with trans, so the tags no longer describe m_transform/_2
             m_transform_swayed[0] = false;
             m_transform_swayed[1] = false;
+            m_transform_pose_valid[0] = false;
+            m_transform_pose_valid[1] = false;
         }
         else if (script_anim_offset_factor != 0.f)
         {
@@ -1108,6 +1234,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway;
                 // the shot uses the visible pair while blending.
                 m_transform_swayed[0] = false;
+                m_transform_pose_valid[0] = false;
             }
             else
             {
@@ -1116,6 +1243,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway;
                 // the shot uses the visible pair while blending.
                 m_transform_swayed[1] = false;
+                m_transform_pose_valid[1] = false;
             }
         }
     }
@@ -1138,6 +1266,71 @@ void player_hud::update(const Fmatrix& cam_trans)
             // m_bobbing привазан к айтему только что б получить zoom factor. Зумится может только основной предмет в руках потому можно считать только по нему
             bob_item->m_bobbing->Update(m_attach_offset, m_attach_offset_2);
         }
+    }
+
+    if (need_update_collision_local)
+    {
+        bool want_pose = false;
+        if (g_attach_pose_enable && g_pGameLevel && g_hud && HUD().GetUI())
+        {
+            CUIDialogWnd* mir = HUD().GetUI()->MainInputReceiver();
+            want_pose = mir && mir->IsShown() && mir->UseWeaponInspectPose() && CanInspectWeapon(m_attached_items[0]);
+        }
+        g_attach_pose_active = want_pose;
+
+        attach_motion.advance(want_pose, Device.fTimeDelta, clampr(g_attach_pose_speed, 1.f, 25.f));
+    }
+
+    const CWeapon* poseWeapon = m_attached_items[0] ? smart_cast<const CWeapon*>(m_attached_items[0]->m_parent_hud_item) : nullptr;
+    const float poseFade = pipdlssg::InspectPoseZoomFade(poseWeapon ? poseWeapon->GetZRotatingFactor() : 0.f);
+
+    if ((attach_motion.opening || attach_motion.phase < 1.f) && poseFade > 0.f)
+    {
+        const auto& pose = attach_motion.pose;
+        const float t = pose.turn * poseFade;
+        Fmatrix M_pose, tmp;
+        M_pose.rotateZ(deg2rad(g_attach_pose_roll * t));
+        tmp.rotateX(deg2rad(g_attach_pose_pitch * t));
+        M_pose.mulA_43(tmp);
+        tmp.rotateY(deg2rad(g_attach_pose_yaw * t));
+        M_pose.mulA_43(tmp);
+
+        const Fvector pivot{0.10f, -0.10f, g_attach_pose_pivot_z};
+        Fvector pos_off{g_attach_pose_x * pose.reach, g_attach_pose_y * pose.height, g_attach_pose_z * pose.reach};
+        pos_off.mul(poseFade);
+        Fvector rP;
+        M_pose.transform_dir(rP, pivot);
+        M_pose.c.set(pivot).add(pos_off).sub(rP);
+
+        m_transform_pose[0] = pipdlssg::ConjugateByTransform(trans, M_pose);
+        m_transform_pose_valid[0] = true;
+        trans.mulB_43(M_pose);
+
+        if (g_attach_pose_onehand && !m_attached_items[1])
+        {
+            // Plynne zejscie lewej reki z loza broni w dol poza kadr (bron trzymana jedna reka jak w Crysis 2)
+            const float pr = pose.release * poseFade;
+            const float ph = pose.handHeight * poseFade;
+            Fmatrix M_lhand, ltmp;
+            M_lhand.rotateZ(deg2rad(16.f * pr));
+            ltmp.rotateX(deg2rad(32.f * pr));
+            M_lhand.mulA_43(ltmp);
+            M_lhand.c.set(-0.18f * pr, -0.44f * pr + g_attach_pose_y * ph, -0.14f * pr);
+            m_transform_pose[1] = pipdlssg::ConjugateByTransform(trans_2, M_lhand);
+            m_transform_pose_valid[1] = true;
+            trans_2.mulB_43(M_lhand);
+        }
+        else
+        {
+            m_transform_pose[1] = pipdlssg::ConjugateByTransform(trans_2, M_pose);
+            m_transform_pose_valid[1] = true;
+            trans_2.mulB_43(M_pose);
+        }
+    }
+    else
+    {
+        m_transform_pose_valid[0] = false;
+        m_transform_pose_valid[1] = false;
     }
 
     m_transform.mul(trans, m_attach_offset);

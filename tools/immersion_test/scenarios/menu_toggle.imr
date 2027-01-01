@@ -1,0 +1,32 @@
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+marker idle
+wait 800
+marker burst_start
+key kC down
+wait 120
+key kC up
+wait 100
+key kC down
+wait 180
+key kC up
+wait 150
+key kC down
+wait 100
+key kC up
+wait 200
+key kC down
+wait 150
+key kC up
+wait 100
+key kC down
+wait 250
+key kC up
+wait 150
+key kC down
+wait 100
+key kC up
+marker burst_end
+wait 1500
+quit
