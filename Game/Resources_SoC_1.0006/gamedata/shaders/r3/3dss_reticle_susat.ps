@@ -1066,6 +1066,7 @@ float4 main(vf I) : SV_Target
         AdsImage optics = ads_image(ads,lens_tc,scope_tc,pip_res_scale/max(zoom,.01),lg_a,lg_b,lg_det);
         float3 field = optics.scene*LENS_COLOR;
         float4 ink = RETICLE_TYPE == RT_GIPERON ? rgba_blend(mark_texture,giperon_sfp) : mark_texture;
+        ink.a *= ads.ink;
         if (RETICLE_TYPE == RT_ADDITIVE)
             field = saturate(field+ink.rgb*ink.a);
         else

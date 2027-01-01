@@ -106,6 +106,8 @@ float4 main(float4 pixel : SV_Position) : SV_Target
     float det = a.x*b.y-b.x*a.y;
     AdsLens lens = ads_lens(uv,pixel.xy,pos,a,b,det,true,1.);
     if (!lens.pupil) return float4(-1,-1,-1,-1);
+    if (pip_ads_axis.w == 9)
+        return float4(lens.mark,lens.ink,lens.transmission.g);
     if (pip_ads_stage.x > 2.5) return float4(lens.mark,lens.screen);
     if (pip_ads_stage.x > 1.5)
     {
@@ -209,6 +211,15 @@ public:
         const Packet c{{lensX,lensY,slope,stage>2.5f ? 1.f : .55f},
             {.5f/128.f,-.5f/128.f,0,0},{0,0,0,.012f},{0,1,scale,4},
             {missingPlane ? 4.f : (slope==0.f ? 2.f : 3.f),stage,power,front},{},{1,0,0,0},{.5f,.5f,1,1},fitted};
+        context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
+        return Draw();
+    }
+
+    Frame Turn(float x,float y,float z,float mx,float my,int level=2)
+    {
+        Packet c{{-x,y,z,1},{0,0,0,9},{x,y,z,.015f},{0,1,1,4},{0,3,pipads::PupilPower(level),.18f}};
+        c.objective = {.5f+.5f*mx,.5f+.5f*my,.08426f+z,1};
+        c.pupilExtra.a = std::hypot(x,y);
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -325,7 +336,7 @@ Out main(uint id : SV_VertexID)
         RequireHR(device->CreateBuffer(&cb,nullptr,buffer.GetAddressOf()));
         context->PSSetConstantBuffers(slot("$Globals"),1,buffer.GetAddressOf());
         const auto render = [&](float phase,float decentre,bool legacy,float walkX=0.f,bool direct=false,float extent=1.f,
-                                int level=4,pipads::PupilTravel travel={}) {
+                                int level=4,pipads::PupilTravel travel={},bool turning=false) {
             std::vector<unsigned char> bytes(layout.Size);
             const auto put = [&](const char* key,Pixel value) {
                 D3D11_SHADER_VARIABLE_DESC d{};
@@ -346,16 +357,16 @@ Out main(uint id : SV_VertexID)
             material("s3ds_pip_params",PipLensSlot::Projection,{1,direct ? 1.f : 2.f,1,1.5f});
             put("pip_ads_capture",{.5f*extent,.5f*extent,1,1});
             put("mark_number",{0,legacy ? 2.f : 0.f,.2f,0});
-            put("pip_lens_clamp_rect",{0,0,1,1});
+            put("pip_lens_clamp_rect",turning ? Pixel{0,0,-1,-1} : Pixel{0,0,1,1});
             put("pip_ads_meta",{0,1,0,4});
             put("pip_ads_warp",{.2f,.2f,0,8});
-            put("pip_ads_motion",{1,0,0,0});
+            put("pip_ads_motion",{1,0,0,turning ? 8.f : 0.f});
             put("pip_ads_stage",direct ? Pixel{0,3,pipads::PupilPower(level),.18f} : Pixel{0,1,walkX,0});
             const auto overflow = travel.ForPreset(level);
-            put("pip_ads_pupil_extra",{overflow.x,overflow.y,overflow.closing,0});
+            put("pip_ads_pupil_extra",{overflow.x,overflow.y,overflow.closing,turning ? std::abs(decentre) : 0.f});
             put("pip_ads_eye",{0,0,0,phase});
             put("pip_ads_track",{decentre,0,0,.01f});
-            put("pip_ads_objective",direct ? Pixel{.5f,.5f,.105f,1} : Pixel{});
+            put("pip_ads_objective",direct ? Pixel{.5f+(turning ? 25*decentre : 0.f),.5f,.105f,1} : Pixel{});
             if (std::strcmp(name,"3dss_reticle.ps")!=0)
             {
                 put("pip_eyecup_c",{0,0,0,1.5f});
@@ -416,6 +427,49 @@ Out main(uint id : SV_VertexID)
         CHECK_NEAR(aligned,0.f,.000001f);
         CHECK_NEAR(partial,0.f,.000001f);
         CHECK_NEAR(blackout,0.f,.000001f);
+
+        // Moving objective, linear sampler and the actual ADS sentinel.
+        // Poison only texels outside the valid top-left quarter. Keep the
+        // exposure texture independent of the test capture.
+        D3D11_SAMPLER_DESC sampler{};
+        sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
+        sampler.MaxLOD = D3D11_FLOAT32_MAX;
+        ComPtr<ID3D11SamplerState> linear;
+        RequireHR(device->CreateSamplerState(&sampler,linear.GetAddressOf()));
+        context->PSSetSamplers(slot("smp_rtlinear"),1,linear.GetAddressOf());
+        context->PSSetSamplers(slot("smp_base"),1,linear.GetAddressOf());
+        const auto bind = [&](const char* key,const Frame& pixels) {
+            const D3D11_SUBRESOURCE_DATA content{pixels.data(),side*UINT(sizeof(Pixel)),0};
+            ComPtr<ID3D11Texture2D> tex;
+            ComPtr<ID3D11ShaderResourceView> srv;
+            RequireHR(device->CreateTexture2D(&desc,&content,tex.GetAddressOf()));
+            RequireHR(device->CreateShaderResourceView(tex.Get(),nullptr,srv.GetAddressOf()));
+            context->PSSetShaderResources(slot(key),1,srv.GetAddressOf());
+        };
+        Frame mark(side*side);
+        for (unsigned y=16;y<112;++y)
+            for (unsigned x=16;x<112;++x)
+                if (x==63 || x==64 || y==63 || y==64)
+                    mark[y*side+x] = {1,.1f,.1f,1};
+        const auto turn = [&](float x) { return render(1,x,false,0,true,.5f,2,{},true); };
+        const auto blank = turn(.003f);
+        bind("s_base",mark);
+        CHECK(change(blank,turn(.003f)) > .01f);
+        Frame crop(side*side,Pixel{.6f,.6f,.6f,1});
+        Frame poison = crop;
+        for (unsigned y=0;y<side;++y)
+            for (unsigned x=0;x<side;++x)
+                if (x >= side/2 || y >= side/2) poison[y*side+x] = {20,0,18,1};
+        for (float x : {-.005f,-.003f,0.f,.003f,.005f,.03f})
+        {
+            bind("s_prev_frame",crop);
+            const auto clean = turn(x);
+            bind("s_prev_frame",poison);
+            CHECK_NEAR(change(clean,turn(x)),0.f,.00001f);
+            if (x==.003f) CHECK(change(clean,blank) > .01f);
+        }
     }
 
     void CheckSmaaDiscard()
@@ -844,49 +898,75 @@ TEST(PipOptics, DirectStopsAndSensitivity)
     }
 }
 
-TEST(PipOptics, ThirdCrescentCoversTheUnmodifiedSharpStop)
+TEST(PipOptics, ReferencePupilAndMovingObjective)
 {
     OpticsProbe probe;
-    const auto at = [](const Frame& data,unsigned x) { return data[64*side+x].a; };
+    // Slop-Ray 51b9a3a4, selected_cb.bin, Razor 1.817x, reference ocular
+    // alpha read back on WARP at row 193/384. Samples 3*x+1 match row
+    // 64 in this probe. Eye relative to the carried frame estimated from
+    // SRADS 20261231_113021, objective from SVP-AIM. Normalize by the
+    // centre for shape, then check absolute alpha and green after the
+    // 1/2.2 transfer. OGSR retains its 2.76 mm eye vs 2.50 in the log.
+    struct Sample { float x,y,z,mx,my,alpha,green,light[6]; };
+    const Sample samples[] = {
+        {-.003485216f,-.00001842f,-.00019506f,-.16361f,-.0079f,.43369f,.65602f,
+            {.1546f,.4288f,.6569f,1.0300f,.5383f,.2134f}}, // 21253
+        {-.004246186f,-.00001573f,-.00027259f,-.19834f,-.00773f,.16203f,.41306f,
+            {.0070f,.1793f,.4955f,.7765f,.0781f,0}},       // 21297
+        {-.002032531f,.00001158f,-.00008173f,-.09708f,-.0066f,.83270f,.90207f,
+            {.5590f,.7520f,.8599f,1.0869f,1.0165f,.8420f}} // 21330
+    };
+    for (const auto& s : samples)
+    {
+        const auto frame = probe.Turn(s.x,s.y,s.z,s.mx,s.my);
+        const Pixel* row = frame.data()+64*side;
+        CHECK_NEAR(row[64].r,.5f+.5f/side-.5f*s.mx,.00001f);
+        CHECK_NEAR(row[64].g,.5f+.5f/side-.5f*s.my,.00001f);
+        CHECK_NEAR(row[64].b,s.alpha,.012f);
+        CHECK_NEAR(row[64].a,s.green,.012f);
+        unsigned i=0;
+        for (unsigned x : {31u,43u,51u,78u,94u,105u})
+            CHECK_NEAR(row[x].b/row[64].b,s.light[i++],.018f);
+    }
+}
+
+TEST(PipOptics, TurnClosureAndReturn)
+{
+    OpticsProbe probe;
     for (int level : {1,2,3,4})
     {
-        const float power = pipads::PupilPower(level);
-        const float unit = .0105f*.105f/.1016f*(24.f/power+2.76f)/26.76f;
-        const auto held = pipads::PupilTravel{0,0,1}.ForPreset(level);
-        const float shift = .5f*unit;
-        const auto hard = probe.Direct(power,shift);
-        const auto gait = probe.Direct(power,shift,0,0,true,false,1,held);
-        const auto partial = probe.Direct(power,shift,0,0,true,false,1,held,shift);
-        const float t = (.5f-.32f)/(.69f-.32f);
-        const auto opposite = probe.Direct(power,-shift*t*t*(3.f-2.f*t));
-        // At this excursion the original pupil is fully lit over the
-        // narrow field-stop edge. Its contour must survive under the shadow.
-        CHECK(at(partial,16) < at(hard,16)-.05f);
-        for (unsigned x=14;x<=19;++x)
-            CHECK_NEAR(at(partial,x),at(hard,x)*at(opposite,x),.002f);
-        for (unsigned x=0;x<side;++x)
+        const float unit = .0105f*.08426f/.1016f*(24.f/pipads::PupilPower(level)+2.76f)/26.76f;
+        const float oldCutoff = (.59f+.285f)*unit;
+        const float sweep = 1.5f*unit;
+        for (int direction=0;direction<8;++direction)
         {
-            CHECK_EQ(at(gait,x),at(hard,x));
-            if (x >= 64) CHECK_NEAR(at(partial,x),at(hard,x),.00001f);
+            const float theta = float(direction)*.7853981634f;
+            const float dx = std::cos(theta), dy = std::sin(theta);
+            double sums[11]{};
+            for (int step=0;step<=20;++step)
+            {
+                const int i = step<=10 ? step : 20-step;
+                const float t = .1f*float(i);
+                const auto f = probe.Turn(dx*t*sweep,dy*t*sweep,0,.2f*dx*t,.2f*dy*t,level);
+                double sum = 0;
+                for (const auto& px : f)
+                {
+                    if (px.a < 0 || px.a > 1 || px.b < 0 || px.b > 1)
+                        throw std::runtime_error("Turn outside transmission range");
+                    sum += px.a+px.b;
+                }
+                if (step <= 10)
+                {
+                    sums[i] = sum;
+                    if (i) CHECK(sum <= sums[i-1]);
+                    if (i == 10) CHECK_EQ(sum,0.);
+                }
+                else CHECK_EQ(sum,sums[i]);
+            }
         }
-        // At full engagement the two soft circles are mirror images
-        // even on the first frame of a fast turn. No double dimming.
-        const float deep = .74f*unit;
-        const auto one = probe.Direct(power,deep);
-        const auto both = probe.Direct(power,deep,0,0,true,false,1,{},deep);
-        const auto vertical = probe.Direct(power,0,deep,0,true,false,1,held,deep);
-        const auto mirror = probe.Direct(power,-deep,0,0,false,true,1,held,deep);
-        CHECK(at(both,64) > .01f);
-        CHECK(at(both,44) < at(both,64));
-        for (unsigned x=0;x<side;++x)
-        {
-            CHECK_NEAR(at(both,x),at(both,127-x),.001f);
-            CHECK_NEAR(at(both,x),vertical[x*side+64].a,.001f);
-            CHECK_NEAR(at(both,x),at(mirror,127-x),.001f);
-            if (x >= 64) CHECK_NEAR(at(both,x),at(one,x),.00001f);
-        }
-        const auto aligned = probe.Direct(power,0,0,0,true,false,1,held,0);
-        CHECK_NEAR(at(aligned,64),1.f,.00001f);
+        // The reference still transmits light beyond the old disc cutoff.
+        const auto partial = probe.Turn(oldCutoff,0,0,0,0,level);
+        CHECK(partial[64*side+64].a > .1f);
     }
 }
 
@@ -921,15 +1001,16 @@ TEST(PipOptics, ClassicTurnsCanCloseBothLowPresets)
                     CHECK_EQ(view.extra.ForPreset(pipads::EffectiveProfile(level,3)).x,0.f);
                     CHECK_EQ(view.extra.ForPreset(pipads::EffectiveProfile(level,4)).y,0.f);
                     const float power = pipads::PupilPower(global);
-                    const auto before = lit(probe.Direct(power,view.x,-view.y));
-                    const auto after = lit(probe.Direct(power,view.x,-view.y,0,true,false,1,travel));
+                    const float turn = std::hypot(view.x+travel.x,view.y+travel.y);
+                    const auto before = lit(probe.Direct(power,view.x,-view.y,0,true,false,1,{},std::hypot(view.x,view.y)));
+                    const auto after = lit(probe.Direct(power,view.x,-view.y,0,true,false,1,travel,turn));
                     CHECK(before > 0u);
                     CHECK_EQ(after,0u);
                     if (sign > 0)
                         std::printf("[PipCap] fps=%d axis=%c preset=%d lit=%u -> %u\n",
                                     fps,vertical ? 'Y' : 'X',level,before,after);
                     if (fps == 120)
-                        CHECK_EQ(lit(probe.Direct(power,view.x,-view.y,0,false,true,1,travel)),0u);
+                        CHECK_EQ(lit(probe.Direct(power,view.x,-view.y,0,false,true,1,travel,turn)),0u);
                 }
             }
 }

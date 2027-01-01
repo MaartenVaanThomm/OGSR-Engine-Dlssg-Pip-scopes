@@ -37,6 +37,7 @@ struct AdsLens
     float2 mark;
     float2 screen;
     float3 transmission;
+    float ink; // opacity of the late mark, independent of the tube
     float3 opticalEye;
     float magnification;
 };
@@ -51,8 +52,36 @@ float ads_pupil_gain(float power)
     return clamp((objective+eye)/(objective/max(power,1.0)+eye),1.0,10.0);
 }
 
-// The sharp field stop always keeps its own circular contour. On a
-// pronounced turn a second soft aperture covers it from the opposite side.
+static const float ads_source_radius = .019236916;
+float2 ads_source_view(float3 ray)
+{
+    ray *= rsqrt(max(dot(ray,ray),1e-14));
+    return float2(dot(ray,float3(-.99998532,.00395257,.00370554)),
+                  dot(ray,float3(-.00396825,-.99998317,-.00423280)));
+}
+
+// Slop-Ray 51b9a3a4, selected_cb.bin [16..22]. The scene uses the RGB
+// products. Only the late reticle uses their arithmetic mean.
+float3 ads_stop_profile(float d, float3 inverseRadius, float3 slope)
+{
+    float3 t = max(0, 1-d*inverseRadius)*slope;
+    return 1-exp(-t*t);
+}
+
+float3 ads_turn_pupil(float2 p, float3 pupilEye, float2 lever)
+{
+    // Both p and the carried eye use the mesh U,V axes. In the source
+    // frame X is mirrored and V runs down. The objective has already
+    // moved with the eye. Subtracting the reticle offset here doubles it.
+    float2 v = ads_source_view(pupilEye+float3(2*ads_source_radius*p,0));
+    float d1 = 3.0003*length(p+lever.x*v);
+    float d2 = 3.0003*length(p+lever.y*v);
+    float3 t1 = ads_stop_profile(d1,float3(1.3888888,1.3850416,1.3513514),float3(2,2,2.3));
+    t1 = saturate(t1+float3(.1,.1,1)*ads_stop_profile(d1,1,.2));
+    float3 t2 = ads_stop_profile(d2,float3(.56497175,.5714286,.5813953),4);
+    return t1*t2;
+}
+
 void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float distanceToGlass, float aa, float2 extra)
 {
     float opening = saturate(pip_ads_meta.y);
@@ -60,7 +89,8 @@ void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float di
     float seat = opening*(1-smoothstep(.72,1.03,axial));
     // Project the relative displacement to a 101.6 mm reference relief.
     // 10.5 mm sets the scale of the field model, not a threshold on raw XY.
-    float gain = (.1016/max(distanceToGlass,.005))*(ads_pupil_gain(pip_ads_stage.z)/.0105);
+    float zoomGain = ads_pupil_gain(pip_ads_stage.z);
+    float gain = (.1016/max(distanceToGlass,.005))*(zoomGain/.0105);
     float2 displacement = (eye+extra)*gain;
     float2 q = 2*(uv-.5);
     float r = length(q);
@@ -69,30 +99,40 @@ void ads_direct_stops(inout AdsLens o, float2 uv, float2 eye, float dz, float di
     const float travel = .55;
     const float exitRadius = .59;
     const float pupilRadius = .285;
-    float separation = length(displacement+field*q);
-    // Both soft stops have the same radii, field scale and axis. Slide
-    // the second one in from outside the clear area. By the time its
-    // shadow reaches the sharp edge the centres are mirror images.
-    float turn = min(extent,pip_ads_pupil_extra.w*gain);
-    float onset = lerp(.42,.32,saturate(pip_ads_pupil_extra.z));
-    float closing = smoothstep(onset,.69,turn);
-    if (closing > 0)
-    {
-        float opposite = length(field*q-closing*displacement);
-        // Overlap decreases monotonically. Taking the darker of the two
-        // masks avoids double dimming the centre or moving full extinction.
-        separation = max(separation,opposite);
-    }
-    float light = ads_overlap(separation,exitRadius,pupilRadius);
-
     float rim = 1-smoothstep(.985-aa,1.005+aa,r);
     float stopRadius = lerp(.08,1.02,opening)/(1+.58*axial);
     float stopDistance = length(q-travel*displacement);
     float edge = .013+aa;
     float stop = 1-smoothstep(stopRadius-edge,stopRadius+edge,stopDistance);
-    o.transmission = light*(seat*stop*rim);
-
     o.opticalEye = float3(eye,dz);
+    // Only angular travel engages the new profiles. Cross-fade over
+    // the existing fully illuminated central eye box, before it clips.
+    float turn = min(extent,pip_ads_pupil_extra.w*gain);
+    float weight = smoothstep(0,exitRadius-pupilRadius,turn)*smoothstep(.32,.94,abs(pip_ads_eye.w));
+    o.transmission = 0;
+    if (weight < 1)
+        o.transmission = ads_overlap(length(displacement+field*q),exitRadius,pupilRadius)*(seat*stop*rim);
+    [branch] if (weight > 0)
+    {
+        // Convert OGSR's angular excursion to the measured reference
+        // ocular (15 mm radius at 84.26 mm). Mesh size must not change
+        // preset sensitivity. The socket distance uses the unzoomed eye.
+        // Use the neutral depth here. The axial error enters sourceEye.z once.
+        float scale = (ads_source_radius/.015)*(.08426/max(distanceToGlass-dz,.005));
+        float3 sourceEye = float3(-(eye+extra)*scale,-.04286755-dz*scale);
+        float cm = 100*length(sourceEye-float3(0,.0144,0));
+        float nearGain = lerp(1,exp2(.3),saturate((15-cm)/15));
+        float farGain = lerp(exp2(-5.),1,saturate((300-cm)/150));
+        float2 lever = .05*nearGain*farGain*float2(15,35)-.025;
+        sourceEye.xy *= zoomGain;
+        float3 pupil = ads_turn_pupil(uv-.5,sourceEye,lever);
+        // The unzoomed tube lives in ads_rays. Reference attenuates
+        // radiance before the 1/2.2 transfer. OGSR already applied that
+        // transfer in ads_transmitted, so convert the multiplier once.
+        float tunnel = 1-smoothstep(stopRadius-edge,stopRadius+edge,r);
+        o.transmission = lerp(o.transmission,pow(pupil,1./2.2)*(seat*tunnel*rim),weight);
+        o.ink = lerp(1,dot(pupil,1./3.),weight);
+    }
 }
 
 AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, float det, bool optical, float zoomFactor)
@@ -103,6 +143,7 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     o.mark = uv;
     o.screen = .5;
     o.transmission = 1;
+    o.ink = 1;
     o.opticalEye = 0;
     // Do not magnify the image a second time. This value shapes the exit pupil
     // in the legacy mode. Dispersion is determined by the lens, not the zoom detent.
@@ -291,11 +332,7 @@ float ads_skirt(float radius, float inverseRadius, float slope)
 AdsRays ads_rays(float2 p, float3 eye)
 {
     AdsRays rays;
-    const float radius = .019236916;
-    float3 v = float3(2*radius*p,-.04286755)-float3(eye.xy,-eye.z);
-    v *= rsqrt(max(dot(v,v),1e-14));
-    float2 view = float2(dot(v,float3(-.99998532,.00395257,.00370554)),
-                         dot(v,float3(-.00396825,-.99998317,-.00423280)));
+    float2 view = ads_source_view(float3(2*ads_source_radius*p,-.04286755)-float3(eye.xy,-eye.z));
     float r = length(p);
     float2 footprint = (p-27.475*view)*.033333-.0000005;
     float rho = length(footprint);
@@ -464,14 +501,14 @@ AdsImage ads_visible_image(AdsLens lens, float2 uv, float2 tc, float scale, floa
 AdsImage ads_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, float2 b, float det)
 {
     AdsImage result = (AdsImage)0;
-    [branch] if (lens.transmission.g >= .00001)
+    [branch] if (any(lens.transmission >= .00001))
         result = ads_visible_image(lens,uv,tc,scale,a,b,det);
     return result;
 }
 
 float3 ads_compose(AdsLens lens, AdsImage optics, float3 field)
 {
-    if (pip_ads_stage.y > 1.5) return field*step(.00001,lens.transmission.g);
+    if (pip_ads_stage.y > 1.5) return any(lens.transmission >= .00001) ? field : 0;
     return field*lens.transmission;
 }
 #endif
