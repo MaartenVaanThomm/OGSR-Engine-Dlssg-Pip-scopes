@@ -1,3 +1,5 @@
+> **Moved on 1 January 2027.** The R5 renderers are now developed in [Murzinio/OGSR-R5](https://github.com/Murzinio/OGSR-R5), branch [`vulkan-native`](https://github.com/Murzinio/OGSR-R5/tree/vulkan-native). New builds are on its [releases page](https://github.com/Murzinio/OGSR-R5/releases). This branch is kept as a record and gets no more work.
+
 > ## This fork: OGSR + true 3D PiP scopes + DLSS Frame Generation
 >
 > Based on OGSR main at commit `034e05a` (14.11.2026), Shadow of Chernobyl branch. Everything below this box is the original OGSR README.
