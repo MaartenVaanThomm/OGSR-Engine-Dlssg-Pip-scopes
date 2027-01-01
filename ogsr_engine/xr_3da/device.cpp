@@ -504,6 +504,10 @@ void CRenderDevice::FrameMove()
     Statistic->EngineTOTAL.Begin();
 
     ImmersionReplay::OnFrame();
+    // The persistent scheduler updates the actor camera at HIGH + 1.
+    // Add updates the existing registration before the frame list is traversed.
+    if (pInput && g_camera_mode.BeginFrame())
+        Device.seqFrame.Add(pInput, REG_PRIORITY_HIGH + (g_camera_mode.active ? 2 : 0));
     Device.seqFrame.Process(rp_Frame);
 
     Statistic->EngineTOTAL.End();

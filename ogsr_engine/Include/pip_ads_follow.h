@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "pip_ads_shake.h"
 
 namespace pipads
 {
@@ -65,13 +66,15 @@ struct FollowView
         };
         move(eye);
         move(head);
+        move(looseHead);
         smoothH = Wrap(smoothH+dh);
         smoothP = std::clamp(smoothP+dp,-.5*pi,.5*pi);
         previousH = Wrap(previousH+dh);
         previousP = Wrap(previousP+dp);
     }
 
-    void Update(float aimHeading, float aimPitch, float seconds, float aimRate = 25.f, float aiming = 1.f, float centering = 1.f)
+    void Update(float aimHeading, float aimPitch, float seconds, float aimRate = 25.f, float aiming = 1.f, float centering = 1.f,
+                const Locomotion& gait = {}, float looseWeight = 0.f)
     {
         if (seconds == 0.f)
             return; // Freeze the complete filter history during pause.
@@ -87,7 +90,7 @@ struct FollowView
             pitch = aimPitch;
             previousH = smoothH = aimHeading;
             previousP = smoothP = aimPitch;
-            eye = head = Orientation::FromHPB(aimHeading, aimPitch, 0.);
+            eye = head = looseHead = Orientation::FromHPB(aimHeading, aimPitch, 0.);
             ready = true;
             return;
         }
@@ -111,6 +114,14 @@ struct FollowView
         const double ads = Unit(aiming);
         const double turn = -8. * std::clamp(u / 3., -1., 1.);
         bankDegrees = Approach(bankDegrees, ads * 30. * lean + (1.-ads) * turn, dt * 8.);
+        // Keep a separate bank history so a fast strafe cannot alter the
+        // eye, sight, or the roll that is already tracking the next ADS pose.
+        if (looseWeight > 0.f)
+        {
+            const double bank = gait.peek ? (30. - 7.5 * Unit((double(gait.speed) - 1.2) / .8)) * lean :
+                turn + 5. * std::clamp(double(gait.strafe), -1., 1.) + (gait.speed > 2.5f ? 15. * lean : 0.);
+            looseBank = Approach(looseBank,bank,dt * 8.);
+        }
         const double response = 3. + 7. * Unit((u + v - .5) / 1.5);
         const double loose = -.4 * std::clamp((u+v)*.5, -1., 1.);
         leanDemand = Approach(leanDemand, ads * std::clamp(-u, -1., 1.) + (1.-ads) * loose, dt * response);
@@ -129,6 +140,16 @@ struct FollowView
         pitch = float(p);
         // Only the independently tracked head supplies the presented roll.
         roll = float(.43 * head.Bank(smoothH));
+        if (looseWeight > 0.f)
+        {
+            looseHead.Towards(Orientation::FromHPB(smoothH,smoothP,looseBank * rad), lagDt * headRate);
+            roll += looseWeight * (float(.43 * looseHead.Bank(smoothH)) - roll);
+        }
+        else
+        {
+            looseBank = bankDegrees;
+            looseHead = head;
+        }
 
         // Track the two excursions separately so a change of stance never rescales stored motion.
         const double looseResponse = -std::expm1(-6.4 * seconds);
@@ -258,8 +279,8 @@ private:
 
     bool ready{};
     double previousH{}, previousP{}, smoothH{}, smoothP{};
-    double leanDemand{}, lean{}, bankDegrees{}, headRate{2.};
-    Orientation eye{}, head{};
+    double leanDemand{}, lean{}, bankDegrees{}, looseBank{}, headRate{2.};
+    Orientation eye{}, head{}, looseHead{};
     Offset side{}, lift{}, pupilSide{}, pupilLift{}, hipSide{}, hipLift{}, ironSide{}, ironLift{};
 };
 } // namespace pipads

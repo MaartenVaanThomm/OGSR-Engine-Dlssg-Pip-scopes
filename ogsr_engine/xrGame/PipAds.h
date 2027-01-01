@@ -10,6 +10,7 @@ extern int g_iron_ads_classic;
 extern int g_hip_classic;
 extern int g_unarmed_classic;
 extern float g_unarmed_sens;
+extern float g_head_shake;
 extern float g_safe_height;
 extern pipads::HipSettings g_hip_spring;
 extern int g_safe_remember;

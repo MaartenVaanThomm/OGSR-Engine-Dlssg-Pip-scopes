@@ -2,6 +2,7 @@
 
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
+#include "../Include/camera_mode.h"
 
 #define MOUSE_1 (0xED + 100)
 #define MOUSE_8 (0xED + 107)
@@ -95,3 +96,4 @@ public:
 };
 
 extern ENGINE_API CInput* pInput;
+extern ENGINE_API CameraInputMode g_camera_mode;

@@ -3,6 +3,7 @@
 #include "ImmersionMotion.h"
 #include "PipAds.h"
 #include "../Include/pip_ads_profile.h"
+#include "../xr_3da/xr_input.h"
 #include "..\xr_3da\XR_IOConsole.h"
 #include "..\xr_3da\xr_ioc_cmd.h"
 #include "../xr_3da/customhud.h"
@@ -1533,6 +1534,24 @@ public:
     }
 };
 
+class CCC_CameraMode final : public CCC_Integer
+{
+    const bool adjusted;
+
+public:
+    CCC_CameraMode(LPCSTR name, bool selectAdjusted)
+        : CCC_Integer(name, selectAdjusted ? &g_camera_mode.adjusted : &g_camera_mode.direct, 0, 1),
+          adjusted(selectAdjusted)
+    {
+        SetCanSave(adjusted); // Persist only one key so config load order cannot reverse the selection.
+    }
+
+    void Execute(LPCSTR args) override
+    {
+        if (!g_camera_mode.Request(adjusted,args)) InvalidSyntax();
+    }
+};
+
 class CCC_PipWeaponBlackout : public IConsole_Command
 {
 public:
@@ -1894,12 +1913,15 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_iron_ads_classic", &g_iron_ads_classic, 0, 1);
     CMD4(CCC_Integer, "g_hip_classic", &g_hip_classic, 0, 1);
     CMD4(CCC_Integer, "g_unarmed_classic", &g_unarmed_classic, 0, 1);
+    CMD2(CCC_CameraMode, "camera_slopray_direct_implementation", false);
+    CMD2(CCC_CameraMode, "camera_adjusted_to_dx11dlssg", true);
     CMD4(CCC_Integer, "g_safe_remember", &g_safe_remember, 0, 1);
     CMD4(CCC_Integer, "g_canted_dot", &g_canted_dot, 0, 1);
     CMD4(CCC_Float, "g_pip_ads_aim_smoothing", &g_pip_ads_aim_smoothing, 1.f, 60.f);
     CMD4(CCC_Float, "g_iron_center_speed", &g_iron_center_speed, .5f, 4.f);
     CMD4(CCC_Integer, "g_safe_on_draw", &g_safe_on_draw, 0, 1);
     CMD4(CCC_Float, "g_unarmed_sens", &g_unarmed_sens, .25f, 3.f);
+    CMD4(CCC_Float, "g_head_shake", &g_head_shake, 0.f, 2.f);
     CMD4(CCC_Float, "g_safe_height", &g_safe_height, pipads::minSafeCm, pipads::maxSafeCm);
     CMD1(CCC_SafeHeightWeapon, "g_safe_height_weapon");
     CMD4(CCC_Float, "g_hip_damping", &g_hip_spring.damping, .35f, 2.f);

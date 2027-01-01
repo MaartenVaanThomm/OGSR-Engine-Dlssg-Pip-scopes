@@ -458,6 +458,17 @@ public:
     IC float GetJumpSpeed() const { return m_fJumpSpeed; }
     IC float GetWalkAccel() const { return m_fWalkAccel; }
     IC float GetExoFactor() const { return m_fExoFactor; }
+    // Speed of a run or a sprint in the current direction and stance, m/s.
+    // g_cl_CheckControls builds the same acceleration, CPHMovementControl::Calculate divides it by 10.
+    IC float GaitSpeed(bool sprint) const
+    {
+        float speed = .1f * m_fWalkAccel * m_fExoFactor * (mstate_real & mcBack ? m_fRunBackFactor : m_fRunFactor);
+        if (mstate_real & mcCrouch)
+            speed *= m_fCrouchFactor;
+        else if (mstate_real & (mcLStrafe | mcRStrafe))
+            speed *= m_fRun_StrafeFactor * m_fExoFactor;
+        return sprint ? speed * m_fSprintFactor * m_fExoFactor : speed;
+    }
     IC void SetJumpSpeed(float _factor) { m_fJumpSpeed = _factor; }
     IC void SetWalkAccel(float _factor) { m_fWalkAccel = _factor; }
     IC void SetExoFactor(float _factor) { m_fExoFactor = _factor; }

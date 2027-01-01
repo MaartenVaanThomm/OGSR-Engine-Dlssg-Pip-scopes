@@ -21,6 +21,7 @@
 #include "Level.h"
 #include "ui/UIDialogWnd.h"
 #include "../xr_3da/CameraBase.h"
+#include "../xr_3da/xr_input.h"
 
 #include <cmath>
 
@@ -94,6 +95,7 @@ int g_iron_ads_classic{1};
 int g_hip_classic{1};
 int g_unarmed_classic{1};
 float g_unarmed_sens{1.f};
+float g_head_shake{1.f};
 float g_safe_height{0.f};
 pipads::HipSettings g_hip_spring{};
 int g_safe_remember{1};
@@ -165,6 +167,7 @@ struct ViewHistory
     u32 frame{u32(-1)}, tick{}, cameraTick{};
     Fvector position{};
     FollowView eye{};
+    HeadShake shake{};
     Carry body{};
     LookMix sensitivity{};
     float yaw{}, pitch{};
@@ -230,11 +233,12 @@ static bool HandTool(CActor* actor)
 {
     const auto* item = actor->inventory().ActiveItem();
     if (!item) return false;
-    // CoP placeholder only. Steer the detector with the same eye in the port.
-    // if (item->BaseSlot() == DETECTOR_SLOT || actor->IsDetectorActive()) return true;
+    // A standalone detector is a placeholder for the port. An off-hand
+    // detector must not override a pistol or change its aiming sensitivity.
+    const auto slot = item->BaseSlot();
+    if (slot == BOLT_SLOT || slot == GRENADE_SLOT || slot == DETECTOR_SLOT) return true;
     const auto* weapon = smart_cast<const CWeapon*>(item);
-    return item->BaseSlot() == BOLT_SLOT || (weapon &&
-        (smart_cast<const CWeaponKnife*>(weapon) || smart_cast<const CWeaponBinoculars*>(weapon)));
+    return weapon && (smart_cast<const CWeaponKnife*>(weapon) || smart_cast<const CWeaponBinoculars*>(weapon));
 }
 
 bool UnarmedLook(CActor* actor)
@@ -276,6 +280,26 @@ static bool HipEnabled(const CWeapon* weapon)
     return g_hip_classic && g_immersion_motion && g_immersion_wpn_scale > 0.f && Firearm(weapon);
 }
 
+// Use the very same hip fraction for the old strafe spring and the new
+// presentation layer, including a direct transition from ADS to cant.
+struct ViewMix
+{
+    bool scope, iron, hip;
+    float progress, loose;
+    Handling handling;
+
+    explicit ViewMix(const CWeapon* weapon)
+        : scope(Enabled(weapon)), iron(IronEnabled(weapon)), hip(HipEnabled(weapon)),
+          progress(!weapon ? 0.f : (scope || iron) ? weapon->PipVisual().size : weapon->GetZRotatingFactor()),
+          loose(0.f)
+    {
+        const float cant = weapon && g_immersion_motion && g_immersion_wpn_scale > 0.f ? weapon->cant.Blend() : 0.f;
+        handling = BlendHandling(hip,iron,scope,progress,cant);
+        if (g_camera_mode.active && hip)
+            loose = LooseCameraWeight(handling.hip,progress,cant,weapon->IsZoomed(),weapon->IsCanted());
+    }
+};
+
 const Fmatrix* ShotView(const CHudItem* item)
 {
     return item && runtime.owner == item && runtime.frame == Device.dwFrame &&
@@ -288,6 +312,7 @@ void Mouse(int dx, int dy, float horizontal, float vertical)
     {
         viewer.yaw += horizontal;
         viewer.pitch += vertical;
+        if (g_camera_mode.active) viewer.shake.AddMouse(horizontal,vertical);
     }
     if (!runtime.owner) return;
     runtime.rawX += dx;
@@ -353,7 +378,35 @@ static Fmatrix FollowRotation(const Fmatrix& basis, const FollowView& eye, float
     return view;
 }
 
-static bool AdvanceView(CActor* actor, bool betweenUpdates, float heading, float elevation, float aiming)
+// View only, as in SlopRay: the gun stays on the control direction.
+static void ShakeView(Fmatrix& view, const HeadShake& shake, float k)
+{
+    if (shake.yaw == 0.f && shake.pitch == 0.f && shake.roll == 0.f) return;
+    const float gain = k*ReadImmersionFloat(g_head_shake,1.f,0.f,2.f);
+    if (!(gain > 0.f)) return;
+    Fmatrix turn;
+    turn.setHPB(gain*shake.yaw,gain*shake.pitch,gain*shake.roll);
+    view.mulB_43(turn);
+}
+
+static Locomotion ReadLocomotion(CActor* actor, float aiming)
+{
+    Locomotion gait;
+    const u32 flags = actor->MovingState();
+    gait.strafe = (flags & mcRStrafe ? 1.f : 0.f)-(flags & mcLStrafe ? 1.f : 0.f);
+    gait.peek = (flags & (mcLLookout|mcRLookout)) != 0;
+    auto* support = actor->character_physics_support();
+    if (auto* movement = support ? support->movement() : nullptr)
+    {
+        Fvector velocity{};
+        movement->GetCharacterVelocity(velocity);
+        const float speed = std::sqrt(velocity.x*velocity.x+velocity.z*velocity.z);
+        gait.speed = HeadSpeed(speed,actor->GaitSpeed(false),actor->GaitSpeed(true),(flags & mcCrouch) != 0,aiming > .5f);
+    }
+    return gait;
+}
+
+static bool AdvanceView(CActor* actor, bool betweenUpdates, float heading, float elevation, float aiming, float loose)
 {
     auto& state = viewer;
     const auto now = Device.dwTimeGlobal;
@@ -371,13 +424,18 @@ static bool AdvanceView(CActor* actor, bool betweenUpdates, float heading, float
     state.tick = now;
     state.frame = Device.dwFrame;
     state.position = position;
+    if (loose > 0.f)
+        state.shake.StepMouse(dt);
+    else
+        state.shake.Reset();
     if (!betweenUpdates)
     {
         state.eye.CarryCamera(heading,elevation,-state.yaw,-state.pitch);
         state.yaw = state.pitch = 0.f;
     }
+    const auto gait = loose > 0.f ? ReadLocomotion(actor,aiming) : Locomotion{};
     state.eye.Update(heading,elevation,dt,ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f),
-                     aiming,g_iron_center_speed);
+                     aiming,g_iron_center_speed,gait,loose);
     state.body.Follow(state.eye.heading,state.eye.pitch,dt);
     state.sensitivity.Step(UnarmedLook(actor),dt);
     state.residual.mul(std::exp(-dt/.050f));
@@ -389,7 +447,8 @@ static void PresentUnarmed(float heading, float elevation)
     auto& state = viewer;
     Fmatrix basis;
     basis.set(Device.vCameraRight,Device.vCameraTop,Device.vCameraDirection,Fvector{});
-    const auto view = FollowRotation(basis,state.eye,heading,elevation,1.f);
+    auto view = FollowRotation(basis,state.eye,heading,elevation,1.f);
+    if (g_camera_mode.active) ShakeView(view,state.shake,1.f);
     Fvector travel;
     travel.mul(view.i,state.eye.hipX).mad(view.j,state.eye.hipY);
     LimitTravel(Device.vCameraPosition,travel);
@@ -423,14 +482,9 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     const bool blocked = !actor->g_Alive() || actor->Holder() || actor->IsTalking() || !g_player_hud ||
         g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
         (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver());
-    const bool scope = Enabled(weapon);
-    const bool iron = IronEnabled(weapon);
-    const float progress = !weapon ? 0.f : (scope || iron) ? weapon->PipVisual().size : weapon->GetZRotatingFactor();
+    const auto [scope,iron,hip,progress,loose,handling] = ViewMix(weapon);
     const bool optical = scope && (weapon->IsZoomed() || progress > 0.f);
     const bool classic = !optical || UseClassic();
-    const bool hip = HipEnabled(weapon);
-    const float cantWeight = weapon && g_immersion_motion && g_immersion_wpn_scale > 0.f ? weapon->cant.Blend() : 0.f;
-    const auto handling = BlendHandling(hip,iron,scope,progress,cantWeight);
     const bool attached = !blocked && weapon && weapon->HudItemData() &&
         g_player_hud->attached_item(0) == weapon->HudItemData();
     const bool hands = !blocked && g_immersion_motion && g_unarmed_classic &&
@@ -449,7 +503,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     aim.getHP(heading,elevation);
     const float aiming = hands || !classic ? 0.f : hip ? Ease(progress)+handling.canted : 1.f;
     if (Device.Paused() || Device.dwPrecacheFrame ||
-        !AdvanceView(actor,betweenUpdates,heading,elevation,aiming)) return;
+        !AdvanceView(actor,betweenUpdates,heading,elevation,aiming,hands && g_camera_mode.active ? 1.f : loose)) return;
     viewer.tool = hands && HandTool(actor) ? active : nullptr;
     if (hands)
     {
@@ -672,6 +726,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         if (handling.hip > 0.f)
             view = FollowRotation(view,r.classic.eye,heading,elevation,handling.hip);
     }
+    if (loose > 0.f) ShakeView(view,viewer.shake,loose);
     const auto& c = weapon->PipVisual().camera;
     const float cam = ReadImmersionFloat(g_immersion_cam_scale,1.f,0.f,2.5f);
     Fmatrix mount;
@@ -1052,12 +1107,14 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         // Horizon roll: mouse turn banking and strafe lean.
         const bool is_unarmed = pipads::UnarmedLook(actor);
         const float turn_boost = is_unarmed ? 1.45f : 1.0f;
-        const float roll_from_strafe = -SoftClamp(Channel::CamRoll, m_local_vel_ema.x * deg2rad(0.36f), deg2rad(2.00f));
         const auto* firearm = smart_cast<const CWeapon*>(actor->inventory().ActiveItem());
         const bool follow = is_unarmed ? g_unarmed_classic != 0 : firearm &&
             ((pipads::HipEnabled(firearm) && (!firearm->IsZoomed() || pipads::Enabled(firearm))) ||
                 (firearm->IsZoomed() && pipads::IronEnabled(firearm)) ||
                 (firearm->IsCanted() && g_immersion_wpn_scale > 0.f));
+        float roll_from_strafe = -SoftClamp(Channel::CamRoll, m_local_vel_ema.x * deg2rad(0.36f), deg2rad(2.00f));
+        if (g_camera_mode.active && follow)
+            roll_from_strafe *= is_unarmed ? 0.f : 1.f-pipads::ViewMix(firearm).loose;
         const float roll_from_turn = follow ? 0.f : -SoftClamp(Channel::CamRoll, m_yaw_vel_ema * deg2rad(0.72f) * turn_boost, deg2rad(2.25f) * (is_unarmed ? 1.32f : 1.0f));
         const float tgt_cam_roll = (roll_from_strafe + roll_from_turn) * cam_scale;
         const float tgt_cam_lat = follow ? 0.f : SoftClamp(Channel::CamLat, m_yaw_vel_ema * 0.0052f * turn_boost, 0.013f * turn_boost) * cam_scale;

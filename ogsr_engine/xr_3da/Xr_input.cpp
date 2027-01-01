@@ -4,6 +4,7 @@
 #include "IInputReceiver.h"
 
 CInput* pInput = nullptr;
+ENGINE_API CameraInputMode g_camera_mode;
 IInputReceiver dummyController;
 
 ENGINE_API float psMouseSens = 0.1f;
