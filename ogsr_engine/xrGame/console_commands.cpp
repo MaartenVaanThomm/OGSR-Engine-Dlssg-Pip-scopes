@@ -1878,6 +1878,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_pip_ads_eye", &g_pip_ads_eye, 0.f, 1.5f);
     CMD4(CCC_Float, "g_pip_ads_weight", &g_pip_ads_weight, 0.f, 2.f);
     CMD4(CCC_Float, "g_pip_ads_walk_image", &g_pip_ads_walk_image, 0.f, 2.f);
+    CMD4(CCC_Integer, "r__scope_transmission", &r__scope_transmission, 0, 100);
     CMD4(CCC_Float, "r__scope_distortion", &r__scope_distortion, 0.f, 1.f);
     CMD4(CCC_Float, "r__scope_fisheye", &r__scope_fisheye, -.2f, .2f);
     CMD4(CCC_Float, "r__scope_edge_warp", &r__scope_edge_warp, -.2f, .2f);

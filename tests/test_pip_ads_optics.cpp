@@ -32,9 +32,9 @@ struct Pixel { float r, g, b, a; };
 struct Packet
 {
     Pixel eye, axis, track, meta, stage;
-    Pixel warp{0,0,0,3}, motion{1,0,0,0}, capture{.5f,.5f,1,1}, objective{}, pupilExtra{};
+    Pixel warp{0,0,0,3}, motion{1,0,0,0}, capture{.5f,.5f,1,1}, objective{}, pupilExtra{}, lightLoss{};
 };
-static_assert(sizeof(Packet)==160);
+static_assert(sizeof(Packet)==176);
 using Frame = std::vector<Pixel>;
 
 void RequireHR(HRESULT hr)
@@ -187,10 +187,11 @@ public:
         return Draw();
     }
 
-    Frame Focus(float mode,float blur,float offset=0.f)
+    Frame Focus(float mode,float blur,float offset=0.f,int transmission=100)
     {
-        const Packet c{{0,0,0,1},{0,0,0,mode},{offset,0,0,.012f},{0,1,0,4},
+        Packet c{{0,0,0,1},{0,0,0,mode},{offset,0,0,.012f},{0,1,0,4},
             {0,3,2,.18f},{.2f,.2f,0,8},{1,0,0,blur}};
+        c.lightLoss.r = (100-transmission)/100.f;
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -336,7 +337,7 @@ Out main(uint id : SV_VertexID)
         RequireHR(device->CreateBuffer(&cb,nullptr,buffer.GetAddressOf()));
         context->PSSetConstantBuffers(slot("$Globals"),1,buffer.GetAddressOf());
         const auto render = [&](float phase,float decentre,bool legacy,float walkX=0.f,bool direct=false,float extent=1.f,
-                                int level=4,pipads::PupilTravel travel={},bool turning=false) {
+                                int level=4,pipads::PupilTravel travel={},bool turning=false,int transmission=100) {
             std::vector<unsigned char> bytes(layout.Size);
             const auto put = [&](const char* key,Pixel value) {
                 D3D11_SHADER_VARIABLE_DESC d{};
@@ -364,6 +365,7 @@ Out main(uint id : SV_VertexID)
             put("pip_ads_stage",direct ? Pixel{0,3,pipads::PupilPower(level),.18f} : Pixel{0,1,walkX,0});
             const auto overflow = travel.ForPreset(level);
             put("pip_ads_pupil_extra",{overflow.x,overflow.y,overflow.closing,turning ? std::abs(decentre) : 0.f});
+            put("pip_scope_light_loss",{(100-transmission)/100.f,0,0,0});
             put("pip_ads_eye",{0,0,0,phase});
             put("pip_ads_track",{decentre,0,0,.01f});
             put("pip_ads_objective",direct ? Pixel{.5f+(turning ? 25*decentre : 0.f),.5f,.105f,1} : Pixel{});
@@ -387,6 +389,8 @@ Out main(uint id : SV_VertexID)
         };
         const auto directOpen = render(1,0,false,0,true);
         const auto directBlack = render(1,.005f,false,0,true);
+        const auto previous = render(1,0,false,0,true,1,4,{},false,90);
+        CHECK_NEAR(previous[64*side+64].g,.90f*directOpen[64*side+64].g,.0001f);
         // Alternating one-texel columns, all three production shaders.
         // Also sample a smaller unscaled rectangle inside the same texture.
         const auto sub = render(1,0,false,0,true,.5f);
@@ -593,13 +597,29 @@ TEST(PipOptics, FocusCoversTheGlassWithoutFilteringInkOrStops)
     }
 }
 
+TEST(PipOptics, TransmissionScalesTheSceneIndependentlyOfPupilAndInk)
+{
+    OpticsProbe probe;
+    constexpr unsigned centre = 64*side+64;
+    const auto reference = probe.Focus(8,0,.002f);
+    for (int percent : {100,90,50,0})
+    {
+        const auto flat = probe.Focus(7,0,0,percent);
+        CHECK_NEAR(flat[centre].g,.5f*percent/100.f,.00001f);
+        const auto ink = probe.Focus(8,0,.002f,percent);
+        CHECK_NEAR(ink[centre].r,.8f,.00001f);
+        for (size_t i=0;i<ink.size();++i)
+            CHECK_EQ(ink[i].a,reference[i].a);
+    }
+}
+
 TEST(PipOptics, RenderLensWithWarp)
 {
     OpticsProbe probe;
     const auto at = [](const Frame& data,unsigned x,unsigned y=64u){ return data[y*side+x]; };
     const auto clear = probe.Render(0);
     const auto middle = at(clear,64);
-    CHECK_NEAR(middle.g,.9f*64.5f/side,.0001f);
+    CHECK_NEAR(middle.g,64.5f/side,.0001f);
     CHECK_NEAR(middle.r,middle.g,.00001f);
     CHECK_NEAR(middle.b,middle.g,.00001f);
     CHECK_NEAR(middle.a,1.f,.00001f);

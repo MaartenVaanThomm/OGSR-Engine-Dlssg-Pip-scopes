@@ -255,9 +255,6 @@ float current_lum()
 #ifndef PIP_PUPIL_RING_LIGHT
 #define PIP_PUPIL_RING_LIGHT 0.70 // jasnosc krawedzi przeslon (0 = gladka czarna scianka)
 #endif
-#ifndef PIP_SCOPE_TRANSMISSION
-#define PIP_SCOPE_TRANSMISSION 0.90 // ile swiatla przepuszcza luneta (0.90 = 90%); tylko obraz swiata, bez siatki i termo/noktowizji
-#endif
 
 #define LG_BEND 0.06
 #define LG_DISPERSION 0.18
@@ -1162,9 +1159,8 @@ float4 main(vf I) : SV_Target
 
         back *= LENS_COLOR;
 
-        // [PiP okular v6] przepuszczalnosc optyki: tyle swiatla otoczenia (liniowo) dociera do oka; obraz jest tu juz ekranowy
-        if (IMAGE_TYPE == IT_NONE)
-            back *= pow(saturate(PIP_SCOPE_TRANSMISSION), 1.0 / 2.2);
+        if (s3ds_pip_params.y > .5 && RETICLE_TYPE != RT_SCREEN && IMAGE_TYPE == IT_NONE)
+            back *= pow(pip_scope_transmission(), 1.0 / 2.2);
     }
 
     if (IMAGE_TYPE == IT_THERMAL || IMAGE_TYPE == IT_THERMAL_COLOR)

@@ -27,6 +27,7 @@ extern float g_pip_ads_eye;
 extern float g_pip_ads_inertia;
 extern float g_pip_ads_weight;
 extern float g_pip_ads_walk_image;
+extern int r__scope_transmission;
 extern float r__scope_distortion;
 extern float r__scope_fisheye;
 extern float r__scope_edge_warp;

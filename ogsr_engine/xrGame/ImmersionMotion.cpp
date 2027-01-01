@@ -111,6 +111,7 @@ float g_pip_ads_eye{1.f};
 float g_pip_ads_inertia{1.f};
 float g_pip_ads_weight{1.f};
 float g_pip_ads_walk_image{1.f};
+int r__scope_transmission{100};
 float r__scope_distortion{1.f};
 float r__scope_fisheye{.2f};
 float r__scope_edge_warp{.2f};

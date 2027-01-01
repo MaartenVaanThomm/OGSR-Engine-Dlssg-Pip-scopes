@@ -123,6 +123,9 @@ void CImGuiEditor::RenderMenuBar()
         if (ImGui::BeginMenu("PiP"))
         {
             ImGui::TextDisabled("Lens / Scene");
+            ImGui::SetNextItemWidth(190.f);
+            ImGui::SliderInt("Light Transmission", &r__scope_transmission, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) r__scope_transmission = 100;
             const auto slider = [](const char* label, float& value, float lo, float hi, float initial) {
                 ImGui::SetNextItemWidth(190.f);
                 ImGui::SliderFloat(label, &value, lo, hi, "%.2f", ImGuiSliderFlags_AlwaysClamp);

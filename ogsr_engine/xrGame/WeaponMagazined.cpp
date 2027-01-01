@@ -1544,9 +1544,11 @@ void CWeaponMagazined::PlayAnimShoot()
 void CWeaponMagazined::PlayAnimFakeShoot()
 {
     auto wpn = smart_cast<CWeapon*>(this);
+    // Canted aim clears zoom but some HUDs keep the aimed grip even on an empty magazine.
+    const bool aimed = (IsZoomed() && !IsRotatingToZoom()) || (iAmmoElapsed == 0 && CantedGrip());
     string128 guns_fakeshoot_anm;
     xr_strconcat(guns_fakeshoot_anm, "anm_fakeshoot",
-                 (IsZoomed() && !IsRotatingToZoom()) ? (IsMisfire() ? "_aim_jammed" : "_aim") : ((IsGrenadeMode() && IsMisfire()) ? "_jammed" : ""),
+                 aimed ? (IsMisfire() ? "_aim_jammed" : "_aim") : ((IsGrenadeMode() && IsMisfire()) ? "_jammed" : ""),
                  ((iAmmoElapsed == 0 && !IsGrenadeMode()) || (wpn && wpn->GetAmmoElapsed2() == 0 && IsGrenadeMode())) ? "_empty" : "",
                  IsGrenadeLauncherAttached() ? (!IsGrenadeMode() ? "_w_gl" : "_g") : "");
     if (AnimationExist(guns_fakeshoot_anm))

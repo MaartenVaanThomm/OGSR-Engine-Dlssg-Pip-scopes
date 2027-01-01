@@ -17,6 +17,12 @@ uniform float4 pip_ads_motion; // master warp, shared image and ink throw in rad
 uniform float4 pip_ads_capture; // valid rectangle centre, display / target dimensions
 uniform float4 pip_ads_objective; // projected HUD position, plane depth and fit flag
 uniform float4 pip_ads_pupil_extra; // xy: excess travel (m), z: sustained turn, w: current turn travel (m)
+uniform float4 pip_scope_light_loss; // x: fraction lost by the glass, independent of the pupil and reticle
+
+float pip_scope_transmission()
+{
+    return 1.0-saturate(pip_scope_light_loss.x);
+}
 
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
@@ -441,7 +447,7 @@ float3 ads_transmitted(float3 image, float3 scattered, float r, float3 throughpu
 {
     // Neutral transmission in the post-tonemap signal. Keep the spectral
     // cut-off and local light on the inner rim out of the flat central field.
-    float3 direct = pow(.90*max(image,0),2.2)*throughput;
+    float3 direct = pow(pip_scope_transmission()*max(image,0),2.2)*throughput;
     float rim = smoothstep(.30,.46,r)*ads_skirt(r,2,2.25);
     float light = dot(pow(max(scattered,0),2.2),ads_luma);
     float3 veil = pow(max(.4*light*throughput,0),.75);

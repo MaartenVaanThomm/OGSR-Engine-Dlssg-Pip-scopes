@@ -936,6 +936,8 @@ float4 main(vf I) : SV_Target
         }
 
         back *= LENS_COLOR;
+        if (s3ds_pip_params.y > .5 && RETICLE_TYPE != RT_SCREEN && IMAGE_TYPE == IT_NONE)
+            back *= pow(pip_scope_transmission(), 1.0 / 2.2);
     }
 
     if (IMAGE_TYPE == IT_THERMAL || IMAGE_TYPE == IT_THERMAL_COLOR)

@@ -1517,6 +1517,8 @@ void player_hud::update(const Fmatrix& cam_trans)
     Fvector4 captureStage{};
     if (need_update_collision_local)
     {
+        // Shared by the ADS and stock PiP paths. A missing packet means clear glass.
+        shader_exports.set_custom_params("pip_scope_light_loss",Fvector4{(100-r__scope_transmission)/100.f,0.f,0.f,0.f});
         // Reset the packet even on a swap to a non-PiP item.
         shader_exports.set_custom_params("pip_ads_eye",Fvector4{0.f,0.f,0.f,0.f});
         shader_exports.set_custom_params("pip_ads_axis",Fvector4{0.f,0.f,0.f,0.f});
