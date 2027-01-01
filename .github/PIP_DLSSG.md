@@ -56,14 +56,15 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 | `r_3dss_pip_z_offset` | 0 | Weapon distance from the eye, m (-0.15 to 0.20) |
 | `r_3dss_pip_zoom_sens` | 1 | Mouse slowdown while zoomed (1 = classic) |
 | `r_3dss_pip_details` | 1 | Grass inside the scope |
+| `r_3dss_pip_ssgi` | 1 | Bounced light inside the scope too when `r_ssgi` is above 0 (see [docs/SSGI.md](../docs/SSGI.md)). 0 = the cheaper ambient occlusion of `r_ao_mode` there (0 to 1) |
 | `r_3dss_pip_opt_details_cull` | 1 | Optimization; 0 = old behavior. Culls grass slots against the PiP scope frustum (0 to 1) |
 | `r_3dss_pip_smaa` | 0 | SMAA on the scope view |
 | `r_3dss_pip_scissor` | 1 | GPU scissor outside the lens |
 | `r_3dss_pip_share_sun` / `_share_rain` | 0 | 1 = reuse the main view's sun shadows / rain map (faster, less exact) |
 | `r_3dss_pip_opt_lens_bounds` | 1 | Optimization; 1 = PiP scissor and culling frustum from the projected scope-lens glass of any 3DSS scope, with or without the 3D eyecup (padded, wider in X for Specter reticles and around the glass for the exact chromatic-aberration spread when the scope uses it; the tight rect is clipped in screen space and expanded in render-target UV, so edge glass stays covered at small `r_3dss_pip_res_scale`; the CPU disc also covers the lens geometry-shader expansion, and lenses it cannot bound fall back; every lens-shader PiP sample is additionally clamped to the rendered rect in-shader on tight frames only, so thermal snap and thick-glass/tube taps outside the CPU footprint read edge pixels instead of stale ones, while formula frames, legacy lenses and cvar 0 sample exactly as before; upscaled render paths and `r_3dss_pip_scissor 0` stay on the formula path; non-planar or skinned-apart lenses, an unmatched eyecup calibration and changed lens sets fall back to the fixed formula unless fully aimed with optical zoom and the weapon, actor and HUD are still); 0 = old behavior |
 | `r_3dss_pip_opt_combine_direct` | 1 | Optimization; 0 = old behavior. Renders the tonemapped scope image and PiP bullet tracers straight into the scope texture instead of copying them; used only on frames where `r_3dss_pip_opt_lens_bounds` took its tight path (0 to 1) |
-| `r_3dss_pip_opt_skip_dead` | 1 | Optimization; 0 = old behavior. Skips the PiP bloom pass and the PiP depth copy when nothing reads them (0 to 1) |
-| `r_3dss_pip_opt_mrt_trim` | 1 | Optimization; 0 = old behavior. Skips unused G-buffer targets (motion vectors, heat mask outside thermal modes) and their clears in the PiP pass (0 to 1) |
+| `r_3dss_pip_opt_skip_dead` | 1 | Optimization; 0 = old behavior. Skips the PiP bloom pass (0 to 1). The PiP depth copy is always made on branch `soc-ee-look`: shaders know the weapon by it |
+| `r_3dss_pip_opt_mrt_trim` | 1 | Optimization; 0 = old behavior. Skips the motion vectors and their clears in the PiP pass (0 to 1). The heat mask is always written on branch `soc-ee-look`: its alpha marks trees for `ssgi_pos.ps` |
 | `r_3dss_pip_opt_sun_frustum` | 1 | Optimization; 0 = old behavior. PiP sun cascades cull shadow casters from the tight lens view instead of the full PiP projection (only with `r_3dss_pip_share_sun 0`, 0 to 1) |
 | `r_3dss_pip_opt_light_faces` | 1 | Optimization; 0 = old behavior. Skips shadowed point-light cube faces fully outside the PiP scope frustum before shadow-map packing (0 to 1) |
 | `r_3dss_pip_lens_ramp` | 0.5 | Part of the raise-to-eye motion from which PiP starts and the glass grows |
