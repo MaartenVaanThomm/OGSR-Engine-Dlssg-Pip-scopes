@@ -356,6 +356,12 @@ public:
     const shared_str& GetWeather() const { return CurrentWeatherName; }
     const shared_str& GetPrevWeather() const { return PrevWeatherName; }
     void SetWeatherNext(const shared_str& name);
+
+    // Exact state of the blend of weathers for saved games: cycle and key of Current[0/1].
+    // During an effect (WFX) the descriptors belong to no cycle, the name is empty then
+    shared_str GetCurrentEnvCycle(const u32 idx) const;
+    shared_str GetCurrentEnvId(const u32 idx) const;
+    bool RestoreWeatherEnvs(const shared_str& target, const shared_str& cycle0, const shared_str& id0, const shared_str& cycle1, const shared_str& id1);
     float GameTimeSeconds() const { return fGameTime; }
     void ChangeGameTime(float game_time);
     void SetGameTime(float game_time, float time_factor);

@@ -119,6 +119,30 @@ void set_weather_next(LPCSTR weather_name)
     g_pGamePersistent->Environment().SetWeatherNext(weather_name);
 }
 
+// The strings live in WeatherCycles and the descriptors. No name (WFX, or no weather yet) is "" for scripts
+LPCSTR get_weather_env_cycle(u32 idx)
+{
+    const shared_str name = g_pGamePersistent->Environment().GetCurrentEnvCycle(idx);
+    return name.c_str() ? name.c_str() : "";
+}
+
+LPCSTR get_weather_env_id(u32 idx)
+{
+    const shared_str id = g_pGamePersistent->Environment().GetCurrentEnvId(idx);
+    return id.c_str() ? id.c_str() : "";
+}
+
+// Brings back the weather of a saved game as it was on the screen: the cycle and both descriptors of the blend
+bool restore_weather_envs(LPCSTR target, LPCSTR cycle0, LPCSTR id0, LPCSTR cycle1, LPCSTR id1)
+{
+    if (editor_override_weather)
+        return false;
+
+    auto& env = g_pGamePersistent->Environment();
+    env.SetGameTime(Level().GetEnvironmentGameDayTimeSec(), Level().game->GetEnvironmentGameTimeFactor());
+    return env.RestoreWeatherEnvs(target, cycle0, id0, cycle1, id1);
+}
+
 bool set_weather_fx(LPCSTR weather_name)
 {
     if (editor_override_weather)
@@ -1048,7 +1072,8 @@ void CLevel::script_register(lua_State* L)
 #endif
 
             def("get_weather", &get_weather), def("get_weather_prev", &get_weather_prev), def("get_weather_last_shift", &get_weather_last_shift), def("set_weather", &set_weather),
-            def("set_weather_next", &set_weather_next), def("set_weather_fx", &set_weather_fx), def("start_weather_fx_from_time", &start_weather_fx_from_time),
+            def("set_weather_next", &set_weather_next), def("get_weather_env_cycle", &get_weather_env_cycle), def("get_weather_env_id", &get_weather_env_id),
+            def("restore_weather_envs", &restore_weather_envs), def("set_weather_fx", &set_weather_fx), def("start_weather_fx_from_time", &start_weather_fx_from_time),
             def("is_wfx_playing", &is_wfx_playing), def("get_wfx_time", &get_wfx_time), def("stop_weather_fx", &stop_weather_fx), def("environment", &environment),
 
             def("set_time_factor", &set_time_factor), def("get_time_factor", &get_time_factor),
