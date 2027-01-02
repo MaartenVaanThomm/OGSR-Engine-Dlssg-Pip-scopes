@@ -95,6 +95,10 @@ struct FollowView
             return;
         }
 
+        // The steps of the form k*dt below, and the .033333 s limit on the two lag stages, are the
+        // reference's own filters: Unreal's FInterpTo in Slop-Ray, bodycam_reference/camera.cpp at
+        // 51b9a3a4. They depend slightly on the frame rate there too. Replacing them with
+        // 1-exp(-k*dt) would change the transferred response, so keep them as they are.
         const double dt = (std::max)(.0005, double(seconds));
         // A rightward look decreases X-Ray heading. Measure actual changes
         // after pitch limits and input scaling, including the +/-pi seam.

@@ -403,6 +403,15 @@ struct Carry
     }
 };
 
+// Share of the remaining travel covered in one frame. Exponential, so that the pose follows the same
+// curve at every frame rate. Calibrated to the approved feel: 2.5/duration per second at 60 FPS.
+inline float LowReadyResponse(float seconds, float duration)
+{
+    if (!(seconds > 0.f)) return 0.f;
+    const float frame = (std::min)(2.5f/(60.f*(duration > .001f ? duration : .3f)),.95f);
+    return 1.f-std::pow(1.f-frame,60.f*seconds);
+}
+
 struct LowReady
 {
     Carry carry{};
@@ -436,9 +445,11 @@ struct LowReady
     {
         if (requested || allowed) requested = !requested;
     }
+    // Only the press that raises the weapon is consumed. Any later press fires, also while the
+    // pose is still on its way up or has gone straight into ADS.
     bool RaiseForFire()
     {
-        const bool consumed = Active();
+        const bool consumed = requested;
         requested = false;
         return consumed;
     }
@@ -446,8 +457,7 @@ struct LowReady
     {
         if (!allowed) requested = false;
         const float target = requested ? 1.f : 0.f;
-        const float response = (std::clamp)(2.5f*seconds/(duration > .001f ? duration : .3f),0.f,1.f);
-        phase += response*(target-phase);
+        phase += LowReadyResponse(seconds,duration)*(target-phase);
         if (std::abs(target-phase) < .01f) phase = target;
         return phase;
     }

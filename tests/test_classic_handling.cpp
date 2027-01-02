@@ -98,7 +98,7 @@ TEST(ClassicHandling, ManualLoweringUsesItsOwnRate)
             normal.Step(true,dt,.3f);
         }
         CHECK(fast.phase > normal.phase);
-        CHECK_NEAR(normal.phase,1.f-std::pow(1.f-2.5f*dt/.3f,float(fps/10)),1.e-5f);
+        CHECK_NEAR(normal.phase,1.f-std::pow(1.f-2.5f/(60.f*.3f),6.f),1.e-5f); // the 60 FPS curve at every rate
         for (int i=0; i<fps; ++i) normal.Step(false,dt,.3f);
         CHECK(!normal.Active());
     }
@@ -116,21 +116,52 @@ TEST(ClassicHandling, LoweringIsReversibleAndConsumesRaisePress)
     CHECK(a > 0.f && a < 1.f);
     CHECK_EQ(pose.Step(true,0.f,.25f),a);
     pose.Toggle(true);
-    CHECK_NEAR(pose.Step(true,.05f,.25f),a*.5f,1.e-6f);
+    CHECK_NEAR(pose.Step(true,.05f,.25f),a*(1.f-a),1.e-6f);
     for (int i=0; i<10; ++i) pose.Step(true,.05f,.25f);
     CHECK(!pose.Active());
     pose.Toggle(true);
-    for (int i=0; i<10; ++i) pose.Step(true,.05f,0.f);
+    for (int i=0; i<12; ++i) pose.Step(true,.05f,0.f);
     CHECK_EQ(pose.phase,1.f);
+    // The first press raises the weapon. The next one fires, long before the pose has settled.
     CHECK(pose.RaiseForFire());
-    CHECK(!pose.requested);
-    CHECK(pose.RaiseForFire());
-    for (int i=0; i<10; ++i) pose.Step(true,.05f,0.f);
+    CHECK(!pose.requested && pose.Active());
     CHECK(!pose.RaiseForFire());
+    for (int i=0; i<12; ++i) pose.Step(true,.05f,0.f);
+    CHECK(!pose.Active() && !pose.RaiseForFire());
     pose.Toggle(true);
     pose.Step(true,.05f,.25f);
     for (int i=0; i<10; ++i) pose.Step(false,.05f,.25f);
     CHECK(!pose.Active());
+}
+
+TEST(ClassicHandling, AimingFromSafeDoesNotEatTheShot)
+{
+    // ActorInput clears the request on the aim press. The pose is still down when fire follows.
+    pipads::LowReady low;
+    low.Draw(true);
+    low.requested = false;
+    low.Step(true,1.f/60.f,.3f);
+    CHECK(low.phase > .8f);
+    CHECK(!low.RaiseForFire());
+}
+
+TEST(ClassicHandling, LoweringTakesTheSameTimeAtEveryFrameRate)
+{
+    for (float duration : {.2f,.3f,.5f})
+    {
+        // The approved feel, as it was at 60 FPS.
+        const float reference = std::pow(1.f-2.5f/(60.f*duration),18.f);
+        for (int fps : {20,30,60,120,240})
+        {
+            pipads::LowReady low;
+            low.Draw(true);
+            low.requested = false;
+            for (int i=0; i<fps*3/10; ++i) low.Step(true,1.f/float(fps),duration);
+            CHECK(reference < .01f ? low.phase == 0.f : std::abs(low.phase-reference) < 1.e-4f);
+        }
+    }
+    CHECK_EQ(pipads::LowReadyResponse(0.f,.3f),0.f);
+    CHECK_NEAR(pipads::LowReadyResponse(1.f/60.f,.0011f),.95f,1.e-5f); // a tiny weapon_lower_speed stays stable
 }
 
 TEST(ClassicHandling, LowReadyIsPerItemAndOptional)
