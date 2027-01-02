@@ -346,6 +346,10 @@ _keyboard* keyname_to_ptr(LPCSTR _name)
     return NULL;
 }
 
+// Keys that lower the weapon while safemode has no binding. Not B: it opens the weapon attachment
+// menu by default (wpn_attach_menu.script), and a script hotkey does not show up as a binding.
+static constexpr int safeFallbackKeys[]{DIK_U, DIK_K};
+
 static EGameActions ExplicitAction(int _dik)
 {
     for (const auto& binding : g_key_bindings)
@@ -391,7 +395,7 @@ int get_action_dik(EGameActions _action_id)
         !bindConsoleCmds.m_bindConsoleCmds.count(DIK_V))
         return DIK_V;
     if (_action_id == kSAFEMODE)
-        for (int key : {DIK_B,DIK_U})
+        for (int key : safeFallbackKeys)
             if (ExplicitAction(key) == kNOTBINDED && !bindConsoleCmds.m_bindConsoleCmds.count(key))
                 return key;
     return 0;
@@ -400,7 +404,7 @@ int get_action_dik(EGameActions _action_id)
 EGameActions get_binded_action(int dik)
 {
     const auto action = ExplicitAction(dik);
-    if (action == kNOTBINDED && (dik == DIK_B || dik == DIK_U) &&
+    if (action == kNOTBINDED && std::find(std::begin(safeFallbackKeys), std::end(safeFallbackKeys), dik) != std::end(safeFallbackKeys) &&
         g_key_bindings.size() > kSAFEMODE && get_action_dik(kSAFEMODE) == dik)
         return kSAFEMODE;
     if (action == kNOTBINDED && dik == DIK_V &&
