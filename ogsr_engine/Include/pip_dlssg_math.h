@@ -1978,6 +1978,13 @@ inline float InspectPoseZoomFade(float zoomFactor)
     return 1.f - s;
 }
 
+// The inspect pose belongs to the raised weapon at the hip. It gives way to ADS, canted aim and the
+// lowered stance. zoom is the gameplay aim ramp, mount the visible approach of the scoped and iron rigs.
+inline float InspectPoseFade(float zoom, float mount, float cant, float lowered)
+{
+    return InspectPoseZoomFade((std::max)(zoom, mount)) * (1.f - std::clamp(cant, 0.f, 1.f)) * (1.f - std::clamp(lowered, 0.f, 1.f));
+}
+
 // Q = T * M * T^-1 in world space, from pre-pose transform T and local pose matrix M.
 // Generic on a matrix type providing identity(), invert() and mul(A, B).
 template <class Mat>

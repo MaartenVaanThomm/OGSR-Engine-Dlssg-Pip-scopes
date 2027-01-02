@@ -878,7 +878,7 @@ void CActor::UpdateCL()
         {
             if (pWeapon->IsCanted())
             {
-                if (!pWeapon->CanCant() || m_holder || IsTalking() || !g_Alive() || !g_player_hud ||
+                if (!pWeapon->CanCant() || m_holder || IsTalking() || !g_Alive() || !g_player_hud || IsWeaponInspectMenuOpen() ||
                     g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model)
                     pWeapon->ReleaseCant();
                 else if (pInput && !psActorFlags.is(AF_WPN_AIM_TOGGLE) && !Device.Paused())

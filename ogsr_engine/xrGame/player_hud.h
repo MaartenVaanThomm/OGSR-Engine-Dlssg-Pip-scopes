@@ -521,3 +521,4 @@ private:
 };
 
 extern player_hud* g_player_hud;
+bool IsWeaponInspectMenuOpen();

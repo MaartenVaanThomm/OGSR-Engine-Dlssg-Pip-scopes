@@ -105,6 +105,9 @@ public:
     pipads::LowReady lowReady{};
     float lowReadyTime{.3f};
     bool CanLower() const;
+    // A scope change can replace the gun with a new object (scope_respawn). Call before the old one goes.
+    void HandOverStance(const char* newSection);
+    bool m_replacedInHands{};
     pipads::Cant cant{};
     bool CanCant() const;
     bool CantedGrip() const;

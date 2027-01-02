@@ -828,10 +828,32 @@ void CWeapon::shedule_Update(u32 dT)
     inherited::shedule_Update(dT);
 }
 
+namespace
+{
+// Stance of a gun on its way from the old object to the one that replaces it after a scope change.
+// It is still the same gun to the player, so neither safe nor the preferred aim should be lost.
+struct ReplacedGun
+{
+    std::string section;
+    u16 owner{u16(-1)};
+    u32 time{};
+    bool safe{}, cant{}, inHands{};
+} replacedGun;
+}
+
+void CWeapon::HandOverStance(const char* newSection)
+{
+    auto* actor = smart_cast<CActor*>(H_Parent());
+    if (!actor)
+        return;
+    replacedGun = {newSection, actor->ID(), Device.dwTimeGlobal, lowReady.requested, cant.preferred, this == actor->inventory().ActiveItem()};
+}
+
 void CWeapon::OnH_B_Independent(bool just_before_destroy)
 {
     lowReady = {};
     cant = {};
+    m_replacedInHands = false;
     RemoveShotEffector();
 
     inherited::OnH_B_Independent(just_before_destroy);
@@ -857,17 +879,36 @@ void CWeapon::OnH_A_Chield()
 {
     inherited::OnH_A_Chield();
 
+    if (replacedGun.owner == H_Parent()->ID() && replacedGun.section == cNameSect().c_str())
+    {
+        if (Device.dwTimeGlobal - replacedGun.time < 3000)
+        {
+            lowReady.requested = replacedGun.safe;
+            cant.preferred = replacedGun.cant;
+            m_replacedInHands = replacedGun.inHands;
+        }
+        replacedGun = {};
+    }
+
     UpdateAddonsVisibility();
 };
 
 void CWeapon::OnActiveItem()
 {
+    // A scope change in the hands is not a draw: keep the stance as it was, whatever the draw settings say.
+    const bool replaced = m_replacedInHands, safe = lowReady.requested;
+    m_replacedInHands = false;
     HolsterHandling();
     inherited::OnActiveItem();
-    const bool quickDraw = m_pCurrentInventory && m_pCurrentInventory->DrawingSafePrimary() &&
-        m_pCurrentInventory->ItemFromSlot(SECOND_WEAPON_SLOT) == this;
-    lowReady.Draw(!IsZoomed() && smart_cast<CActor*>(H_Parent()) &&
-        (quickDraw || (g_safe_on_draw && pipads::Firearm(this))));
+    if (replaced)
+        lowReady.requested = safe;
+    else
+    {
+        const bool quickDraw = m_pCurrentInventory && m_pCurrentInventory->DrawingSafePrimary() &&
+            m_pCurrentInventory->ItemFromSlot(SECOND_WEAPON_SLOT) == this;
+        lowReady.Draw(!IsZoomed() && smart_cast<CActor*>(H_Parent()) &&
+            (quickDraw || (g_safe_on_draw && pipads::Firearm(this))));
+    }
     //если мы занружаемся и оружие было в руках
     SetState(eIdle);
     SetNextState(eIdle);

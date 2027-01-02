@@ -415,9 +415,12 @@ inline float LowReadyResponse(float seconds, float duration)
 struct LowReady
 {
     Carry carry{};
-    bool requested{}, stowing{};
+    // requested is the player's choice. suspended holds the weapon up for the attachment menu
+    // without changing that choice.
+    bool requested{}, stowing{}, suspended{};
     float phase{};
     bool Active() const { return requested || phase > 0.f; }
+    bool Wanted() const { return requested && !suspended; }
     // NPCs react to the selected stance immediately, even while the pose blends.
     bool LoweredForMeet(bool zoomed, bool canted) const { return (requested || stowing) && !zoomed && !canted; }
     // Hide and OnHiddenItem can both run before the first frame of the clip.
@@ -456,7 +459,7 @@ struct LowReady
     float Step(bool allowed, float seconds, float duration)
     {
         if (!allowed) requested = false;
-        const float target = requested ? 1.f : 0.f;
+        const float target = Wanted() ? 1.f : 0.f;
         phase += LowReadyResponse(seconds,duration)*(target-phase);
         if (std::abs(target-phase) < .01f) phase = target;
         return phase;

@@ -164,6 +164,33 @@ TEST(ClassicHandling, LoweringTakesTheSameTimeAtEveryFrameRate)
     CHECK_NEAR(pipads::LowReadyResponse(1.f/60.f,.0011f),.95f,1.e-5f); // a tiny weapon_lower_speed stays stable
 }
 
+TEST(ClassicHandling, AttachmentMenuRaisesTheWeaponAndKeepsTheChoice)
+{
+    constexpr float dt = 1.f/60.f;
+    pipads::LowReady low;
+    low.Draw(true);
+    low.suspended = true;
+    for (int i=0; i<60; ++i)
+    {
+        low.Step(true,dt,.3f);
+        low.carry.Step(low.Wanted(),0.f,0.f,0.f,dt);
+    }
+    CHECK_EQ(low.phase,0.f);
+    CHECK(!low.carry.lowered);
+    // Safe is still the player's stance: NPCs accept it and the HUD keeps stepping the pose.
+    CHECK(low.requested && low.Active() && low.LoweredForMeet(false,false));
+    low.suspended = false;
+    for (int i=0; i<60; ++i) low.Step(true,dt,.3f);
+    CHECK_EQ(low.phase,1.f);
+    // A weapon that was up before the menu stays up after it.
+    low = {};
+    low.suspended = true;
+    low.Step(true,dt,.3f);
+    low.suspended = false;
+    low.Step(true,dt,.3f);
+    CHECK(!low.Active());
+}
+
 TEST(ClassicHandling, LowReadyIsPerItemAndOptional)
 {
     pipads::LowReady first, second;

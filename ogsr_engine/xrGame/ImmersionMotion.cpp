@@ -478,7 +478,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     auto* weapon = smart_cast<CWeapon*>(active);
     const bool blocked = !actor->g_Alive() || actor->Holder() || actor->IsTalking() || !g_player_hud ||
         g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
-        (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver());
+        (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver() && !IsWeaponInspectMenuOpen());
     const auto [scope,iron,hip,progress,loose,handling] = ViewMix(weapon);
     const bool optical = scope && (weapon->IsZoomed() || progress > 0.f);
     const bool classic = !optical || UseClassic();

@@ -36,7 +36,16 @@ static bool CanInspectWeapon(attachable_hud_item* item)
     if (!g_attach_pose_enable || !item || !item->m_parent_hud_item)
         return false;
     auto* weapon = smart_cast<CWeapon*>(item->m_parent_hud_item);
-    return weapon && !weapon->IsZoomed();
+    return weapon && !weapon->IsZoomed() && !weapon->IsCanted();
+}
+
+// The weapon attachment menu is open, with or without its pose. The world and the movement keys stay live.
+bool IsWeaponInspectMenuOpen()
+{
+    if (!g_pGameLevel || !g_hud || !HUD().GetUI())
+        return false;
+    auto* dialog = HUD().GetUI()->MainInputReceiver();
+    return dialog && dialog->IsShown() && dialog->UseWeaponInspectPose();
 }
 
 bool IsWeaponInspectMenuReady()
@@ -1410,6 +1419,9 @@ void player_hud::update(const Fmatrix& cam_trans)
     {
         auto& low = gun->lowReady;
         auto& carry = low.carry;
+        // The menu is attached to the weapon on screen. Raise it while the menu is open and
+        // keep the player's choice, so that the weapon goes back down afterwards.
+        low.suspended = IsWeaponInspectMenuOpen();
         if (scriptFree && (low.stowing || gun->IsHiding()))
         {
             // The authored hide animation takes the item out of frame.
@@ -1429,7 +1441,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             safe = low.Step(gun->IsShowing() || gun->CanLower(),dt,gun->lowReadyTime)*available;
             float eyeH{}, eyeP{};
             Device.vCameraDirection.getHP(eyeH,eyeP);
-            carry.Step(low.requested,gun->SprintPoseWeight(),eyeH,eyeP,dt,g_safe_turn_cushion);
+            carry.Step(low.Wanted(),gun->SprintPoseWeight(),eyeH,eyeP,dt,g_safe_turn_cushion);
             vanillaSprint = safe*carry.sprint;
             if (carry.remaining > 0.f && classic)
                 transition = (1.f-carry.sprint)*sample.handling.hip;
@@ -1452,19 +1464,14 @@ void player_hud::update(const Fmatrix& cam_trans)
 
     if (need_update_collision_local)
     {
-        bool want_pose = false;
-        if (g_attach_pose_enable && g_pGameLevel && g_hud && HUD().GetUI())
-        {
-            CUIDialogWnd* mir = HUD().GetUI()->MainInputReceiver();
-            want_pose = mir && mir->IsShown() && mir->UseWeaponInspectPose() && CanInspectWeapon(m_attached_items[0]);
-        }
+        const bool want_pose = IsWeaponInspectMenuOpen() && CanInspectWeapon(m_attached_items[0]);
         g_attach_pose_active = want_pose;
 
         attach_motion.advance(want_pose, Device.fTimeDelta, clampr(g_attach_pose_speed, 1.f, 25.f));
     }
 
-    const CWeapon* poseWeapon = m_attached_items[0] ? smart_cast<const CWeapon*>(m_attached_items[0]->m_parent_hud_item) : nullptr;
-    const float poseFade = pipdlssg::InspectPoseZoomFade(poseWeapon ? poseWeapon->GetZRotatingFactor() : 0.f);
+    const float poseFade = gun ? pipdlssg::InspectPoseFade(gun->GetZRotatingFactor(),
+        gun->HasPipVisual() ? gun->PipVisual().size : 0.f,gun->cant.Blend(),safe) : 1.f;
 
     if ((attach_motion.opening || attach_motion.phase < 1.f) && poseFade > 0.f)
     {
