@@ -8,6 +8,7 @@ Branch `soc-ee-look`, ported from `cop-ee-look`. All of it is off or as in OGSR 
 |---|---|---|
 | `ssfx_shadow_cascades` | `25,60,160` | width in metres of the near, middle and far sun shadow map; the far one goes up to 600 (300 before) |
 | `r__smap_cascade2_size` | `1024x1024` | texels of the far map, now up to `8192x8192` (256 MB); needs a restart. `r__smap_cascade0_size` sets the other two |
+| `r_sun_lift` | `0` | how much steeper the sunlight falls than the sun in the sky stands, 0 to 1. 1 is the original game |
 | `r_cloud_shadows` | `0` | strength of the cloud shadows, 0 to 1 |
 
 ## Distance
@@ -24,6 +25,8 @@ The original game multiplies the sun by the alpha of the texture `sunmask`, one 
 ## Position of the sun
 
 `r_sun_original` (`0`, 0 or 1). The original game has the sun on the wrong side of the sky: in the west in the morning, in the east in the evening. `calculate_dynamic_sun_dir` corrects this with half a turn, 1 takes the correction away. The height of the sun is the same.
+
+`r_sun_lift` turns only the light and its shadows. The renderers of the original games and of the Enhanced Edition of Shadow of Chernobyl add `(0, -0.75, 0)` to the direction of the sun before they light the scene with it (`sun_adapted`), OGSR takes the direction as it is. With the sun 15 degrees high the original light falls at 46 degrees: flat ground gets 0.72 of the sun instead of 0.26, and shadows are as long as their objects are high instead of 3.7 times. The command multiplies the 0.75. Colours of weathers from these games were chosen with 1. `L_sun_dir_w` stays the visible sun, `Ldynamic_dir` is the light.
 
 ## Light through leaves
 

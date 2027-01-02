@@ -177,6 +177,10 @@ void CLight_DB::UpdateSun() const
         // true sunlight direction
         dir.set(E.sun_dir).normalize();
 
+        // The original games add 0.75 here, so that the ground gets light while the sun stands low. Only the light and its shadows change, not the sun in the sky
+        dir.y -= 0.75f * ps_r_sun_lift;
+        dir.normalize();
+
         pos.mad(Device.vCameraPosition, dir, -500.f);
 
         sun_adapted->set_rotation(dir, _sun_adapted->right);

@@ -15,7 +15,7 @@ float SSFX_ScreenSpaceShadows_Far(float4 P, float2 tc, uint iSample)
 		return 1;
 
 	// Light vector
-	float3 L_dir = mul(m_V, float4(-normalize(L_sun_dir_w), 0)).xyz;
+	float3 L_dir = -normalize(Ldynamic_dir.xyz); // not L_sun_dir_w: r_sun_lift turns the light away from the visible sun
 
 	RayTrace sss_ray = SSFX_ray_init(P.xyz, L_dir, 2.5, 2, 1);
 
@@ -54,7 +54,7 @@ float SSFX_ScreenSpaceShadows_Far(float4 P, float2 tc, uint iSample)
 float SSFX_ScreenSpaceShadows(float4 P, float2 tc, uint iSample)
 {
 	// Light vector
-	float3 L_dir = mul(m_V, float4(-normalize(L_sun_dir_w), 0)).xyz;
+	float3 L_dir = -normalize(Ldynamic_dir.xyz); // not L_sun_dir_w: r_sun_lift turns the light away from the visible sun
 
 	// Material conditions...
 	bool mat_flora = abs(P.w - MAT_FLORA) <= 0.02f;
