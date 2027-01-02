@@ -243,6 +243,8 @@ static bool HandTool(CActor* actor)
     return weapon && (smart_cast<const CWeaponKnife*>(weapon) || smart_cast<const CWeaponBinoculars*>(weapon));
 }
 
+// Empty hands count as unarmed with g_unarmed_classic 0 too: the earlier camera path uses this for
+// its own turn response. Callers that belong to the Classic look check the setting themselves.
 bool UnarmedLook(CActor* actor)
 {
     const auto* item = actor->inventory().ActiveItem();
@@ -258,7 +260,7 @@ float LookWeight(CActor* actor)
 {
     if (viewer.owner == actor && viewer.sensitivity.ready && Device.dwTimeGlobal-viewer.tick <= 100u)
         return viewer.sensitivity.Weight();
-    return UnarmedLook(actor) ? 1.f : 0.f;
+    return g_unarmed_classic && UnarmedLook(actor) ? 1.f : 0.f;
 }
 
 const Carry& SafeCarry(const Carry& fallback)
@@ -434,7 +436,7 @@ static bool AdvanceView(CActor* actor, bool betweenUpdates, float heading, float
     state.eye = state.camera.Update(heading,elevation,dt,ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f),
                                     aiming,g_iron_center_speed,gait,loose);
     state.body.Follow(state.eye.heading,state.eye.pitch,dt,g_safe_turn_cushion);
-    state.sensitivity.Step(UnarmedLook(actor),dt);
+    state.sensitivity.Step(g_unarmed_classic && UnarmedLook(actor),dt);
     state.residual.mul(std::exp(-dt/.050f));
     return true;
 }
