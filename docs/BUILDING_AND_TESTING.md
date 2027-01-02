@@ -53,7 +53,7 @@ The exe lands in `bin_x64\xrEngine.exe`.
 
 ## 4. What to check in the log
 
-Log file: the usual X-Ray log in the appdata root (`$logs$`), e.g. `_appdata_\logs\xrEngine_*.log`.
+Log file: the usual X-Ray log in the appdata root (`$logs$`), e.g. `_appdata_\logs\xrEngine_*.log`. The engine is quiet by default and writes this file only after a fatal error. Start the game with `-xr_log` for a complete log, or use `xr_log 2` in the console for one from that moment on ([Logging](../.github/PIP_DLSSG.md#logging)). The test scripts pass `-xr_log`.
 
 DLSS-G bridge (`[DLSS-G Bridge]` / `[DLSS-G]` prefixes):
 

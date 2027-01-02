@@ -226,20 +226,20 @@ Damped-spring motion for the first-person camera and the HUD weapon, in `xrGame`
 
 | Function | Called from | What it does |
 | :--- | :--- | :--- |
-| `CImmersionMotion::UpdateAndApplyCamera` (`ogsr_engine/xrGame/ImmersionMotion.cpp:173`) | `ogsr_engine/xrGame/ActorCameras.cpp:437` | Steps the camera springs and adds their offset to the camera `point`/`dangle` |
-| `CImmersionMotion::UpdateWeapon` (`ImmersionMotion.cpp:480`) | `ogsr_engine/xrGame/HudItem.cpp:1231` | Steps the per-slot weapon springs and sways the HUD transform |
-| `CImmersionMotion::GetSwayWorld` (`ImmersionMotion.cpp:773`) | `ogsr_engine/xrGame/player_hud.cpp:1056` | Returns the sway applied to a HUD slot, used to recover the unswayed shot ray |
-| `SImmersionSpring::Step` (`ImmersionMotion.cpp:86`) | the springs | Calls `pipdlssg::AnalyticDampedSpringStep` (`ogsr_engine/Include/pip_dlssg_math.h:72`), unit-tested in `tests/test_immersion_spring.cpp` |
+| `CImmersionMotion::UpdateAndApplyCamera` (`ogsr_engine/xrGame/ImmersionMotion.cpp:874`) | `ogsr_engine/xrGame/ActorCameras.cpp:442` | Steps the camera springs and adds their offset to the camera `point`/`dangle` |
+| `CImmersionMotion::UpdateWeapon` (`ImmersionMotion.cpp:1188`) | `ogsr_engine/xrGame/HudItem.cpp:1360` | Steps the per-slot weapon springs and sways the HUD transform |
+| `CImmersionMotion::GetSwayWorld` (`ImmersionMotion.cpp:1486`) | `ogsr_engine/xrGame/player_hud.cpp:1325` | Returns the sway applied to a HUD slot, used to recover the unswayed shot ray |
+| `SImmersionSpring::Step` (`ImmersionMotion.cpp:785`) | the springs | Calls `pipdlssg::AnalyticDampedSpringStep` (`ogsr_engine/Include/pip_dlssg_math.h:882`), unit-tested in `tests/test_immersion_spring.cpp` |
 
 ### 3.2 Rules the code must keep
 
-1. **The camera hook runs on the scheduler, not once per rendered frame.** It can be called several times within the same millisecond (`same_tick`, `ImmersionMotion.cpp:199`). A repeated call skips the spring step (`:233`) but must still apply the current spring state to `point`/`dangle` (the block after it). An early return that skips the apply makes the motion depend on how often the scheduler calls the hook: in PR #8, fix round 7 did this and produced about 3x the hip-fire camera roll.
-2. **Derivatives use the real elapsed time; only the spring step uses the clamped time** (`rdt`, `cdt`, `:202-203`). Replays use a fixed step (`ImmersionReplay::FixedDt`).
-3. **Shots use the unswayed ray.** Only the visible weapon (model, muzzle flash, attachments) sways. `player_hud.cpp:297-340` rebuilds `vShotPoint`/`vShotFD` from the swayed transform and `GetSwayWorld`; the actor fires along it (`ogsr_engine/xrGame/Actor_Weapon.cpp:88-89`) and the laser follows it (`ogsr_engine/xrGame/Weapon.cpp:1023-1034`). Without a sway record (`bShotClean` false) the visible pair is used.
-4. **Weapon sway inside a PiP scope while aiming is intended.** It is reduced, not removed: multipliers at `ImmersionMotion.cpp:530-533`, limits at `:670-677`. A review in PR #8 treated it as a bug and removed it; the specification defines it.
-5. **The camera stays still while aiming.** `g_immersion_ads_keep` defaults to 0 and is forced to 0 with a 3D PiP scope (`:314`, `:449`).
-6. **Spring constants from the specification:** rotation omega 16.5, zeta 0.62; roll omega 10.8, zeta 0.58; position omega 15, zeta 0.68 (`:637-642`), before the mass, stiffness and ADS factors.
-7. **The springs re-seed without an impulse** on a level change, quick load, actor change, teleport or a hook gap over 0.25 s (`:211-227`).
+1. **The camera hook runs on the scheduler, not once per rendered frame.** It can be called several times within the same millisecond (`same_tick`, `ImmersionMotion.cpp:900`). A repeated call skips the spring step (`:934`) but must still apply the current spring state to `point`/`dangle` (the block after it). An early return that skips the apply makes the motion depend on how often the scheduler calls the hook: in PR #8, fix round 7 did this and produced about 3x the hip-fire camera roll.
+2. **Derivatives use the real elapsed time; only the spring step uses the clamped time** (`rdt`, `cdt`, `:903-904`). Replays use a fixed step (`ImmersionReplay::FixedDt`).
+3. **Shots use the unswayed ray.** Only the visible weapon (model, muzzle flash, attachments) sways. `player_hud.cpp:421-472` rebuilds `vShotPoint`/`vShotFD` from the swayed transform and `GetSwayWorld`; with `hud_crosshair_hard on` the actor fires along it from the hip (`ogsr_engine/xrGame/Actor_Weapon.cpp:99-104`), otherwise along the camera direction, and the laser follows it (`ogsr_engine/xrGame/Weapon.cpp:1023-1034`). Without a sway record (`bShotClean` false) the visible pair is used. Three motions stack on the clean weapon: item = D · Q · W · clean, with the sway W, the attachment menu pose Q and everything [Classic handling](SLOP_RAY_ADS.md) adds outside them, D. `UnapplyWorldTags` undoes Q, then W. Record any further outer motion with `pipdlssg::TagOuterMotion`, which moves both tags; adding it to the sway tag alone skews the shot whenever a pose is present.
+4. **Weapon sway inside a PiP scope while aiming is intended.** It is reduced, not removed: multipliers at `ImmersionMotion.cpp:1239-1242`, limits at `:1381-1388`. A review in PR #8 treated it as a bug and removed it; the specification defines it.
+5. **The camera stays still while aiming.** `g_immersion_ads_keep` defaults to 0 and is forced to 0 with a 3D PiP scope (`:1015`, `:1157`).
+6. **Spring constants from the specification:** rotation omega 16.5, zeta 0.62; roll omega 10.8, zeta 0.58; position omega 15, zeta 0.68 (`:1348-1353`), before the mass, stiffness and ADS factors.
+7. **The springs re-seed without an impulse** on a level change, quick load, actor change, teleport or a hook gap over 0.25 s (`:912-928`).
 
 ### 3.3 Testing
 

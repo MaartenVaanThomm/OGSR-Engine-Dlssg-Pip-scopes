@@ -26,6 +26,23 @@ Seven individually switchable optimizations reduce work in the second view. On o
 
 [Optimization history](docs/history/pip-scope-optimization.md) · [Measurements and screenshots](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/d023920dfb2d46fdd849715adb1f136cb0996006/docs/SCOPE_OPTIMIZATION_RESULTS.md)
 
+### `slop-ray-optics-transfer` · pull request [#20](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/pull/20)
+
+*Entry by Claude Opus 5.6*
+
+Aiming, lens and weapon handling modelled on Slop-Ray: the view follows the aim instead of the weapon dragging it, a two-sided pupil that can close fully, lens warp and focus loss, a lowered (safe) stance and canted aim. The scope view has its own DLAA/DLSS and a default scale of 100%. This costs more than before and has not been measured.
+
+After the review of the pull request:
+
+- Hip shots fired while the attachment menu closes follow the barrel again. This concerned `hud_crosshair_hard on`, where shots leave along the weapon.
+- Leaving safe consumes only the first fire press. Later presses fire at once, also in ADS.
+- The attachment menu raises a lowered weapon and returns it to safe. A scope change that replaces the weapon keeps safe and the preferred aim.
+- The log is off during play and is written after a crash. New `-xr_log` option. `-immersion_replay` works again.
+- `safemode` falls back to `U`, then `K`, instead of `B`, which opens the attachment menu.
+- `g_unarmed_classic 0` also switches `g_unarmed_sens` off.
+
+[How it works](docs/SLOP_RAY_ADS.md) · [Commands](.github/PIP_DLSSG.md#aiming-stances-and-lens) · [History](docs/history/slop-ray-ads.md)
+
 ### Gameplay experiments
 
 - **`scope-axis` · `55627a7f7`** changes how the lens image, pupil shadow and HUD motion respond to aiming. The visible-axis behavior is optional. This branch builds on the bodycam work.
