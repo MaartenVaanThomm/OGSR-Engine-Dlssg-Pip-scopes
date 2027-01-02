@@ -13,6 +13,7 @@ Code review by Claude Opus 5.6 and Gemini Neon ([comment](https://github.com/Maa
 - The weapon ray was skewed while the attachment menu closed, because hip motion was recorded inside the menu pose. Git merged this without a conflict. Shots follow that ray only with `hud_crosshair_hard on`.
 - Replays from the command line could not start with the log off. They now open the log themselves.
 - A crash in quiet mode left no trace. Recent lines now stay in memory and are written on a fatal error.
+- In the first version (build 606) the menu pose also faded with the lowered stance on the way back. The player saw a quick drop instead of the closing motion. A simulation of the muzzle path gave 0.64 m of travel against 0.96 m for the approved opening. The return now plays in full and travels 0.93 m. The opening did not change.
 - Not in the review, found while fixing it: a scope change that replaces the weapon object dropped safe and the preferred aim; opening the menu reset the Classic view in one frame; B, the first fallback key for safe, also opens the attachment menu.
 
 ## Pupil closure, camera modes and NPC checks · 587 to 605

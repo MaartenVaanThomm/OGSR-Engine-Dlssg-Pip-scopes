@@ -30,6 +30,7 @@ float g_attach_pose_y{0.09f};
 float g_attach_pose_z{0.26f};
 float g_attach_pose_pivot_z{0.38f};
 float g_attach_pose_speed{4.0f};
+static pipdlssg::InspectStance attach_stance;
 
 static bool CanInspectWeapon(attachable_hud_item* item)
 {
@@ -1415,13 +1416,21 @@ void player_hud::update(const Fmatrix& cam_trans)
     const bool scriptFree = script_anim_part == u8(-1) && !script_anim_item_model && script_anim_offset_factor <= .001f;
     const bool classic = hasPose && sample.classic && scriptFree;
     float safe = 0.f, vanillaSprint = 0.f, transition = 0.f;
+    if (need_update_collision_local)
+    {
+        // Advance the menu motion first: a weapon on its way back to safe follows it.
+        const bool want_pose = IsWeaponInspectMenuOpen() && CanInspectWeapon(m_attached_items[0]);
+        g_attach_pose_active = want_pose;
+
+        attach_motion.advance(want_pose, Device.fTimeDelta, clampr(g_attach_pose_speed, 1.f, 25.f));
+    }
     if (need_update_collision_local && gun)
     {
         auto& low = gun->lowReady;
         auto& carry = low.carry;
         // The menu is attached to the weapon on screen. Raise it while the menu is open and
         // keep the player's choice, so that the weapon goes back down afterwards.
-        low.suspended = IsWeaponInspectMenuOpen();
+        low.Menu(IsWeaponInspectMenuOpen(),attach_motion.closing(),attach_motion.lowering(),attach_motion.caught());
         if (scriptFree && (low.stowing || gun->IsHiding()))
         {
             // The authored hide animation takes the item out of frame.
@@ -1463,15 +1472,9 @@ void player_hud::update(const Fmatrix& cam_trans)
     }
 
     if (need_update_collision_local)
-    {
-        const bool want_pose = IsWeaponInspectMenuOpen() && CanInspectWeapon(m_attached_items[0]);
-        g_attach_pose_active = want_pose;
-
-        attach_motion.advance(want_pose, Device.fTimeDelta, clampr(g_attach_pose_speed, 1.f, 25.f));
-    }
-
-    const float poseFade = gun ? pipdlssg::InspectPoseFade(gun->GetZRotatingFactor(),
-        gun->HasPipVisual() ? gun->PipVisual().size : 0.f,gun->cant.Blend(),safe) : 1.f;
+        attach_stance.Step(attach_motion,safe,Device.fTimeDelta);
+    const float poseFade = gun ? attach_stance.weight*pipdlssg::InspectPoseFade(gun->GetZRotatingFactor(),
+        gun->HasPipVisual() ? gun->PipVisual().size : 0.f,gun->cant.Blend()) : 1.f;
 
     if ((attach_motion.opening || attach_motion.phase < 1.f) && poseFade > 0.f)
     {

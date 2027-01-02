@@ -1,4 +1,5 @@
 #include "mini_test.h"
+#include "../ogsr_engine/Include/pip_dlssg_math.h"
 #include "../ogsr_engine/Include/classic_handling.h"
 #include "../ogsr_engine/Include/pip_ads_classic.h"
 #include "../ogsr_engine/Include/pip_ads_mount.h"
@@ -169,9 +170,9 @@ TEST(ClassicHandling, AttachmentMenuRaisesTheWeaponAndKeepsTheChoice)
     constexpr float dt = 1.f/60.f;
     pipads::LowReady low;
     low.Draw(true);
-    low.suspended = true;
     for (int i=0; i<60; ++i)
     {
+        low.Menu(true,false,1.f,true);
         low.Step(true,dt,.3f);
         low.carry.Step(low.Wanted(),0.f,0.f,0.f,dt);
     }
@@ -179,16 +180,80 @@ TEST(ClassicHandling, AttachmentMenuRaisesTheWeaponAndKeepsTheChoice)
     CHECK(!low.carry.lowered);
     // Safe is still the player's stance: NPCs accept it and the HUD keeps stepping the pose.
     CHECK(low.requested && low.Active() && low.LoweredForMeet(false,false));
-    low.suspended = false;
-    for (int i=0; i<60; ++i) low.Step(true,dt,.3f);
+    // Without the inspect pose there is no closing motion to follow.
+    for (int i=0; i<60; ++i)
+    {
+        low.Menu(false,false,1.f,true);
+        low.Step(true,dt,.3f);
+    }
     CHECK_EQ(low.phase,1.f);
     // A weapon that was up before the menu stays up after it.
     low = {};
-    low.suspended = true;
+    low.Menu(true,false,1.f,true);
     low.Step(true,dt,.3f);
-    low.suspended = false;
+    low.Menu(false,true,.5f,true);
     low.Step(true,dt,.3f);
-    CHECK(!low.Active());
+    CHECK(!low.returning && !low.Active());
+}
+
+TEST(ClassicHandling, ReturnFromTheMenuFollowsItsClosingMotion)
+{
+    for (int fps : {30,60,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipdlssg::InspectMotion motion;
+        pipads::LowReady low;
+        low.Draw(true);
+        const auto frame = [&](bool open)
+        {
+            motion.advance(open,dt,4.f);
+            low.Menu(open,motion.closing(),motion.lowering(),motion.caught());
+            low.Step(true,dt,.3f);
+            low.carry.Step(low.Wanted(),0.f,0.f,0.f,dt);
+        };
+        for (int i=0; i<fps; ++i) frame(true);
+        CHECK_EQ(low.phase,0.f);
+        float previous = 0.f;
+        for (int i=0; i<fps; ++i)
+        {
+            frame(false);
+            CHECK(low.phase >= previous);
+            previous = low.phase;
+            // The weapon swings back first and goes down at the end, with the kick at the catch.
+            if (motion.closing() && motion.phase < .3f) CHECK_EQ(low.phase,0.f);
+            if (motion.closing() && motion.phase < motion.contact) CHECK(!low.carry.lowered);
+        }
+        CHECK_EQ(low.phase,1.f);
+        CHECK(!low.returning && low.carry.lowered);
+    }
+}
+
+TEST(ClassicHandling, ReturnFromTheMenuCanBeInterrupted)
+{
+    constexpr float dt = 1.f/60.f;
+    pipads::LowReady low;
+    low.Draw(true);
+    // Closed while the weapon was still on its way up: go on from there, without a jump.
+    for (int i=0; i<6; ++i)
+    {
+        low.Menu(true,false,1.f,true);
+        low.Step(true,dt,.3f);
+    }
+    const float from = low.phase;
+    CHECK(from > .2f && from < .8f);
+    low.Menu(false,true,0.f,false);
+    CHECK_NEAR(low.Step(true,dt,.3f),from,1.e-6f);
+    low.Menu(false,true,.5f,true);
+    CHECK_NEAR(low.Step(true,dt,.3f),from+(1.f-from)*.5f,1.e-6f);
+    // Fire raises the weapon from the displayed pose. Lowering again does not pick the motion up.
+    const float shown = low.phase;
+    CHECK(low.RaiseForFire());
+    low.Menu(false,true,.6f,true);
+    CHECK(low.Step(true,dt,.3f) < shown);
+    const float raised = low.phase;
+    low.Toggle(true);
+    low.Menu(false,true,.9f,true);
+    CHECK(low.Step(true,dt,.3f) < raised+.2f);
 }
 
 TEST(ClassicHandling, LowReadyIsPerItemAndOptional)

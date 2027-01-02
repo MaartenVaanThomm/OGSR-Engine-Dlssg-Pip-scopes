@@ -136,17 +136,15 @@ TEST(HudPose, PoseZoomFadeSmoothstepBoundsAndMonotonic)
     }
 }
 
-TEST(HudPose, PoseGivesWayToAdsCantAndSafe)
+TEST(HudPose, PoseGivesWayToAdsAndCant)
 {
-    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, 0.f, 0.f, 0.f), 1.f, 1e-7f);
-    CHECK_NEAR(pipdlssg::InspectPoseFade(.4f, 0.f, 0.f, 0.f), pipdlssg::InspectPoseZoomFade(.4f), 1e-7f);
+    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, 0.f, 0.f), 1.f, 1e-7f);
+    CHECK_NEAR(pipdlssg::InspectPoseFade(.4f, 0.f, 0.f), pipdlssg::InspectPoseZoomFade(.4f), 1e-7f);
     // The scoped rig leaves the eye after the gameplay ramp has ended.
-    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, .7f, 0.f, 0.f), pipdlssg::InspectPoseZoomFade(.7f), 1e-7f);
-    CHECK_NEAR(pipdlssg::InspectPoseFade(1.f, .2f, 0.f, 0.f), 0.f, 1e-7f);
-    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, 1.f, 0.f, 0.f), 0.f, 1e-7f);
-    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, 0.f, 1.f, 0.f), 0.f, 1e-7f);
-    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, 0.f, 0.f, 1.f), 0.f, 1e-7f);
-    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, 0.f, 0.f, .25f), .75f, 1e-6f);
+    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, .7f, 0.f), pipdlssg::InspectPoseZoomFade(.7f), 1e-7f);
+    CHECK_NEAR(pipdlssg::InspectPoseFade(1.f, .2f, 0.f), 0.f, 1e-7f);
+    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, 1.f, 0.f), 0.f, 1e-7f);
+    CHECK_NEAR(pipdlssg::InspectPoseFade(0.f, 0.f, 1.f), 0.f, 1e-7f);
 }
 
 // A shot fired while the menu pose Q closes, with hip and mount motion on top: item = D2 * D1 * Q * W * clean.

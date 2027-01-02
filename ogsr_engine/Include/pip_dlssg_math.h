@@ -977,8 +977,21 @@ struct InspectMotion
     InspectPose pose{}, start{};
     bool opening{};
     float phase{1.f};
+    // The support hand meets the weapon at this point of the closing motion.
+    static constexpr float contact = .5f;
 
     bool menuReady() const { return opening && phase >= .8f; }
+    bool closing() const { return !opening && phase < 1.f; }
+    bool caught() const { return !closing() || phase >= contact; }
+
+    // Return to a lowered stance, 0..1. It starts when the weapon has swung most of the way back, so the
+    // toss, the fall and the catch stay visible and the path mirrors the opening from the same stance.
+    // After a short tap there is little to swing back, so it starts sooner.
+    float lowering() const
+    {
+        const float begin = .33f * std::clamp(start.turn, 0.f, 1.f);
+        return closing() ? ease(phase, begin, begin + .55f) : 1.f;
+    }
 
     static float ease(float t, float begin, float end)
     {
@@ -1978,12 +1991,37 @@ inline float InspectPoseZoomFade(float zoomFactor)
     return 1.f - s;
 }
 
-// The inspect pose belongs to the raised weapon at the hip. It gives way to ADS, canted aim and the
-// lowered stance. zoom is the gameplay aim ramp, mount the visible approach of the scoped and iron rigs.
-inline float InspectPoseFade(float zoom, float mount, float cant, float lowered)
+// The inspect pose belongs to the hip. It gives way to ADS and canted aim. zoom is the gameplay aim
+// ramp, mount the visible approach of the scoped and iron rigs.
+inline float InspectPoseFade(float zoom, float mount, float cant)
 {
-    return InspectPoseZoomFade((std::max)(zoom, mount)) * (1.f - std::clamp(cant, 0.f, 1.f)) * (1.f - std::clamp(lowered, 0.f, 1.f));
+    return InspectPoseZoomFade((std::max)(zoom, mount)) * (1.f - std::clamp(cant, 0.f, 1.f));
 }
+
+// Share of the inspect pose on a weapon that comes from, or goes back to, the lowered stance.
+// Opening: the pose grows while the weapon rises. Closing: the motion ends at zero by itself, so it plays
+// in full. Fading it there as well cut the whole return down to a quick drop.
+struct InspectStance
+{
+    float weight{1.f}, rest{};
+    bool opening{}, idle{true};
+
+    void Step(const InspectMotion& motion, float lowered, float dt)
+    {
+        const float rule = motion.opening ? 1.f - std::clamp(lowered, 0.f, 1.f) : 1.f;
+        if (motion.opening != opening)
+        {
+            opening = motion.opening;
+            // Carry the displayed share through a reversal. At rest there is no pose to keep continuous.
+            rest = idle ? 0.f : weight - rule;
+        }
+        else
+            rest *= std::exp(-10.f * (std::max)(0.f, dt));
+        idle = !motion.opening && !motion.closing();
+        if (idle) rest = 0.f;
+        weight = std::clamp(rule + rest, 0.f, 1.f);
+    }
+};
 
 // Q = T * M * T^-1 in world space, from pre-pose transform T and local pose matrix M.
 // Generic on a matrix type providing identity(), invert() and mul(A, B).

@@ -36,7 +36,7 @@ After the review of the pull request:
 
 - Hip shots fired while the attachment menu closes follow the barrel again. This concerned `hud_crosshair_hard on`, where shots leave along the weapon.
 - Leaving safe consumes only the first fire press. Later presses fire at once, also in ADS.
-- The attachment menu raises a lowered weapon and returns it to safe. A scope change that replaces the weapon keeps safe and the preferred aim.
+- The attachment menu raises a lowered weapon and returns it to safe with its full closing motion. A scope change that replaces the weapon keeps safe and the preferred aim.
 - The log is off during play and is written after a crash. New `-xr_log` option. `-immersion_replay` works again.
 - `safemode` falls back to `U`, then `K`, instead of `B`, which opens the attachment menu.
 - `g_unarmed_classic 0` also switches `g_unarmed_sens` off.

@@ -27,7 +27,7 @@ What looks like muzzle lead is mostly the gap between where the player already a
 - With a scope in Classic mode, the PiP camera takes the position and direction of the full-ADS fire ray. The scene under the mark is the scene the shot goes to, on every model (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:833`).
 - Recoil, bullet drop and dispersion are OGSR's own. Blur and lens motion add nothing to them.
 - From the hip, shots go along the camera direction, or along the weapon with `hud_crosshair_hard on` (`ogsr_engine/xrGame/Actor_Weapon.cpp:100`). The near-wall check and the laser use the weapon ray.
-- Every visual motion of the weapon is recorded and removed from that weapon ray. The order is fixed: item = D · Q · W · clean, where W is the ImmersionMotion sway, Q the attachment menu pose and D everything Classic handling adds (safe, hip turn, settling, mount, follow). Apply a new outer motion through `pipdlssg::TagOuterMotion` (`ogsr_engine/Include/pip_dlssg_math.h:2022`), which keeps both tags valid. Storing D in the sway tag alone skews the ray while the menu closes.
+- Every visual motion of the weapon is recorded and removed from that weapon ray. The order is fixed: item = D · Q · W · clean, where W is the ImmersionMotion sway, Q the attachment menu pose and D everything Classic handling adds (safe, hip turn, settling, mount, follow). Apply a new outer motion through `pipdlssg::TagOuterMotion` (`ogsr_engine/Include/pip_dlssg_math.h:2060`), which keeps both tags valid. Storing D in the sway tag alone skews the ray while the menu closes.
 
 ## 3. Raising and lowering a sight
 
@@ -96,7 +96,7 @@ The view history belongs to the actor, not to the weapon, so drawing or changing
 
 ## 9. Attachment menu pose
 
-The inspect pose fades with whichever is furthest along: gameplay zoom, the visible sight mount, the cant or the lowered stance (`ogsr_engine/Include/pip_dlssg_math.h:1983`). The Classic view and hip motion keep running while the menu is open. Other dialogs reset them.
+The inspect pose gives way to gameplay zoom, the visible sight mount and the cant (`ogsr_engine/Include/pip_dlssg_math.h:1996`). From safe, the pose grows as the weapon comes up. On the way back the whole closing motion plays, as from the hip: the weapon swings back, falls and is caught, and it goes down into safe over the last part of that motion (`ogsr_engine/Include/pip_dlssg_math.h:990`). Do not fade the pose by the lowered stance while closing; that cut the return down to a quick drop. The Classic view and hip motion keep running while the menu is open. Other dialogs reset them.
 
 ## 10. Logging
 

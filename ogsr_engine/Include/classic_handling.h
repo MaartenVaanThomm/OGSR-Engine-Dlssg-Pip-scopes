@@ -416,11 +416,28 @@ struct LowReady
 {
     Carry carry{};
     // requested is the player's choice. suspended holds the weapon up for the attachment menu
-    // without changing that choice.
-    bool requested{}, stowing{}, suspended{};
+    // without changing that choice. returning follows the menu's closing motion back down.
+    bool requested{}, stowing{}, suspended{}, returning{};
     float phase{};
+    float returnFrom{}, returnTo{};
+    bool returnCaught{};
     bool Active() const { return requested || phase > 0.f; }
-    bool Wanted() const { return requested && !suspended; }
+    // Drives the settling impulse too. On the way back from the menu it belongs to the catch.
+    bool Wanted() const { return requested && !suspended && (!returning || returnCaught); }
+
+    // Call once per step, before Step. progress is the closing motion's own way down, 0..1.
+    void Menu(bool open, bool closing, float progress, bool caught)
+    {
+        if (suspended && !open && closing && requested)
+        {
+            returning = true;
+            returnFrom = phase;
+        }
+        suspended = open;
+        if (open || !closing || !requested) returning = false;
+        returnTo = progress;
+        returnCaught = caught;
+    }
     // NPCs react to the selected stance immediately, even while the pose blends.
     bool LoweredForMeet(bool zoomed, bool canted) const { return (requested || stowing) && !zoomed && !canted; }
     // Hide and OnHiddenItem can both run before the first frame of the clip.
@@ -459,7 +476,13 @@ struct LowReady
     float Step(bool allowed, float seconds, float duration)
     {
         if (!allowed) requested = false;
-        const float target = Wanted() ? 1.f : 0.f;
+        if (!requested) returning = false;
+        if (returning)
+        {
+            phase = returnFrom+(1.f-returnFrom)*returnTo;
+            return phase;
+        }
+        const float target = requested && !suspended ? 1.f : 0.f;
         phase += LowReadyResponse(seconds,duration)*(target-phase);
         if (std::abs(target-phase) < .01f) phase = target;
         return phase;

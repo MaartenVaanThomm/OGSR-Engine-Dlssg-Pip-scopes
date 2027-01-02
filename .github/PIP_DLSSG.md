@@ -247,7 +247,7 @@ The weapon attachment menu is a quick in-game UI for changing weapon add-ons. Wh
 
 ### Inspect pose console commands
 
-Registered in `ogsr_engine/xrGame/console_commands.cpp:1753-1762` with defaults in `ogsr_engine/xrGame/player_hud.cpp:21-32` and applied in `player_hud.cpp` (`ogsr_engine/xrGame/player_hud.cpp:1470`).
+Registered in `ogsr_engine/xrGame/console_commands.cpp:1753-1762` with defaults in `ogsr_engine/xrGame/player_hud.cpp:21-32` and applied in `player_hud.cpp` (`ogsr_engine/xrGame/player_hud.cpp:1425`).
 
 | Command | Type | Range | Default | Description | Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -260,7 +260,7 @@ Registered in `ogsr_engine/xrGame/console_commands.cpp:1753-1762` with defaults 
 | `g_attach_pose_y` | Float | -0.5 to 0.5 | 0.09 | Inspect pose position offset Y in metres. | `ogsr_engine/xrGame/console_commands.cpp:1759`; `ogsr_engine/xrGame/player_hud.cpp:29` |
 | `g_attach_pose_z` | Float | -0.5 to 0.5 | 0.26 | Inspect pose position offset Z in metres. | `ogsr_engine/xrGame/console_commands.cpp:1760`; `ogsr_engine/xrGame/player_hud.cpp:30` |
 | `g_attach_pose_pivot_z` | Float | 0.0 to 1 | 0.38 | Inspect pose pivot Z offset used for pivot compensation. | `ogsr_engine/xrGame/console_commands.cpp:1761`; `ogsr_engine/xrGame/player_hud.cpp:31` |
-| `g_attach_pose_speed` | Float | 1 to 25 | 4 | Inspect pose animation speed; console command only, not an ltx key. | `ogsr_engine/xrGame/console_commands.cpp:1762`; `ogsr_engine/xrGame/player_hud.cpp:32`, `ogsr_engine/xrGame/player_hud.cpp:1470` |
+| `g_attach_pose_speed` | Float | 1 to 25 | 4 | Inspect pose animation speed; console command only, not an ltx key. | `ogsr_engine/xrGame/console_commands.cpp:1762`; `ogsr_engine/xrGame/player_hud.cpp:32`, `ogsr_engine/xrGame/player_hud.cpp:1425` |
 
 ## Credits
 
