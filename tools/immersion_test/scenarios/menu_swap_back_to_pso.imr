@@ -1,0 +1,55 @@
+# menu_swap_back_to_pso on GA (OGSR-pr9-ga, save pr9ga, menu key kB hold mode).
+# Swap PSO -> Kobra, then swap Kobra back to PSO; full inventory conservation both ways.
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+give wpn_addon_scope_kobra
+wait 600
+marker before
+wait 100
+key kB down
+wait 700
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+marker kobra_selected_1
+key k3 down
+wait 30
+key k3 up
+wait 3000
+key kB up
+wait 800
+marker after_first_swap
+wait 100
+key kB down
+wait 700
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 200
+marker back_selected
+wait 100
+key k3 down
+wait 30
+key k3 up
+wait 3000
+marker after_back
+wait 200
+key kB up
+wait 600
+marker closed_end
+wait 200
+quit

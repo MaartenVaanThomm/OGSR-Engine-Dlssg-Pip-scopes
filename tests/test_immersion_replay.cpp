@@ -66,6 +66,70 @@ TEST(ImmersionReplay, RejectsInvalidCommandsAndFixedStep)
     }
 }
 
+TEST(ImmersionReplay, ParsesKeyCursorAndGiveCommands)
+{
+    std::istringstream input(
+        "key kB down\n"
+        "key mouse1 up\n"
+        "cursor 512 384\n"
+        "give wpn_knife\n"
+        "quit\n");
+    Script script;
+    std::string error;
+    CHECK(ParseScript(input, script, error));
+    CHECK_EQ(script.commands.size(), size_t{5});
+    if (script.commands.size() != 5)
+        return;
+    CHECK(script.commands[0].op == Op::KeyDown);
+    CHECK_EQ(script.commands[0].text, "kB");
+    CHECK(script.commands[1].op == Op::KeyUp);
+    CHECK_EQ(script.commands[1].text, "mouse1");
+    CHECK(script.commands[2].op == Op::Cursor);
+    CHECK_EQ(script.commands[2].dx, 512);
+    CHECK_EQ(script.commands[2].dy, 384);
+    CHECK(script.commands[3].op == Op::Give);
+    CHECK_EQ(script.commands[3].text, "wpn_knife");
+    CHECK(script.commands[4].op == Op::Quit);
+}
+
+TEST(ImmersionReplay, RejectsBadKeyCommands)
+{
+    for (const char* text : {
+        // bad name
+        "key not_a_real_key down", "key kB2 up", "key kB",
+        // bad argument count
+        "key", "key down", "key kB down extra",
+        // bad state word
+        "key kB hold", "key mouse1 press", "key kB DOWN"})
+    {
+        std::istringstream input(text);
+        Script script;
+        std::string error;
+        CHECK(!ParseScript(input, script, error));
+        CHECK(error.starts_with("line "));
+    }
+
+    // Key names are case-insensitive, as in keyname_to_ptr.
+    std::istringstream lower("key kb down");
+    Script script;
+    std::string error;
+    CHECK(ParseScript(lower, script, error));
+}
+
+TEST(ImmersionReplay, RejectsBadCursorAndGiveCommands)
+{
+    for (const char* text : {
+        "cursor", "cursor 10", "cursor 10 20 30", "cursor left 20", "cursor 10 right",
+        "give", "give wpn_knife extra", "give \"wpn_knife\""})
+    {
+        std::istringstream input(text);
+        Script script;
+        std::string error;
+        CHECK(!ParseScript(input, script, error));
+        CHECK(error.starts_with("line "));
+    }
+}
+
 TEST(ImmersionReplay, UsesDefaultSettleAndAllowsRealTime)
 {
     std::istringstream input("fixed_dt 0\nquit");

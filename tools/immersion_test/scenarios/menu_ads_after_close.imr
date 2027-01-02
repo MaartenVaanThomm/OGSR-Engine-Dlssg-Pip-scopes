@@ -1,0 +1,29 @@
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+# menu_ads_after_close (B5) on OGSR-pr9, menu key kC, aim mouse2. Control aims with no menu first.
+key mouse2 down
+marker ctrl_start
+wait 1500
+marker ctrl_settled
+wait 200
+key mouse2 up
+wait 1200
+marker ctrl_done
+wait 200
+key kC down
+wait 700
+marker b5_open
+wait 100
+key kC up
+marker b5_closed
+wait 30
+marker b5_ads_start
+wait 20
+key mouse2 down
+wait 2000
+marker b5_settled
+wait 200
+key mouse2 up
+wait 500
+quit
