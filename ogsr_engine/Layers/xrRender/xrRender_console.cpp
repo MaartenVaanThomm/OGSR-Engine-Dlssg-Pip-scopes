@@ -109,6 +109,9 @@ int ps_r_3dss_pip_opt_skip_dead{1}; // PiP skips phase_bloom and the rt_zbuffer 
 int ps_r_3dss_pip_opt_mrt_trim{1}; // PiP leaves rt_Velocity/rt_heat unbound and uncleared when nothing reads them (0 = old behavior)
 int ps_r_3dss_pip_opt_sun_frustum{1}; // PiP sun cascades cull casters from the tight lens view (0 = old behavior)
 int ps_r_3dss_pip_opt_light_faces{1}; // PiP pass skips shadowed point-light faces outside the PiP frustum (0 = old behavior)
+int ps_r_3dss_pip_opt_ads_crop{1}; // Classic optics draw only the surroundings of the glass (0 = full-height square)
+int ps_r_3dss_pip_opt_ads_cull{1}; // Classic optics collect objects and sun casters for the drawn area only (0 = the whole view)
+float ps_r_3dss_pip_ads_margin{.3f}; // extra scene around the glass, in glass radii
 float ps_r_3dss_pip_res_scale{1.0f};
 float ps_r_3dss_pip_lens_scale{1.85f};
 float ps_r_3dss_pip_scope_size{0.55f};
@@ -1035,6 +1038,9 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r_3dss_pip_opt_mrt_trim", &ps_r_3dss_pip_opt_mrt_trim, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_opt_sun_frustum", &ps_r_3dss_pip_opt_sun_frustum, 0, 1);
     CMD4(CCC_Integer, "r_3dss_pip_opt_light_faces", &ps_r_3dss_pip_opt_light_faces, 0, 1);
+    CMD4(CCC_Integer, "r_3dss_pip_opt_ads_crop", &ps_r_3dss_pip_opt_ads_crop, 0, 1);
+    CMD4(CCC_Integer, "r_3dss_pip_opt_ads_cull", &ps_r_3dss_pip_opt_ads_cull, 0, 1);
+    CMD4(CCC_Float, "r_3dss_pip_ads_margin", &ps_r_3dss_pip_ads_margin, .1f, 1.5f);
     CMD4(CCC_Float, "r_3dss_pip_res_scale", &ps_r_3dss_pip_res_scale, 0.35f, 1.0f);
     CMD4(CCC_Float, "r_3dss_pip_lens_scale", &ps_r_3dss_pip_lens_scale, 1.0f, 2.5f);
     CMD4(CCC_Float, "r_3dss_pip_scope_size", &ps_r_3dss_pip_scope_size, 0.35f, 1.2f);

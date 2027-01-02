@@ -30,13 +30,14 @@ Seven individually switchable optimizations reduce work in the second view. On o
 
 *Entry by Claude Opus 5.6*
 
-Aiming, lens and weapon handling modelled on Slop-Ray: the view follows the aim instead of the weapon dragging it, a two-sided pupil that can close fully, lens warp and focus loss, a lowered (safe) stance and canted aim. The scope view has its own DLAA/DLSS and a default scale of 100%. This costs more than before and has not been measured.
+Aiming, lens and weapon handling modelled on Slop-Ray: the view follows the aim instead of the weapon dragging it, a two-sided pupil that can close fully, lens warp and focus loss, a lowered (safe) stance and canted aim. The scope view has its own DLAA/DLSS and a default scale of 100%.
 
 After the review of the pull request:
 
 - Hip shots fired while the attachment menu closes follow the barrel again. This concerned `hud_crosshair_hard on`, where shots leave along the weapon.
 - Leaving safe consumes only the first fire press. Later presses fire at once, also in ADS.
 - The attachment menu raises a lowered weapon and returns it to safe with its full closing motion. A scope change that replaces the weapon keeps safe and the preferred aim.
+- The scope view draws the glass and a reserve around it instead of a square of full screen height, and collects objects and shadows for that area only. New commands `r_3dss_pip_opt_ads_crop`, `r_3dss_pip_opt_ads_cull` and `r_3dss_pip_ads_margin`.
 - The log is off during play and is written after a crash. New `-xr_log` option. `-immersion_replay` works again.
 - `safemode` falls back to `U`, then `K`, instead of `B`, which opens the attachment menu.
 - `g_unarmed_classic 0` also switches `g_unarmed_sens` off.

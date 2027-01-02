@@ -66,6 +66,9 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 | `r_3dss_pip_opt_mrt_trim` | 1 | Optimization; 0 = old behavior. Skips unused G-buffer targets (motion vectors, heat mask outside thermal modes) and their clears in the PiP pass (0 to 1) |
 | `r_3dss_pip_opt_sun_frustum` | 1 | Optimization; 0 = old behavior. PiP sun cascades cull shadow casters from the tight lens view instead of the full PiP projection (only with `r_3dss_pip_share_sun 0`, 0 to 1) |
 | `r_3dss_pip_opt_light_faces` | 1 | Optimization; 0 = old behavior. Skips shadowed point-light cube faces fully outside the PiP scope frustum before shadow-map packing (0 to 1) |
+| `r_3dss_pip_opt_ads_crop` | 1 | Optimization for the Slop-Ray optics; 0 = a square of full screen height. Draws the glass and a reserve around it (0 to 1) |
+| `r_3dss_pip_ads_margin` | 0.3 | That reserve, in glass radii on each side (0.1 to 1.5). Below 0.3 the edge can show while walking and turning |
+| `r_3dss_pip_opt_ads_cull` | 1 | Optimization for the Slop-Ray optics; 0 = the whole view. Collects objects and sun shadow casters for the drawn area only (0 to 1) |
 | `r_3dss_pip_lens_ramp` | 0.5 | Part of the raise-to-eye motion from which PiP starts and the glass grows |
 
 ### 3D eyecup
@@ -194,8 +197,8 @@ The rig needs `g_immersion_motion 1`, `g_immersion_ads_wpn 1` and weapon scales 
 | Command | Range | Default | Meaning |
 | :--- | :--- | :--- | :--- |
 | `g_pip_ads_blackout` | 1 to 4 | 2 | Eye tolerance; 1 is the most forgiving |
-| `r_3dss_pip_fov` | 0 to 110 | 75 | Vertical full-frame angle at 1×; 0 = earlier conversion (`ogsr_engine/Layers/xrRender/xrRender_console.cpp:1044`) |
-| `r_3dss_pip_aa` | token | `dlaa` | Scope view AA: `legacy`, `off`, `smaa`, `dlaa`, `dlss_q`, `dlss_b`, `dlss_p` (`ogsr_engine/Layers/xrRender/xrRender_console.cpp:1025`); `legacy` follows `r_3dss_pip_smaa` |
+| `r_3dss_pip_fov` | 0 to 110 | 75 | Vertical full-frame angle at 1×; 0 = earlier conversion (`ogsr_engine/Layers/xrRender/xrRender_console.cpp:1050`) |
+| `r_3dss_pip_aa` | token | `dlaa` | Scope view AA: `legacy`, `off`, `smaa`, `dlaa`, `dlss_q`, `dlss_b`, `dlss_p` (`ogsr_engine/Layers/xrRender/xrRender_console.cpp:1028`); `legacy` follows `r_3dss_pip_smaa` |
 | `r__scope_transmission` | 0 to 100 | 100 | Light through the glass, %; 90 = earlier look |
 | `r__scope_distortion` | 0 to 1 | 1 | Warp amount |
 | `r__scope_fisheye` / `r__scope_edge_warp` | -0.2 to 0.2 | 0.2 | Extra warp over the field / near the edge |
@@ -204,7 +207,7 @@ The rig needs `g_immersion_motion 1`, `g_immersion_ads_wpn 1` and weapon scales 
 | `g_pip_focus_speed` / `g_pip_focus_shot_speed` | 2 to 40 | 10 / 12 | Recovery speed |
 | `g_pip_focus_sensitivity` / `g_pip_focus_deadzone` | 0 to 4 / 0 to 40 °/s | 1 / 3 | Reaction to movement / its threshold |
 
-With the rig active, `r_3dss_pip_opt_lens_bounds` and `r_3dss_pip_opt_combine_direct` have no effect, and the `r_3dss_pip_pupil_*` commands control only the earlier shadow.
+With the rig active, `r_3dss_pip_opt_lens_bounds` and `r_3dss_pip_opt_combine_direct` have no effect (`r_3dss_pip_opt_ads_crop` takes over), and the `r_3dss_pip_pupil_*` commands control only the earlier shadow.
 
 ### Per weapon
 

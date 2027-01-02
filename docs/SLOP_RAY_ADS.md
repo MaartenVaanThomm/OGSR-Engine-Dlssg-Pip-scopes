@@ -24,10 +24,10 @@ What looks like muzzle lead is mostly the gap between where the player already a
 
 ## 2. Shots
 
-- With a scope in Classic mode, the PiP camera takes the position and direction of the full-ADS fire ray. The scene under the mark is the scene the shot goes to, on every model (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:833`).
+- With a scope in Classic mode, the PiP camera takes the position and direction of the full-ADS fire ray. The scene under the mark is the scene the shot goes to, on every model (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:937`).
 - Recoil, bullet drop and dispersion are OGSR's own. Blur and lens motion add nothing to them.
 - From the hip, shots go along the camera direction, or along the weapon with `hud_crosshair_hard on` (`ogsr_engine/xrGame/Actor_Weapon.cpp:100`). The near-wall check and the laser use the weapon ray.
-- Every visual motion of the weapon is recorded and removed from that weapon ray. The order is fixed: item = D · Q · W · clean, where W is the ImmersionMotion sway, Q the attachment menu pose and D everything Classic handling adds (safe, hip turn, settling, mount, follow). Apply a new outer motion through `pipdlssg::TagOuterMotion` (`ogsr_engine/Include/pip_dlssg_math.h:2060`), which keeps both tags valid. Storing D in the sway tag alone skews the ray while the menu closes.
+- Every visual motion of the weapon is recorded and removed from that weapon ray. The order is fixed: item = D · Q · W · clean, where W is the ImmersionMotion sway, Q the attachment menu pose and D everything Classic handling adds (safe, hip turn, settling, mount, follow). Apply a new outer motion through `pipdlssg::TagOuterMotion` (`ogsr_engine/Include/pip_dlssg_math.h:2164`), which keeps both tags valid. Storing D in the sway tag alone skews the ray while the menu closes.
 
 ## 3. Raising and lowering a sight
 
@@ -61,7 +61,24 @@ The lens is fitted from the animated mesh once per frame. If the fit is lost, th
 
 The scope view has its own DLAA/DLSS feature, history, jitter, depth and motion vectors. The history resets on a change of weapon, scale or mode and on a camera jump. If NGX fails, SMAA takes over from the next frame.
 
-The defaults cost more than the previous ones. `r_3dss_pip_res_scale` went from 0.80 to 1.00 (about 56% more pixels), DLAA adds an NGX pass, and the Classic rig cannot use tight lens bounds, so `r_3dss_pip_opt_lens_bounds` and `r_3dss_pip_opt_combine_direct` have no effect while it is active (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:799`). The difference in frame time has not been measured.
+The earlier tight lens bounds follow the glass itself and are off in the Classic rig (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:903`), because this lens reads the scene around the **mark**, which moves away from the glass. The rig has its own crop (`ogsr_engine/Include/pip_dlssg_math.h:157`):
+
+- **Small square** around the mark while the glass sits still: glass diameter × 1.3. The reserve is `r_3dss_pip_ads_margin`. Turning stays within it, because the eye moves at most 6 mm sideways and the pupil closes before the glass leaves the square.
+- **Taller rectangle** during a stride, a kick, the approach, or when the glass cannot be measured. A stride throws the image by up to 0.75 of the radius, mostly up and down. The switch happens well before the image reaches the edge and lasts at least 0.6 s.
+- The rectangle is also the size of the DLAA/DLSS pass. It stays the same while aiming, because a new size empties the history. Weapons with a similar glass share it. An unknown scope starts from an estimate and can change the size once.
+- `r_3dss_pip_opt_ads_cull` limits objects, grass and sun shadow casters to the drawn area (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:870`).
+- Outside the drawn area the lens repeats the last pixel. It never shows an older frame.
+
+`r_3dss_pip_res_scale` reduces the number of drawn pixels only with the crop on. Without it the whole capture is drawn at every scale.
+
+Measured by the author on build 606, before the crop, at 87 FPS from the hip and without frame generation:
+
+| Settings | FPS | Cost of aiming |
+| :--- | ---: | ---: |
+| `dlaa`, `legacy`, and `legacy` at scale 0.8 | 46 | 10.2 ms |
+| `legacy` at scale 0.8 with `g_pip_ads_mode 0` | 57 | 6.0 ms |
+
+The crop has not been measured in game yet.
 
 ## 6. Hip, iron sights and empty hands
 
@@ -96,7 +113,7 @@ The view history belongs to the actor, not to the weapon, so drawing or changing
 
 ## 9. Attachment menu pose
 
-The inspect pose gives way to gameplay zoom, the visible sight mount and the cant (`ogsr_engine/Include/pip_dlssg_math.h:1996`). From safe, the pose grows as the weapon comes up. On the way back the whole closing motion plays, as from the hip: the weapon swings back, falls and is caught, and it goes down into safe over the last part of that motion (`ogsr_engine/Include/pip_dlssg_math.h:990`). Do not fade the pose by the lowered stance while closing; that cut the return down to a quick drop. The Classic view and hip motion keep running while the menu is open. Other dialogs reset them.
+The inspect pose gives way to gameplay zoom, the visible sight mount and the cant (`ogsr_engine/Include/pip_dlssg_math.h:2100`). From safe, the pose grows as the weapon comes up. On the way back the whole closing motion plays, as from the hip: the weapon swings back, falls and is caught, and it goes down into safe over the last part of that motion (`ogsr_engine/Include/pip_dlssg_math.h:1094`). Do not fade the pose by the lowered stance while closing; that cut the return down to a quick drop. The Classic view and hip motion keep running while the menu is open. Other dialogs reset them.
 
 ## 10. Logging
 

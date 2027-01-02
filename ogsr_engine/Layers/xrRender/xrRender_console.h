@@ -41,6 +41,9 @@ extern int ps_r_3dss_pip_opt_skip_dead; // 1 = PiP skips phase_bloom and the rt_
 extern int ps_r_3dss_pip_opt_mrt_trim; // 1 = PiP leaves rt_Velocity/rt_heat unbound and uncleared when nothing reads them (0 = old behavior)
 extern int ps_r_3dss_pip_opt_sun_frustum; // 1 = PiP sun cascades cull casters from the tight lens view (0 = old behavior)
 extern int ps_r_3dss_pip_opt_light_faces; // 1 = PiP pass skips shadowed point-light faces outside the PiP frustum (0 = old behavior)
+extern int ps_r_3dss_pip_opt_ads_crop; // 1 = Classic optics draw only the surroundings of the glass (0 = full-height square)
+extern int ps_r_3dss_pip_opt_ads_cull; // 1 = Classic optics collect objects and sun casters for the drawn area only (0 = the whole view)
+extern float ps_r_3dss_pip_ads_margin; // extra scene around the glass, in glass radii
 extern float ps_r_3dss_pip_res_scale;
 extern float ps_r_3dss_pip_lens_scale;
 extern float ps_r_3dss_pip_scope_size;

@@ -133,6 +133,110 @@ inline void PipTemporalProjection(float& tanY, float& aspect, float sx, float sy
     aspect *= sx/sy;
 }
 
+// Part of the scope scene that is drawn for the Classic optics, in capture pixels around the aim point.
+// out is the temporal pass and stays fixed while aiming, because a new size means a new NGX feature
+// and an empty history. draw is the raster inside it: small while the glass sits still around the mark,
+// the whole of out as soon as it travels. Lengths are in screen heights.
+struct PipAdsCropInput
+{
+    unsigned owner{};            // weapon
+    float radius{};              // half size of the drawn glass, 0 = not measured this frame
+    float needX{}, needY{};      // farthest glass edge from the mark
+    float guess{};               // half size to assume for a weapon that was never measured
+    bool seated{};
+    float margin{.3f};           // extra scene around the glass, in glass radii
+    float throwY{.75f};          // largest walking shift of the image, in glass radii
+    float scale{};               // capture pixels per screen height
+    unsigned limit{};            // largest side
+    float dt{};
+};
+struct PipAdsCropSize
+{
+    unsigned outW{}, outH{}, drawW{}, drawH{};
+};
+class PipAdsCrop
+{
+    struct Known { unsigned owner{}; float radius{}; };
+    Known known[8]{};
+    unsigned next{}, owner{}, limit{};
+    float fit{}, margin{}, throwY{}, scale{};
+    float still{}, hold{};
+    unsigned steady{};
+
+    Known* Find(unsigned id)
+    {
+        for (auto& k : known)
+            if (k.radius > 0.f && k.owner == id) return &k;
+        return nullptr;
+    }
+    // A band, not one size. Scopes of similar size share the feature.
+    bool Fits(float radius) const
+    {
+        const float have = fit*(1.f+margin);
+        return have >= radius*(1.f+.8f*margin) && have <= radius*(1.f+2.5f*margin);
+    }
+    unsigned Side(float radius, float extra) const
+    {
+        const float px = std::ceil(2.f*radius*scale*(1.f+extra));
+        const unsigned side = px < float(limit) ? (unsigned(px)+31u)/32u*32u : limit;
+        return std::clamp(side, (std::min)(256u,limit), limit);
+    }
+
+public:
+    static constexpr unsigned steadyFrames = 12;
+    static constexpr float holdSeconds = .6f;
+
+    PipAdsCropSize Update(const PipAdsCropInput& in)
+    {
+        if (!in.limit || !(in.scale > 0.f) || !(in.guess > 0.f)) return {};
+        const bool refit = !(fit > 0.f) || in.margin != margin || in.throwY != throwY || in.scale != scale || in.limit != limit;
+        margin = in.margin; throwY = in.throwY; scale = in.scale; limit = in.limit;
+        const bool measured = in.radius > 0.f && std::isfinite(in.radius);
+        Known* k = Find(in.owner);
+        if (refit || in.owner != owner)
+        {
+            const float radius = k ? k->radius : in.guess;
+            if (refit || !Fits(radius)) fit = 1.05f*radius;
+            owner = in.owner;
+            steady = 0;
+        }
+        if (measured && in.seated && std::abs(in.radius-still) <= .03f*still)
+            steady = (std::min)(steady+1u, steadyFrames);
+        else
+        {
+            steady = 0;
+            still = measured ? in.radius : 0.f;
+        }
+        if (steady == steadyFrames)
+        {
+            if (!k)
+            {
+                k = &known[next++%8u];
+                k->owner = in.owner;
+            }
+            k->radius = still;
+            if (!Fits(still)) fit = 1.05f*still; // room for the next measurement on both sides
+        }
+        else if (!k && measured && in.radius > fit)
+            fit = 1.05f*in.radius; // larger than assumed: never cut the glass itself
+
+        // Side steps and turns move the image little sideways. Each stride throws it up and down.
+        PipAdsCropSize out;
+        out.outW = Side(fit, margin+.13f*throwY);
+        out.outH = Side(fit, margin+.7f*throwY);
+        const float radius = k ? k->radius : fit;
+        // Turning carries the eye sideways by a few mm and the pupil closes before the glass edge leaves the
+        // small raster. A stride or a kick moves the image much faster, so leave early for those.
+        const bool calm = measured && in.seated && k &&
+            in.needX <= radius*(1.f+1.2f*margin) && in.needY <= radius*(1.f+.5f*margin);
+        hold = calm ? (std::max)(0.f, hold-(std::max)(0.f,in.dt)) : holdSeconds;
+        const unsigned small = Side(radius, margin);
+        out.drawW = hold > 0.f ? out.outW : (std::min)(out.outW,small);
+        out.drawH = hold > 0.f ? out.outH : (std::min)(out.outH,small);
+        return out;
+    }
+};
+
 struct PipTemporalStamp
 {
     unsigned frame{};

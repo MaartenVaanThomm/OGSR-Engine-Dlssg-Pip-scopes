@@ -430,6 +430,86 @@ namespace
 {
 // The pure set helpers assume the same disc limit as the registration (PipEyecup.h).
 static_assert(pipdlssg::kPipLensMaxDiscs == kPipMaxLensDiscs, "lens disc limit mismatch");
+// Screen bounds of one drawn glass disc.
+// J1: conservative 3D envelope. The expanded extent is a 3D radius around the
+// center (off-plane vertices included), and an expanded vertex nearer the camera
+// projects outside the flat in-plane ring, so project the bounding sphere of the
+// drawn glass (exact in-plane ellipse radius, near side included) instead of
+// ring samples. A sphere the projection cannot bound falls back to the formula.
+// Fix round 10 (L1): slab first. The GA PSO lens is planar and faces the
+// camera, so its depth extent is near zero and the sphere inflates the rect;
+// the slab keeps the same in-plane disc and adds only the fit-time off-plane
+// half-thickness. Missing thickness or a degenerate lens plane keeps the
+// sphere; an unboundable envelope falls back to the formula.
+bool PipProjectLensDisc(const SPipLensDisc& disc, const Fmatrix& H, pipdlssg::PipLensSphereUv& sb)
+{
+    using namespace pipdlssg;
+    const float s = 0.5f * disc.scaleK * disc.fit * disc.expMul; // H5: GS expansion
+    const float eMax = PipLensEllipseMax(
+        disc.axisU.square_magnitude(), disc.axisV.square_magnitude(), disc.axisU.dotproduct(disc.axisV));
+    if (!(eMax > 0.f))
+        return false;
+    return PipLensProjectSlab(H._11, H._21, H._31, H._41, H._12, H._22, H._32, H._42,
+               H._14, H._24, H._34, H._44,
+               disc.center.x, disc.center.y, disc.center.z, s * eMax, disc.thick,
+               disc.axisU.x, disc.axisU.y, disc.axisU.z,
+               disc.axisV.x, disc.axisV.y, disc.axisV.z, sb) ||
+        PipLensProjectSphere(H._11, H._21, H._31, H._41, H._12, H._22, H._32, H._42,
+            H._14, H._24, H._34, H._44,
+            disc.center.x, disc.center.y, disc.center.z, s * eMax, sb);
+}
+
+// Previous-frame glass against the current mark, with the current HUD matrices. The Classic lens shader
+// reads the capture at its centre plus the screen distance from the mark (ads_lens in pip_ads_rig.h).
+// Results in screen heights. Nothing measured leaves radius at 0 and the crop at its largest.
+void PipAdsMeasureGlass(pipdlssg::PipAdsCropInput& in)
+{
+    SPipLensDisc discs[kPipMaxLensDiscs]{};
+    PipLensFrameStatus status = PipLensFrameStatus::None;
+    if (PipLensPrevDiscs(discs, status) != 1 || status != PipLensFrameStatus::Ready || discs[0].frame + 2u < Device.dwFrame)
+        return;
+    const SPipLensDisc& disc = discs[0];
+    const Fmatrix& H = Device.mFullTransform_hud;
+    pipdlssg::PipLensSphereUv glass;
+    if (!PipProjectLensDisc(disc, H, glass))
+        return;
+
+    const auto axis = shader_exports.get_custom_params("pip_ads_axis");
+    const auto stage = shader_exports.get_custom_params("pip_ads_stage");
+    const auto motion = shader_exports.get_custom_params("pip_ads_motion");
+    const auto shift = shader_exports.get_custom_params("pip_ads_front_shift");
+    const auto meta = shader_exports.get_custom_params("pip_ads_meta");
+    const float wide = 1.f / _max(Device.fASPECT, .1f);
+    const float radius = .5f * _max((glass.u1 - glass.u0) * wide, glass.v1 - glass.v0);
+    float markU = .5f + axis.x, markV = .5f + axis.y;
+    Fvector normal;
+    normal.crossproduct(disc.axisU, disc.axisV);
+    if (stage.w > .001f && normal.square_magnitude() > 0.f)
+    {
+        normal.normalize_safe();
+        if (normal.dotproduct(Device.vCameraDirection) < 0.f)
+            normal.invert();
+        Fvector front;
+        front.mad(disc.center, normal, stage.w);
+        if (shift.w == meta.z)
+            front.add(Fvector{shift.x, shift.y, shift.z});
+        const float w = front.x * H._14 + front.y * H._24 + front.z * H._34 + H._44;
+        if (!(w > .001f))
+            return;
+        markU = .5f + .5f * (front.x * H._11 + front.y * H._21 + front.z * H._31 + H._41) / w;
+        markV = .5f - .5f * (front.x * H._12 + front.y * H._22 + front.z * H._32 + H._42) / w;
+    }
+    // The walking throw is in glass radii, along the screen axes.
+    const float markX = markU * wide + motion.y * radius, markY = markV + motion.z * radius;
+    const float needX = _max(_abs(glass.u0 * wide - markX), _abs(glass.u1 * wide - markX));
+    const float needY = _max(_abs(glass.v0 - markY), _abs(glass.v1 - markY));
+    if (!std::isfinite(radius) || !std::isfinite(needX) || !std::isfinite(needY))
+        return;
+    in.radius = radius;
+    in.needX = needX;
+    in.needY = needY;
+}
+
 // Tight PiP scissor/cull from the projected scope-lens discs (r_3dss_pip_opt_lens_bounds).
 // The PiP pass runs before this frame's HUD registration, so the discs come from the previous
 // frame and are projected with the current HUD matrices. Every valid observation is recorded
@@ -496,33 +576,8 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     float dx0[kPipMaxLensDiscs], dx1[kPipMaxLensDiscs], dy0[kPipMaxLensDiscs], dy1[kPipMaxLensDiscs];
     for (u32 d = 0; d < disc_count; ++d)
     {
-        const SPipLensDisc& disc = discs[d];
-        const float s = 0.5f * disc.scaleK * disc.fit * disc.expMul; // H5: GS expansion
-        // J1: conservative 3D envelope. The expanded extent is a 3D radius around the
-        // center (off-plane vertices included), and an expanded vertex nearer the camera
-        // projects outside the flat in-plane ring, so project the bounding sphere of the
-        // drawn glass (exact in-plane ellipse radius, near side included) instead of
-        // ring samples. A sphere the projection cannot bound falls back to the formula.
-        // Fix round 10 (L1): slab first. The GA PSO lens is planar and faces the
-        // camera, so its depth extent is near zero and the sphere inflates the rect;
-        // the slab keeps the same in-plane disc and adds only the fit-time off-plane
-        // half-thickness. Missing thickness or a degenerate lens plane keeps the
-        // sphere; an unboundable envelope falls back to the formula.
-        const float eMax = PipLensEllipseMax(
-            disc.axisU.square_magnitude(), disc.axisV.square_magnitude(), disc.axisU.dotproduct(disc.axisV));
         PipLensSphereUv sb;
-        bool bound = false;
-        if (eMax > 0.f)
-            bound = PipLensProjectSlab(H._11, H._21, H._31, H._41, H._12, H._22, H._32, H._42,
-                H._14, H._24, H._34, H._44,
-                disc.center.x, disc.center.y, disc.center.z, s * eMax, disc.thick,
-                disc.axisU.x, disc.axisU.y, disc.axisU.z,
-                disc.axisV.x, disc.axisV.y, disc.axisV.z, sb);
-        if (!bound &&
-            (!(eMax > 0.f) ||
-                !PipLensProjectSphere(H._11, H._21, H._31, H._41, H._12, H._22, H._32, H._42,
-                    H._14, H._24, H._34, H._44,
-                    disc.center.x, disc.center.y, disc.center.z, s * eMax, sb)))
+        if (!PipProjectLensDisc(discs[d], H, sb))
             return leave(PipLensReason::NearPlane); // envelope crosses the near plane: projection unbounded, fall back
         dx0[d] = sb.u0;
         dx1[d] = sb.u1;
@@ -646,6 +701,7 @@ void CRender::RenderPipScopePass()
     m_bPipSunShadowsReady = false;
     m_bPipRainReady = false;
     m_bPipTightSunFrustum = false;
+    m_bPipTightLensBounds = false;
     m_bPipLightFrustum = false;
     g_3dss_pip_res_scale_eff = 1.f;
     // H2: the clamp is inactive until a completed tight pass publishes its rect below,
@@ -699,13 +755,45 @@ void CRender::RenderPipScopePass()
         scope && scope->fmt == Target->rt_Generic_0->fmt && scope->dwWidth >= rw && scope->dwHeight >= rh &&
         rw == Target->rt_Generic_0->dwWidth && rh == Target->rt_Generic_0->dwHeight;
     Target->pipAdsSource.set(0.f,0.f,0.f,0.f);
-    Target->PreparePipAA(nativeAds);
-    const auto& aa = Target->pipAA;
     float pipAspect = Device.fASPECT;
     float imageZoom = 1.f;
     // Resolution scale inside the scope via FOV-scaling + matching UV zoom in 3dss_reticle.ps
     float rs = ps_r_3dss_pip_res_scale;
     clamp(rs, 0.35f, 1.0f);
+    // r_3dss_pip_opt_ads_crop: draw the surroundings of the glass, not a square of full screen height.
+    const u32 fullSide = std::min({rw, rh, Target->GetDisplayWidth(), Target->GetDisplayHeight()});
+    pipdlssg::PipAdsCropSize crop{fullSide, fullSide, 0, 0}; // draw 0 = no crop
+    const auto adsStage = shader_exports.get_custom_params("pip_ads_stage");
+    if (nativeAds && adsStage.y > 1.5f && ps_r_3dss_pip_opt_ads_crop && ps_r_3dss_pip_scissor)
+    {
+        extern float g_pip_ads_walk_image;
+        extern float g_3dss_pip_lens_scale_full;
+        static pipdlssg::PipAdsCrop adsCrop;
+        pipdlssg::PipAdsCropInput in;
+        in.owner = u32(shader_exports.get_custom_params("pip_ads_meta").x);
+        in.seated = adsStage.y > 2.5f;
+        in.margin = ps_r_3dss_pip_ads_margin;
+        in.throwY = _min(.95f, .75f * _max(0.f, g_pip_ads_walk_image)); // Stride and ads_lens share these limits
+        in.scale = rs * float(Target->GetDisplayHeight());
+        in.limit = fullSide;
+        in.dt = Device.fTimeDelta;
+        // Before the first measurement only. A glass that turns out larger grows the crop at once.
+        in.guess = (ps_r_3dss_pip_hud_fov > 1.f ? .12f : .22f * ps_r_3dss_pip_scope_size) *
+            (ps_r_3dss_pip_3d_body ? clampr(g_3dss_pip_lens_scale_full, 1.f, 2.5f) : 1.f);
+        PipAdsMeasureGlass(in);
+        const auto size = adsCrop.Update(in);
+        if (size.drawW && size.drawH)
+        {
+            static pipdlssg::PipAdsCropSize logged;
+            if (logged.outW != size.outW || logged.outH != size.outH)
+                Msg("--[pip_crop] weapon=%u glass=%.0f px still=%ux%u moving=%ux%u of %u", in.owner,
+                    2.f * in.radius * in.scale, size.drawW, size.drawH, size.outW, size.outH, fullSide);
+            logged = size;
+            crop = size;
+        }
+    }
+    Target->PreparePipAA(nativeAds, crop.outW, crop.outH);
+    const auto& aa = Target->pipAA;
     const float scope_tan = tanf(deg2rad(g_3dss_pip_fov) * 0.5f);
     float pipTan = scope_tan / rs;
     if (nativeAds)
@@ -757,7 +845,9 @@ void CRender::RenderPipScopePass()
     float cull_tan_x = (scope_tan / _max(Device.fASPECT, 0.1f)) * _min(1.0f, base_hx * 2.2f);
 
     // A translated pupil and the projected control ray can reach outside the
-    // previous frame's mesh. Keep the whole capture available during this pass.
+    // previous frame's mesh. Keep the whole capture available during this pass,
+    // or the crop around the glass that allows for this travel (PipAdsCrop).
+    bool ads_culled = false;
     if (ads_rig)
     {
         sc_hx = sc_hy = .5f;
@@ -766,8 +856,22 @@ void CRender::RenderPipScopePass()
         if (aa.active && ps_r_3dss_pip_scissor)
         {
             // Centre crop plus guard texels for the raster passes before DLSS.
-            sc_hx = _min(.5f,(.5f*float(aa.inputW)+16.f)/float(rw));
-            sc_hy = _min(.5f,(.5f*float(aa.inputH)+16.f)/float(rh));
+            const float drawW = crop.drawW ? float(aa.inputW) * float(crop.drawW) / float(aa.outputW) : float(aa.inputW);
+            const float drawH = crop.drawH ? float(aa.inputH) * float(crop.drawH) / float(aa.outputH) : float(aa.inputH);
+            sc_hx = _min(.5f,(.5f*drawW+16.f)/float(rw));
+            sc_hy = _min(.5f,(.5f*drawH+16.f)/float(rh));
+        }
+        else if (crop.drawW)
+        {
+            sc_hx = _min(.5f,(.5f*float(crop.drawW)+16.f)/float(rw));
+            sc_hy = _min(.5f,(.5f*float(crop.drawH)+16.f)/float(rh));
+        }
+        // r_3dss_pip_opt_ads_cull: nothing outside the scissor is ever drawn, so do not collect it either.
+        ads_culled = ps_r_3dss_pip_opt_ads_cull && ps_r_3dss_pip_scissor && (sc_hx < .5f || sc_hy < .5f);
+        if (ads_culled)
+        {
+            cull_tan_y = pipdlssg::PipScissorCullTan(2.f*sc_hy, pipTan, .05f, .02f);
+            cull_tan_x = pipdlssg::PipScissorCullTan(2.f*sc_hx, pipTan / _max(pipAspect,.1f), .05f, .02f);
         }
     }
 
@@ -833,7 +937,6 @@ void CRender::RenderPipScopePass()
     // The reticle samples the centre texel. Render it from the exact full-ADS
     // g_fireParams ray. A mesh normal or displaced lens would bias every shot.
     bool fireView = false;
-    const auto adsStage = shader_exports.get_custom_params("pip_ads_stage");
     if (ads_rig && adsStage.y > 1.5f)
     {
         const auto fire = shader_exports.get_custom_params("pip_ads_fire_dir");
@@ -876,9 +979,11 @@ void CRender::RenderPipScopePass()
     ViewBase.CreateFromMatrix(cull_full, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 
     // r_3dss_pip_opt_sun_frustum: sun caster culling from the tight PiP view. Only when
-    // item 1's tight path was taken; otherwise the sun code keeps today's full-projection path.
-    m_bPipTightSunFrustum = pip_tight_bounds;
-    if (pip_tight_bounds)
+    // item 1's tight path was taken or the ADS view was culled to its drawn area; otherwise
+    // the sun code keeps today's full-projection path.
+    m_bPipTightLensBounds = pip_tight_bounds;
+    m_bPipTightSunFrustum = pip_tight_bounds || ads_culled;
+    if (m_bPipTightSunFrustum)
         m_mPipTightSunInvFull.invert_44(cull_full);
 
     // r_3dss_pip_opt_light_faces: frustum covering the whole scissor rect plus the sampled
@@ -961,6 +1066,15 @@ void CRender::RenderPipScopePass()
             const pipdlssg::PipLensUvRect clampRect = pipdlssg::PipLensClampInset(
                 float(m_PipScissorRect.x1) / rwF, float(m_PipScissorRect.y1) / rhF,
                 float(m_PipScissorRect.x2) / rwF, float(m_PipScissorRect.y2) / rhF, rwF, rhF);
+            g_pip_lens_clamp_rect_rt.set(clampRect.u0, clampRect.v0, clampRect.u1, clampRect.v1);
+        }
+        else if (crop.drawW)
+        {
+            // The scope target keeps older pixels around the drawn part. Repeat its edge instead.
+            const auto& c = Target->pipAdsSource;
+            const float tw = float(scope->dwWidth), th = float(scope->dwHeight);
+            const float hx = .5f * float(crop.drawW) / tw, hy = .5f * float(crop.drawH) / th;
+            const auto clampRect = pipdlssg::PipLensClampInset(c.x - hx, c.y - hy, c.x + hx, c.y + hy, tw, th);
             g_pip_lens_clamp_rect_rt.set(clampRect.u0, clampRect.v0, clampRect.u1, clampRect.v1);
         }
         m_bPipScopeReady = true;

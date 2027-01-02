@@ -2511,6 +2511,7 @@ extern float ps_r_3dss_pip_z_offset;
 extern float ps_r_3dss_pip_lens_ramp;
 extern int ps_r_3dss_pip_cfg;
 
+float g_3dss_pip_lens_scale_full{1.f}; // the same scale with the weapon at the eye
 float g_3dss_pip_lens_scale_eff{1.f}; // skala szkla w tej klatce (konsola albo config broni, z narastaniem); czyta render
 float g_3dss_pip_body_eff{1.f}; // r_3dss_pip_eyecup_body albo body z configu broni; czyta render
 std::uint64_t g_pip_lens_weapon_key{}; // last weapon seen by PipScope_UpdateFrame (lens-set signature)
@@ -2765,6 +2766,7 @@ void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
 
     g_3dss_pip_aim_k = r;
     const float model = w && w->HasPipVisual() ? w->PipVisual().size : r;
+    g_3dss_pip_lens_scale_full = lens;
     g_3dss_pip_lens_scale_eff = 1.f + (lens - 1.f) * model;
     g_3dss_pip_body_eff = body;
     // Settled = fully aimed on a weapon doing nothing else: firing or reloading kicks the

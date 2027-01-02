@@ -452,7 +452,7 @@ struct PipNgx
 {
     NVSDK_NGX_Parameter* params{};
     NVSDK_NGX_Handle* handle{};
-    u32 mode{}, preset{}, rasterW{}, rasterH{}, side{}, iw{}, ih{};
+    u32 mode{}, preset{}, rasterW{}, rasterH{}, outW{}, outH{}, iw{}, ih{};
     bool attempted{}, reset{true};
     pipdlssg::PipTemporalStamp last{}, pending{};
     Fmatrix view{}, projection{};
@@ -475,18 +475,21 @@ struct PipNgx
         Msg("! [pip_aa] %s failed (%u), mode=%u, fallback=smaa", operation, result, mode);
     }
 
-    void Create(u32 w, u32 h, u32 size)
+    void Create(u32 w, u32 h, u32 sizeW, u32 sizeH)
     {
         if (attempted && mode == ps_r_3dss_pip_aa && preset == ps_r_dlss_preset &&
-            rasterW == w && rasterH == h && side == size)
+            rasterW == w && rasterH == h && outW == sizeW && outH == sizeH)
             return;
         Release();
         mode = ps_r_3dss_pip_aa;
         preset = ps_r_dlss_preset;
         rasterW = w;
         rasterH = h;
-        side = size;
-        if (!side || !NGXWrapper.Initialize(20082024151405ull))
+        outW = sizeW;
+        outH = sizeH;
+        CTimer timer;
+        timer.Start();
+        if (!outW || !outH || !NGXWrapper.Initialize(20082024151405ull))
             return Fail("initialize", 0);
         auto result = NVSDK_NGX_D3D11_GetCapabilityParameters(&params);
         if (result != NVSDK_NGX_Result_Success || !params)
@@ -495,14 +498,15 @@ struct PipNgx
         const auto quality = mode == PIP_AA_DLSS_Q ? NVSDK_NGX_PerfQuality_Value_MaxQuality :
             mode == PIP_AA_DLSS_B ? NVSDK_NGX_PerfQuality_Value_Balanced :
             mode == PIP_AA_DLSS_P ? NVSDK_NGX_PerfQuality_Value_MaxPerf : NVSDK_NGX_PerfQuality_Value_DLAA;
-        iw = ih = side;
+        iw = outW;
+        ih = outH;
         if (mode != PIP_AA_DLAA)
         {
             DlssResolutionInfo opt{};
-            result = NGX_DLSS_GET_OPTIMAL_SETTINGS(params, side, side, quality, &opt.renderWidth, &opt.renderHeight,
+            result = NGX_DLSS_GET_OPTIMAL_SETTINGS(params, outW, outH, quality, &opt.renderWidth, &opt.renderHeight,
                 &opt.maxRenderWidth, &opt.maxRenderHeight, &opt.minRenderWidth, &opt.minRenderHeight, &opt.sharpness);
             if (result != NVSDK_NGX_Result_Success || !opt.renderWidth || !opt.renderHeight ||
-                opt.renderWidth > w || opt.renderHeight > h || opt.renderWidth > side || opt.renderHeight > side)
+                opt.renderWidth > w || opt.renderHeight > h || opt.renderWidth > outW || opt.renderHeight > outH)
                 return Fail("optimal resolution", unsigned(result));
             iw = opt.renderWidth;
             ih = opt.renderHeight;
@@ -512,8 +516,8 @@ struct PipNgx
         NVSDK_NGX_DLSS_Create_Params create{};
         create.Feature.InWidth = iw;
         create.Feature.InHeight = ih;
-        create.Feature.InTargetWidth = side;
-        create.Feature.InTargetHeight = side;
+        create.Feature.InTargetWidth = outW;
+        create.Feature.InTargetHeight = outH;
         create.Feature.InPerfQualityValue = quality;
         create.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes | NVSDK_NGX_DLSS_Feature_Flags_IsHDR;
         create.InEnableOutputSubrects = true;
@@ -521,9 +525,9 @@ struct PipNgx
         if (result != NVSDK_NGX_Result_Success || !handle)
             return Fail("create", unsigned(result));
         attempted = true;
-        Msg("--[pip_aa] %s preset=%u input=%ux%u output=%ux%u raster=%ux%u",
+        Msg("--[pip_aa] %s preset=%u input=%ux%u output=%ux%u raster=%ux%u create_ms=%.1f",
             mode == PIP_AA_DLAA ? "dlaa" : mode == PIP_AA_DLSS_Q ? "dlss_q" : mode == PIP_AA_DLSS_B ? "dlss_b" : "dlss_p",
-            preset, iw, ih, side, side, w, h);
+            preset, iw, ih, outW, outH, w, h, timer.GetElapsed_ms_total());
     }
 
     ~PipNgx() { Release(); }
@@ -531,20 +535,18 @@ struct PipNgx
 PipNgx pipNgx;
 }
 
-void CRenderTarget::PreparePipAA(bool nativeAds)
+void CRenderTarget::PreparePipAA(bool nativeAds, u32 outW, u32 outH)
 {
     pipAA = {};
     const u32 mode = nativeAds ? ps_r_3dss_pip_aa : u32(PIP_AA_LEGACY);
     const u32 w = GetRenderWidth(), h = GetRenderHeight();
     if (mode >= PIP_AA_DLSS_Q)
     {
-        // Keep a full-height field around the axis for eye travel, lens warp
-        // and walking. The crop changes field coverage, never pixel pitch.
-        const u32 size = std::min({w,h,GetDisplayWidth(),GetDisplayHeight()});
-        pipNgx.Create(w,h,size);
+        // The crop changes field coverage, never pixel pitch.
+        pipNgx.Create(w,h,outW,outH);
         if (pipNgx.handle)
         {
-            pipAA = {true,false,pipNgx.iw,pipNgx.ih,size,size};
+            pipAA = {true,false,pipNgx.iw,pipNgx.ih,outW,outH};
             return;
         }
     }
@@ -572,8 +574,8 @@ bool CRenderTarget::ProcessPipDLSS()
 {
     PIX_EVENT(PiP_DLSS);
     auto& p = pipNgx;
-    const auto x = pipdlssg::PipTemporalCrop(p.rasterW,p.iw,p.side);
-    const auto y = pipdlssg::PipTemporalCrop(p.rasterH,p.ih,p.side);
+    const auto x = pipdlssg::PipTemporalCrop(p.rasterW,p.iw,p.outW);
+    const auto y = pipdlssg::PipTemporalCrop(p.rasterH,p.ih,p.outH);
     NVSDK_NGX_D3D11_DLSS_Eval_Params eval{};
     eval.Feature.pInColor = rt_Generic_0->pSurface;
     eval.Feature.pInOutput = rt_Generic_combine_scope->pSurface;

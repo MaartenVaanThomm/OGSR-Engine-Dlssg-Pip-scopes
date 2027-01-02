@@ -94,7 +94,7 @@ Key design points (v3, see the header comment at [dx11_dlssg_bridge.h:1-18](../o
 - `PrecisionWaitUntilQpc` (:279) waits on a high-resolution waitable timer plus a spin margin (~0.6 ms), with an expedite event.
 - Timing log: `r_dlssg_log 1` writes `$logs$\dlssg_pacing.csv` (pacer thread only; header `batch,slot,interp,frame_start_ms,eval_done_ms,work_ms,period_ms,interp_target_ms,interp_call_ms,interp_ret_ms,real_target_ms,real_call_ms,real_ret_ms,reshade_wait_ms,queue_len`) — `LogOpenIfNeeded` at [dx11_dlssg_bridge.cpp:333](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp#L333), CSV row at :539.
 
-Console commands (registered at [ogsr_engine/Layers/xrRender/xrRender_console.cpp:999-1003](../ogsr_engine/Layers/xrRender/xrRender_console.cpp#L999)):
+Console commands (registered at [ogsr_engine/Layers/xrRender/xrRender_console.cpp:1016-1020](../ogsr_engine/Layers/xrRender/xrRender_console.cpp#L1016)):
 
 | Command | Default | Range | Meaning |
 | :--- | :--- | :--- | :--- |
@@ -168,7 +168,7 @@ Per frame, `CActor::UpdateCL` ([ogsr_engine/xrGame/Actor.cpp:820-846](../ogsr_en
 
 1. Saves FOV, projection, view-proj caches and `ViewBase`.
 2. Computes the PiP FOV from `g_3dss_pip_fov` and `r_3dss_pip_res_scale`: the scope view is rendered at `pip_fov = 2*atan(tan(scope_fov/2)/rs)` (capped at 110 deg), i.e. the resolution scale is implemented as FOV scaling, and the matching UV zoom happens in the lens pixel shader via `s3ds_pip_params.z` (:446-456, 3dss_reticle.ps:825-826). The effective value is exported as `g_3dss_pip_res_scale_eff`.
-3. Computes a tight **scissor rect** and **culling frustum** around the lens on screen (size derived from `r_3dss_pip_hud_fov`/`r_3dss_pip_scope_size` times `g_3dss_pip_lens_scale_eff`, clamped; full-screen rect while the weapon is still moving to the eye, `g_3dss_pip_aim_k < 0.999`) (:458-480). The rect lives in `m_PipScissorRect`; `ApplyPipScissor`/`ApplyPipScissorScaled` (:378-408) set the GPU scissor when `r_3dss_pip_scissor` is on.
+3. Computes a tight **scissor rect** and **culling frustum** around the lens on screen (size derived from `r_3dss_pip_hud_fov`/`r_3dss_pip_scope_size` times `g_3dss_pip_lens_scale_eff`, clamped; full-screen rect while the weapon is still moving to the eye, `g_3dss_pip_aim_k < 0.999`) (:458-480). The rect lives in `m_PipScissorRect`; `ApplyPipScissor`/`ApplyPipScissorScaled` (:378-408) set the GPU scissor when `r_3dss_pip_scissor` is on. The Classic optics use their own crop instead, see [SLOP_RAY_ADS.md](SLOP_RAY_ADS.md#anti-aliasing-and-cost).
 4. Sets `m_bRenderingPipScope = true`, sets `Device.fFOV = pip_fov`, rebuilds projection with the environment far plane, builds the culling frustum, resets contexts and per-frame target marks (`ResetPipFrameMarks`, r4_rendertarget.h:223), then runs a full `CalculateInternal()` + `Render()` — the entire scene is rendered a second time through the lens.
 5. Restores everything and sets `m_bPipScopeReady = true`.
 
@@ -229,7 +229,7 @@ Damped-spring motion for the first-person camera and the HUD weapon, in `xrGame`
 | `CImmersionMotion::UpdateAndApplyCamera` (`ogsr_engine/xrGame/ImmersionMotion.cpp:874`) | `ogsr_engine/xrGame/ActorCameras.cpp:442` | Steps the camera springs and adds their offset to the camera `point`/`dangle` |
 | `CImmersionMotion::UpdateWeapon` (`ImmersionMotion.cpp:1188`) | `ogsr_engine/xrGame/HudItem.cpp:1360` | Steps the per-slot weapon springs and sways the HUD transform |
 | `CImmersionMotion::GetSwayWorld` (`ImmersionMotion.cpp:1486`) | `ogsr_engine/xrGame/player_hud.cpp:1326` | Returns the sway applied to a HUD slot, used to recover the unswayed shot ray |
-| `SImmersionSpring::Step` (`ImmersionMotion.cpp:785`) | the springs | Calls `pipdlssg::AnalyticDampedSpringStep` (`ogsr_engine/Include/pip_dlssg_math.h:882`), unit-tested in `tests/test_immersion_spring.cpp` |
+| `SImmersionSpring::Step` (`ImmersionMotion.cpp:785`) | the springs | Calls `pipdlssg::AnalyticDampedSpringStep` (`ogsr_engine/Include/pip_dlssg_math.h:986`), unit-tested in `tests/test_immersion_spring.cpp` |
 
 ### 3.2 Rules the code must keep
 
