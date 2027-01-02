@@ -150,6 +150,22 @@ TEST(PipAdsCrop, LargeUnknownGlassIsNeverCut)
     CHECK(float(size.drawW) >= 2.f*.34f*2160.f);
 }
 
+TEST(PipAdsCrop, GlassWithoutAMeasurementKeepsTheFullSquare)
+{
+    PipAdsCrop crop;
+    auto in = Seated(0.f);
+    auto size = Settle(crop,in);
+    CHECK_EQ(size.outW,2160u);
+    CHECK_EQ(size.drawW,2160u);
+    CHECK_EQ(size.drawH,2160u);
+    // A few lost frames are not a reason to change the size.
+    in = Seated(.19f);
+    const auto still = Settle(crop,in);
+    CHECK(still.outW < 2160u);
+    for (int i=0; i<5; ++i) CHECK(Same(crop.Update(Seated(0.f)),still));
+    CHECK(Same(crop.Update(in),still));
+}
+
 TEST(PipAdsCrop, LimitsScaleAndSettings)
 {
     PipAdsCrop crop;

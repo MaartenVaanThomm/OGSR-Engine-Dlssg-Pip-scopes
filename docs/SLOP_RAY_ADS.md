@@ -27,7 +27,7 @@ What looks like muzzle lead is mostly the gap between where the player already a
 - With a scope in Classic mode, the PiP camera takes the position and direction of the full-ADS fire ray. The scene under the mark is the scene the shot goes to, on every model (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:937`).
 - Recoil, bullet drop and dispersion are OGSR's own. Blur and lens motion add nothing to them.
 - From the hip, shots go along the camera direction, or along the weapon with `hud_crosshair_hard on` (`ogsr_engine/xrGame/Actor_Weapon.cpp:100`). The near-wall check and the laser use the weapon ray.
-- Every visual motion of the weapon is recorded and removed from that weapon ray. The order is fixed: item = D · Q · W · clean, where W is the ImmersionMotion sway, Q the attachment menu pose and D everything Classic handling adds (safe, hip turn, settling, mount, follow). Apply a new outer motion through `pipdlssg::TagOuterMotion` (`ogsr_engine/Include/pip_dlssg_math.h:2164`), which keeps both tags valid. Storing D in the sway tag alone skews the ray while the menu closes.
+- Every visual motion of the weapon is recorded and removed from that weapon ray. The order is fixed: item = D · Q · W · clean, where W is the ImmersionMotion sway, Q the attachment menu pose and D everything Classic handling adds (safe, hip turn, settling, mount, follow). Apply a new outer motion through `pipdlssg::TagOuterMotion` (`ogsr_engine/Include/pip_dlssg_math.h:2168`), which keeps both tags valid. Storing D in the sway tag alone skews the ray while the menu closes.
 
 ## 3. Raising and lowering a sight
 
@@ -65,7 +65,7 @@ The earlier tight lens bounds follow the glass itself and are off in the Classic
 
 - **Small square** around the mark while the glass sits still: glass diameter × 1.3. The reserve is `r_3dss_pip_ads_margin`. Turning stays within it, because the eye moves at most 6 mm sideways and the pupil closes before the glass leaves the square.
 - **Taller rectangle** during a stride, a kick, the approach, or when the glass cannot be measured. A stride throws the image by up to 0.75 of the radius, mostly up and down. The switch happens well before the image reaches the edge and lasts at least 0.6 s.
-- The rectangle is also the size of the DLAA/DLSS pass. It stays the same while aiming, because a new size empties the history. Weapons with a similar glass share it. An unknown scope starts from an estimate and can change the size once.
+- The rectangle is also the size of the DLAA/DLSS pass. It stays the same while aiming, because a new size empties the history. Weapons with a similar glass share it. An unknown scope starts from an estimate and can change the size once. A glass that cannot be measured at all keeps the full-height square.
 - `r_3dss_pip_opt_ads_cull` limits objects, grass and sun shadow casters to the drawn area (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:870`).
 - Outside the drawn area the lens repeats the last pixel. It never shows an older frame.
 
@@ -113,7 +113,7 @@ The view history belongs to the actor, not to the weapon, so drawing or changing
 
 ## 9. Attachment menu pose
 
-The inspect pose gives way to gameplay zoom, the visible sight mount and the cant (`ogsr_engine/Include/pip_dlssg_math.h:2100`). From safe, the pose grows as the weapon comes up. On the way back the whole closing motion plays, as from the hip: the weapon swings back, falls and is caught, and it goes down into safe over the last part of that motion (`ogsr_engine/Include/pip_dlssg_math.h:1094`). Do not fade the pose by the lowered stance while closing; that cut the return down to a quick drop. The Classic view and hip motion keep running while the menu is open. Other dialogs reset them.
+The inspect pose gives way to gameplay zoom, the visible sight mount and the cant (`ogsr_engine/Include/pip_dlssg_math.h:2104`). From safe, the pose grows as the weapon comes up. On the way back the whole closing motion plays, as from the hip: the weapon swings back, falls and is caught, and it goes down into safe over the last part of that motion (`ogsr_engine/Include/pip_dlssg_math.h:1098`). Do not fade the pose by the lowered stance while closing; that cut the return down to a quick drop. The Classic view and hip motion keep running while the menu is open. Other dialogs reset them.
 
 ## 10. Logging
 

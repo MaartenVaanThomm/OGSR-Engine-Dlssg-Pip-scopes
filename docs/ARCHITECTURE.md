@@ -229,7 +229,7 @@ Damped-spring motion for the first-person camera and the HUD weapon, in `xrGame`
 | `CImmersionMotion::UpdateAndApplyCamera` (`ogsr_engine/xrGame/ImmersionMotion.cpp:874`) | `ogsr_engine/xrGame/ActorCameras.cpp:442` | Steps the camera springs and adds their offset to the camera `point`/`dangle` |
 | `CImmersionMotion::UpdateWeapon` (`ImmersionMotion.cpp:1188`) | `ogsr_engine/xrGame/HudItem.cpp:1360` | Steps the per-slot weapon springs and sways the HUD transform |
 | `CImmersionMotion::GetSwayWorld` (`ImmersionMotion.cpp:1486`) | `ogsr_engine/xrGame/player_hud.cpp:1326` | Returns the sway applied to a HUD slot, used to recover the unswayed shot ray |
-| `SImmersionSpring::Step` (`ImmersionMotion.cpp:785`) | the springs | Calls `pipdlssg::AnalyticDampedSpringStep` (`ogsr_engine/Include/pip_dlssg_math.h:986`), unit-tested in `tests/test_immersion_spring.cpp` |
+| `SImmersionSpring::Step` (`ImmersionMotion.cpp:785`) | the springs | Calls `pipdlssg::AnalyticDampedSpringStep` (`ogsr_engine/Include/pip_dlssg_math.h:990`), unit-tested in `tests/test_immersion_spring.cpp` |
 
 ### 3.2 Rules the code must keep
 

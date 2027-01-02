@@ -161,7 +161,7 @@ class PipAdsCrop
     unsigned next{}, owner{}, limit{};
     float fit{}, margin{}, throwY{}, scale{};
     float still{}, hold{};
-    unsigned steady{};
+    unsigned steady{}, blind{};
 
     Known* Find(unsigned id)
     {
@@ -183,7 +183,7 @@ class PipAdsCrop
     }
 
 public:
-    static constexpr unsigned steadyFrames = 12;
+    static constexpr unsigned steadyFrames = 12, blindFrames = 12;
     static constexpr float holdSeconds = .6f;
 
     PipAdsCropSize Update(const PipAdsCropInput& in)
@@ -198,8 +198,12 @@ public:
             const float radius = k ? k->radius : in.guess;
             if (refit || !Fits(radius)) fit = 1.05f*radius;
             owner = in.owner;
-            steady = 0;
+            steady = blind = 0;
         }
+        // Two glasses or an unusual mesh may never give a measurement. Do not trust the estimate then.
+        if (measured) blind = 0;
+        else if (in.seated) blind = (std::min)(blind+1u, blindFrames);
+        if (blind == blindFrames) return {limit, limit, limit, limit};
         if (measured && in.seated && std::abs(in.radius-still) <= .03f*still)
             steady = (std::min)(steady+1u, steadyFrames);
         else
