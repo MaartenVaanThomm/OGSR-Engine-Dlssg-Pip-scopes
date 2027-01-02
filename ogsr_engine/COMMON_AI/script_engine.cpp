@@ -627,6 +627,12 @@ bool CScriptEngine::do_file(
         R_ASSERT(false); // НЕ ЗАКОММЕНТИРОВАТЬ!
         return false;
     }
+    if (!xr_strcmp(caNameSpaceName, "xr_meet") && namespace_loaded(caNameSpaceName, false))
+    {
+        extern void register_meet_weapon_check(lua_State*);
+        register_meet_weapon_check(lua());
+        lua_pop(lua(), 1);
+    }
     return true;
 }
 

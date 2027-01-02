@@ -12,11 +12,50 @@
 #include "script_actor.h"
 #include "PHSimpleCharacter.h"
 #include "Inventory.h"
+#include "Weapon.h"
 #include "Wound.h"
 
 //#include "../lua_tools.h"
 
 using namespace luabind;
+
+// Only xr_meet should see the actor's lowered gun as put away. Keep the
+// installed mod's weapon classification for every other item and stance.
+static int meet_is_weapon(lua_State* L)
+{
+    if (g_actor && lua_type(L, 1) == LUA_TUSERDATA)
+    {
+        auto* gun = smart_cast<CWeapon*>(g_actor->inventory().ActiveItem());
+        if (gun && gun->lowReady.LoweredForMeet(gun->IsZoomed(), gun->IsCanted()))
+        {
+            const auto* item = luabind::detail::is_class_object(L, 1);
+            if (item && item->ptr() == gun->lua_game_object())
+            {
+                lua_pushboolean(L, 0);
+                return 1;
+            }
+        }
+    }
+
+    lua_getglobal(L, "isWeapon");
+    lua_insert(L, 1);
+    lua_call(L, lua_gettop(L) - 1, 1);
+    return 1;
+}
+
+void register_meet_weapon_check(lua_State* L)
+{
+    // The loaded module is on top of the stack. Respect a mod's own override.
+    lua_pushliteral(L, "isWeapon");
+    lua_rawget(L, -2);
+    const bool inherited = lua_isnil(L, -1);
+    lua_pop(L, 1);
+    if (inherited)
+    {
+        lua_pushcfunction(L, meet_is_weapon);
+        lua_setfield(L, -2, "isWeapon");
+    }
+}
 
 CPHMovementControl* get_movement(CActor* pActor) { return pActor->character_physics_support()->movement(); }
 

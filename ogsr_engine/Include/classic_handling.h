@@ -379,6 +379,8 @@ struct LowReady
     bool requested{}, stowing{};
     float phase{};
     bool Active() const { return requested || phase > 0.f; }
+    // NPCs react to the selected stance immediately, even while the pose blends.
+    bool LoweredForMeet(bool zoomed, bool canted) const { return (requested || stowing) && !zoomed && !canted; }
     // Hide and OnHiddenItem can both run before the first frame of the clip.
     // Keep the actual pose, even for a partly lowered or unremembered weapon.
     void BeginHide(bool remember)

@@ -593,6 +593,28 @@ TEST(ClassicHandling, StowingKeepsPartialAndFullSafeUntilTheEndOfTheClip)
     CHECK(!hip.stowing && !hip.Active());
 }
 
+TEST(ClassicHandling, MeetUsesSafeStanceWithoutWaitingForTheAnimation)
+{
+    pipads::LowReady low;
+    CHECK(!low.LoweredForMeet(false,false));
+    low.Toggle(true);
+    CHECK(low.LoweredForMeet(false,false));
+    CHECK(!low.LoweredForMeet(true,false));
+    CHECK(!low.LoweredForMeet(false,true));
+    low.Step(true,.05f,.3f);
+    low.Toggle(true);
+    CHECK(low.Active() && !low.LoweredForMeet(false,false));
+    low.Draw(true);
+    CHECK(low.LoweredForMeet(false,false));
+    CHECK(low.RaiseForFire());
+    CHECK(!low.LoweredForMeet(false,false));
+    low.Draw(true);
+    low.BeginHide(false);
+    CHECK(low.LoweredForMeet(false,false));
+    low.Holster(false);
+    CHECK(!low.LoweredForMeet(false,false));
+}
+
 TEST(ClassicHandling, UnarmedMouseGainIsBoundedAndNeutralAtOne)
 {
     CHECK_EQ(pipads::UnarmedSensitivity(1.f),1.f);
