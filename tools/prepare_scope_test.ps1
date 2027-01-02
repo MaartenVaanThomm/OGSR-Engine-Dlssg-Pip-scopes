@@ -34,7 +34,8 @@ param(
     # Do not keep the install's exe as xrEngine.orig.exe (an install whose only exe is this fork's has no "old" one).
     [switch]$NoBackup,
     # Arguments for xrEngine.exe. The RTX 30xx has no native frame generation; -forcedlssgbridge keeps the bridge on.
-    [string]$GameArgs = '-forcedlssgbridge'
+    # -xr_log writes the log file that check_scope_test_log.ps1 reads (the engine is quiet by default).
+    [string]$GameArgs = '-forcedlssgbridge -xr_log'
 )
 
 $ErrorActionPreference = 'Stop'

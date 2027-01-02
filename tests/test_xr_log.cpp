@@ -50,6 +50,37 @@ TEST(XrLog, QuietStartupAndLiveDiskSwitch)
     CHECK(fs::remove(root));
 }
 
+TEST(XrLog, FatalErrorReportKeepsTheStartAndTheEnd)
+{
+    using xr_logging::RecentLines;
+    RecentLines recent;
+    std::vector<std::string> written;
+    const auto write = [&](const std::string& line) { written.push_back(line); };
+    CHECK(recent.Empty());
+    recent.Add("build");
+    recent.Add("crash");
+    recent.Drain(write);
+    CHECK(recent.Empty());
+    CHECK_EQ(written.size(), 2u);
+    CHECK_EQ(written.at(0), std::string("build"));
+    CHECK_EQ(written.at(1), std::string("crash"));
+
+    // A long session may not grow without limit, and the lines just before the error matter most.
+    written.clear();
+    constexpr std::size_t kept = RecentLines::firstLimit + RecentLines::lastLimit, total = kept + 5000;
+    for (std::size_t i = 0; i < total; ++i) recent.Add(std::to_string(i));
+    recent.Drain(write);
+    CHECK_EQ(written.size(), kept + 1);
+    CHECK_EQ(written.front(), std::string("0"));
+    CHECK_EQ(written.at(RecentLines::firstLimit - 1), std::to_string(RecentLines::firstLimit - 1));
+    CHECK(written.at(RecentLines::firstLimit).find("5000") != std::string::npos);
+    CHECK_EQ(written.at(RecentLines::firstLimit + 1), std::to_string(total - RecentLines::lastLimit));
+    CHECK_EQ(written.back(), std::to_string(total - 1));
+    recent.Add("next");
+    recent.Clear();
+    CHECK(recent.Empty());
+}
+
 TEST(XrLog, FailureFallsBackToConsole)
 {
     xr_logging::Sink sink;

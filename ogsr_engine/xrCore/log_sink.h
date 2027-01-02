@@ -1,7 +1,12 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
+#include <cstddef>
+#include <deque>
 #include <fstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace xr_logging
 {
@@ -49,6 +54,53 @@ public:
     void Flush()
     {
         if (Mode() == 2) file.flush();
+    }
+};
+
+// Lines kept in memory while nothing goes to disk, for the report of a fatal error. The first ones name
+// the build, the machine and the settings, so they are kept apart from the rolling rest.
+class RecentLines
+{
+public:
+    static constexpr std::size_t firstLimit = 400, lastLimit = 1600;
+
+private:
+    std::vector<std::string> first;
+    std::deque<std::string> last;
+    std::size_t omitted{};
+
+public:
+    bool Empty() const noexcept { return first.empty(); }
+
+    void Add(std::string line)
+    {
+        if (first.size() < firstLimit)
+        {
+            first.push_back(std::move(line));
+            return;
+        }
+        if (last.size() == lastLimit)
+        {
+            last.pop_front();
+            ++omitted;
+        }
+        last.push_back(std::move(line));
+    }
+
+    void Clear()
+    {
+        first.clear();
+        last.clear();
+        omitted = 0;
+    }
+
+    template<class Write>
+    void Drain(Write write)
+    {
+        for (const auto& line : first) write(line);
+        if (omitted) write("\n... " + std::to_string(omitted) + " older lines omitted ...");
+        for (const auto& line : last) write(line);
+        Clear();
     }
 };
 

@@ -210,7 +210,7 @@ void Arm(fs::path scriptPath, fs::path outputPath = {})
 {
     if (!XrLogToDisk())
     {
-        Msg("! immersion_replay writes CSV. Enable xr_log 2 to record.");
+        Msg("! immersion_replay needs the log file. Use xr_log 2 and start the game without -nolog.");
         return;
     }
     if (replay)

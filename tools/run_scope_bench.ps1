@@ -14,7 +14,7 @@
   Each run writes <Install>\_appdata_\pip_bench.ltx (Latin-1): variant cvar lines, then
   "pip_bench <tag> quit". Unless -NoTracy, tracy-capture is started in the background before
   the game (stopped in a finally block if anything fails). The game is launched with
-  "-$cfg_load pip_bench -start server(<save>/single/alife/load) client(localhost)" (-start
+  "-xr_log -$cfg_load pip_bench -start server(<save>/single/alife/load) client(localhost)" (-start
   last: the engine executes everything after "-start " as the console command; "-load" crashes
   because "load" initializes the script engine before the renderer has set luabind's allocator). After the game exits, tracy-csvexport writes a CPU
   aggregate CSV and a GPU per-event CSV.
@@ -256,7 +256,7 @@ if ($running) { throw "xrEngine.exe is running from $Install (PID $($running.Id 
 
 # --- plan / -WhatIf: nothing below the gate runs under -WhatIf ---------------------------------------------------
 
-$launchLine = New-OgsrLaunchLine -Prefix @('-$cfg_load pip_bench') -Save $Save # no -forcedlssgbridge: the bridge pacer must not shape frame times
+$launchLine = New-OgsrLaunchLine -Prefix @('-xr_log', '-$cfg_load pip_bench') -Save $Save # the CSV needs the log on disk; no -forcedlssgbridge: the bridge pacer must not shape frame times
 Step "Plan: $($runs.Count) run(s) of $exeSrc"
 Info "Install: $Install"
 Info "Checkout: $repo"
@@ -351,7 +351,7 @@ function Invoke-BenchRun {
 
     $gameExitCode = $null; $launchTime = $null; $gameProc = $null
     try {
-        # launch: -$cfg_load pip_bench -start server(<save>/single/alife/load) client(localhost)
+        # launch: -xr_log -$cfg_load pip_bench -start server(<save>/single/alife/load) client(localhost)
         # (no space after -$; -start last: everything after "-start " is the console command;
         # not -load: "load" runs ai() -> luabind::open before luabind's allocator exists -> crash)
         $binDst = Join-Path $Install 'bin_x64'

@@ -17,10 +17,28 @@ xr_logging::Sink sink;
 thread_local bool consoleReplies{};
 std::recursive_mutex logCS;
 string_path pendingLogName{};
+std::atomic<int> savedMode{0};
+bool diskForced{};
+xr_logging::RecentLines recent;
+std::atomic<bool> keepRecent{false};
 
+// Static objects of other files can log too. Use the buffer only while it exists.
+struct RecentLifetime
+{
+    RecentLifetime() { keepRecent = true; }
+    ~RecentLifetime() { keepRecent = false; }
+} recentLifetime;
+
+// Shown in the console and passed to the callback.
 inline bool WantsMessage() noexcept
 {
     return sink.Enabled(consoleReplies);
+}
+
+// Shown, or kept for the report of a fatal error.
+inline bool KeepsMessage() noexcept
+{
+    return WantsMessage() || keepRecent;
 }
 
 // Do not replace cout's buffer while other threads are writing. Install
@@ -76,6 +94,35 @@ int XrSetLogMode(int mode)
     return active;
 }
 
+void XrLogConfigure(int mode)
+{
+    std::scoped_lock lock(logCS);
+    savedMode = mode;
+    if (diskForced && !consoleReplies) return;
+    diskForced = false;
+    XrSetLogMode(mode);
+}
+
+int XrLogSavedMode() noexcept { return savedMode; }
+
+static void WriteRecent(const char* header)
+{
+    if (!XrLogToDisk() || recent.Empty()) return;
+    if (header) sink.Write(header,static_cast<std::streamsize>(strlen(header)));
+    recent.Drain([](const std::string& line) { sink.Write(line.data(),static_cast<std::streamsize>(line.size())); });
+    sink.Flush();
+}
+
+void XrLogFatal()
+{
+    std::scoped_lock lock(logCS);
+    if (!pendingLogName[0]) return; // -nolog, or the file system is not up yet
+    const bool wasOpen = XrLogToDisk();
+    if (!wasOpen) XrSetLogMode(2);
+    // With a file opened halfway through the run, these lines are older than the ones above them.
+    WriteRecent(wasOpen ? "\n\n--- From before this file was opened ---" : nullptr);
+}
+
 int XrLogScrollLimit()
 {
     std::scoped_lock lock(logCS);
@@ -97,16 +144,6 @@ void XrLogClear()
 static void AddOne(std::string& split, bool first_line)
 {
     std::scoped_lock lock(logCS);
-    if (!WantsMessage()) return;
-
-    if (IsDebuggerPresent())
-    { //Вывод в отладчик студии
-        OutputDebugString(split.c_str());
-        OutputDebugString("\n");
-    }
-
-    if (LogCB)
-        LogCB(split.c_str()); //Вывод в логкаллбек
 
     auto insert_time = [&] {
         if (first_line)
@@ -126,37 +163,48 @@ static void AddOne(std::string& split, bool first_line)
         }
     };
 
-    // Console lines never need a disk timestamp.
-
-    static std::string last_str;
-    static int items_count;
-
-    //LogFile.push_back(split); //Вывод в консоль
-
-    if (!LogFile.empty() && last_str == split)
+    if (WantsMessage())
     {
-        std::string tmp = split;
+        if (IsDebuggerPresent())
+        { //Вывод в отладчик студии
+            OutputDebugString(split.c_str());
+            OutputDebugString("\n");
+        }
 
-        if (items_count == 0)
-            items_count = 2;
+        if (LogCB)
+            LogCB(split.c_str()); //Вывод в логкаллбек
+
+        // Console lines never need a disk timestamp.
+
+        static std::string last_str;
+        static int items_count;
+
+        //LogFile.push_back(split); //Вывод в консоль
+
+        if (!LogFile.empty() && last_str == split)
+        {
+            std::string tmp = split;
+
+            if (items_count == 0)
+                items_count = 2;
+            else
+                items_count++;
+
+            tmp += " [";
+            tmp += std::to_string(items_count);
+            tmp += "]";
+
+            LogFile.erase(LogFile.end() - 1);
+            LogFile.push_back(tmp);
+        }
         else
-            items_count++;
-
-        tmp += " [";
-        tmp += std::to_string(items_count);
-        tmp += "]";
-
-        LogFile.erase(LogFile.end() - 1);
-        LogFile.push_back(tmp);
+        {
+            // DUMP_PHASE;
+            LogFile.push_back(split);
+            last_str = split;
+            items_count = 0;
+        }
     }
-    else
-    {
-        // DUMP_PHASE;
-        LogFile.push_back(split);
-        last_str = split;
-        items_count = 0;
-    }
-
 
     if (XrLogToDisk())
     {
@@ -166,11 +214,16 @@ static void AddOne(std::string& split, bool first_line)
         sink.Write(split.data(),static_cast<std::streamsize>(split.size()));
         sink.Flush();
     }
+    else if (keepRecent)
+    {
+        insert_time();
+        recent.Add(split);
+    }
 }
 
 void Log(const std::string& str)
 {
-    if (!WantsMessage() || str.empty())
+    if (!KeepsMessage() || str.empty())
         return;
 
     bool not_first_line = false;
@@ -200,11 +253,11 @@ void Log(const std::string& str)
     }
 }
 
-void Log(const char* s) { if (WantsMessage() && s) Log(std::string{s}); }
+void Log(const char* s) { if (KeepsMessage() && s) Log(std::string{s}); }
 
 void __cdecl Msg(const char* format, ...)
 {
-    if (!WantsMessage()) return;
+    if (!KeepsMessage()) return;
     string4096 strBuf;
     va_list args;
     va_start(args, format);
@@ -217,7 +270,7 @@ void __cdecl Msg(const char* format, ...)
 /////////////////////////////////////////////////////////////////////////////////////////////
 void Log(const char* msg, const Fvector& dop)
 {
-    if (!WantsMessage()) return;
+    if (!KeepsMessage()) return;
     char buf[1024];
     std::snprintf(buf, sizeof(buf), "%s (%f,%f,%f)", msg, dop.x, dop.y, dop.z);
     Log(buf);
@@ -225,7 +278,7 @@ void Log(const char* msg, const Fvector& dop)
 
 void Log(const char* msg, const Fmatrix& dop)
 {
-    if (!WantsMessage()) return;
+    if (!KeepsMessage()) return;
     char buf[1024];
     std::snprintf(buf, sizeof(buf), "%s:\n%f,%f,%f,%f\n%f,%f,%f,%f\n%f,%f,%f,%f\n%f,%f,%f,%f\n", msg, dop.i.x, dop.i.y, dop.i.z, dop._14_, dop.j.x, dop.j.y, dop.j.z, dop._24_,
                   dop.k.x, dop.k.y, dop.k.z, dop._34_, dop.c.x, dop.c.y, dop.c.z, dop._44_);
@@ -237,11 +290,20 @@ void SetLogCB(LogCallback cb) { std::scoped_lock lock(logCS); LogCB = cb; }
 
 void CreateLog(BOOL nl)
 {
-    // The configuration is loaded later. Do not create an empty file or
-    // retain startup messages for a player who has disabled diagnostics.
+    std::scoped_lock lock(logCS);
+    // The configuration is loaded later. Do not create a file for a player who has disabled
+    // diagnostics: until a fatal error the log stays in memory only.
     XrSetLogMode(0);
     pendingLogName[0] = 0;
-    if (nl) return;
+    // A replay is armed before user.ltx is read, and a tester can need the log from its first line.
+    const bool wantsDisk = strstr(Core.Params,"-xr_log") || strstr(Core.Params,"-immersion_replay");
+    if (nl)
+    {
+        keepRecent = false;
+        recent.Clear();
+        if (wantsDisk) XrSetLogMode(1); // at least explain in the console why nothing is recorded
+        return;
+    }
     logOutput.Attach();
     string_path name{};
     if (!strstr(Core.Params, "-no_unique_logs"))
@@ -258,4 +320,10 @@ void CreateLog(BOOL nl)
         FS.update_path(pendingLogName,"$logs$",name);
     else
         xr_strconcat(pendingLogName,"logs\\",name);
+    if (wantsDisk)
+    {
+        diskForced = true;
+        XrSetLogMode(2);
+        WriteRecent(nullptr);
+    }
 }

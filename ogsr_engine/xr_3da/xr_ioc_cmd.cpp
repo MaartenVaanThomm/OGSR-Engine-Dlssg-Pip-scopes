@@ -495,10 +495,12 @@ public:
             InvalidSyntax();
             return;
         }
-        XrSetLogMode(args[0]-'0');
+        XrLogConfigure(args[0]-'0');
     }
     void Status(TStatus& s) override { _itoa(XrLogMode(),s,10); }
-    void Info(TInfo& i) override { xr_strcpy(i,"0 = off, 1 = console, 2 = console and files"); }
+    void Info(TInfo& i) override { xr_strcpy(i,"0 = off (a fatal error is still written), 1 = console, 2 = console and files"); }
+    // The mode can come from the command line or from a fatal error. Save the player's choice.
+    void Save(IWriter* F) override { F->w_printf("%s %d\r\n",cName,XrLogSavedMode()); }
 };
 
 void CCC_Register()

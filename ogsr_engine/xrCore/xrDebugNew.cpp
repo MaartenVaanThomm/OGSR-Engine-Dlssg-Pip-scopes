@@ -169,12 +169,14 @@ void gather_info(const char* expression, const char* description, const char* ar
     if (XrLogToDisk())
         buffer += sprintf(buffer, "See log file for detailed information\r\n");
     else
-        buffer += sprintf(buffer, "File logging is off (xr_log 2 enables it for a new attempt).\r\n");
+        buffer += sprintf(buffer, "The log file could not be written (-nolog or no access).\r\n");
     LogStackTrace("!!stack trace:\n");
 }
 
 void xrDebug::do_exit(const std::string& message)
 {
+    XrLogFatal();
+
     ShowErrorMessage(message.c_str(), true);
 
     if (!IsDebuggerPresent())
@@ -187,6 +189,8 @@ void xrDebug::backend(const char* expression, const char* description, const cha
 {
     static std::recursive_mutex CS;
     std::scoped_lock<decltype(CS)> lock(CS);
+
+    XrLogFatal();
 
     string4096 assertion_info;
     gather_info(expression, description, argument0, argument1, file, line, function, assertion_info);
@@ -253,6 +257,8 @@ void __cdecl xrDebug::fatal(const char* file, int line, const char* function, co
 
 void xrDebug::on_exception_in_thread()
 {
+    XrLogFatal();
+
     if (!IsDebuggerPresent())
     {
         open_log();
@@ -412,6 +418,11 @@ static LONG WINAPI UnhandledFilter(PEXCEPTION_POINTERS pExceptionInfo)
     {
         SleepEx(INFINITE, false);
     }
+
+    // Opening the file changes the last error, which is part of the report below.
+    const DWORD last_error = GetLastError();
+    XrLogFatal();
+    SetLastError(last_error);
 
     if (!error_after_dialog)
     {
