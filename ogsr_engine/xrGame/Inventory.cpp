@@ -18,6 +18,7 @@
 #include "clsid_game.h"
 #include "CustomOutfit.h"
 #include "HudItem.h"
+#include "Missile.h"
 #include "PDA.h"
 
 #include "UIGameSP.h"
@@ -325,6 +326,18 @@ bool CInventory::DropItem(CGameObject* pObj)
     return true;
 }
 
+// A weapon or grenade that leaves the active slot is off the HUD at once, so nothing will ever end the
+// hide motion that Deactivate has just queued. Hide it here, or it waits for that motion in the backpack.
+static void EmptySlot(CInventorySlot& slot)
+{
+    PIItem item = slot.m_pIItem;
+    auto* hud = item ? item->cast_hud_item() : nullptr;
+    const bool hidePending = hud && hud->IsActorHidePending() && (smart_cast<CWeapon*>(item) || smart_cast<CMissile*>(item));
+    slot.m_pIItem = nullptr;
+    if (hidePending)
+        hud->OnHiddenItem();
+}
+
 //положить вещь в слот
 bool CInventory::Slot(PIItem pIItem, bool bNotActivate)
 {
@@ -358,7 +371,7 @@ bool CInventory::Slot(PIItem pIItem, bool bNotActivate)
         {
             if (i == m_iActiveSlot)
                 Activate(NO_ACTIVE_SLOT);
-            m_slots[i].m_pIItem = NULL;
+            EmptySlot(m_slots[i]);
             break;
         }
 
@@ -396,7 +409,7 @@ bool CInventory::Belt(PIItem pIItem)
     {
         if (m_iActiveSlot == pIItem->GetSlot())
             Activate(NO_ACTIVE_SLOT);
-        m_slots[pIItem->GetSlot()].m_pIItem = NULL;
+        EmptySlot(m_slots[pIItem->GetSlot()]);
     }
 
     m_belt.insert(m_belt.end(), pIItem);
@@ -435,7 +448,7 @@ bool CInventory::Ruck(PIItem pIItem)
     {
         if (m_iActiveSlot == pIItem->GetSlot())
             Activate(NO_ACTIVE_SLOT);
-        m_slots[pIItem->GetSlot()].m_pIItem = NULL;
+        EmptySlot(m_slots[pIItem->GetSlot()]);
     }
     else
     {
