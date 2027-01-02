@@ -98,6 +98,7 @@ int g_unarmed_classic{1};
 float g_unarmed_sens{1.f};
 float g_head_shake{1.f};
 float g_safe_height{0.f};
+int g_safe_turn_cushion{pipads::Carry::defaultTurnCushion};
 pipads::HipSettings g_hip_spring{};
 int g_safe_remember{1};
 int g_safe_on_draw{0};
@@ -432,7 +433,7 @@ static bool AdvanceView(CActor* actor, bool betweenUpdates, float heading, float
     const auto gait = loose > 0.f ? ReadLocomotion(actor,aiming) : Locomotion{};
     state.eye = state.camera.Update(heading,elevation,dt,ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f),
                                     aiming,g_iron_center_speed,gait,loose);
-    state.body.Follow(state.eye.heading,state.eye.pitch,dt);
+    state.body.Follow(state.eye.heading,state.eye.pitch,dt,g_safe_turn_cushion);
     state.sensitivity.Step(UnarmedLook(actor),dt);
     state.residual.mul(std::exp(-dt/.050f));
     return true;

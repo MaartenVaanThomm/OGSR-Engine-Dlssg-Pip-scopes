@@ -12,6 +12,7 @@ extern int g_unarmed_classic;
 extern float g_unarmed_sens;
 extern float g_head_shake;
 extern float g_safe_height;
+extern int g_safe_turn_cushion;
 extern pipads::HipSettings g_hip_spring;
 extern int g_safe_remember;
 extern int g_safe_on_draw;

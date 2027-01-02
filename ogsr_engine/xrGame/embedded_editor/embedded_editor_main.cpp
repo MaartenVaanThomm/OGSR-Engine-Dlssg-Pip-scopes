@@ -151,6 +151,12 @@ void CImGuiEditor::RenderMenuBar()
             ImGui::TextDisabled("1.00 = original time. Higher keeps the tunnel longer.");
             slider("ADS Camera Follow", g_pip_ads_aim_smoothing, 1.f, 60.f, 25.f);
             ImGui::TextDisabled("Lower = smoother camera. Mouse input stays direct.");
+            ImGui::Separator();
+            ImGui::TextDisabled("Safe stance");
+            ImGui::SetNextItemWidth(190.f);
+            ImGui::SliderInt("Turn cushioning", &g_safe_turn_cushion, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) g_safe_turn_cushion = pipads::Carry::defaultTurnCushion;
+            ImGui::TextDisabled("Higher values soften wide turns. 0% keeps the original motion.");
             ImGui::TextDisabled("Right-click a slider to restore its default.");
             ImGui::EndMenu();
         }

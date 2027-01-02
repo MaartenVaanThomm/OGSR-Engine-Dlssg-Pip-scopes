@@ -1064,14 +1064,14 @@ static Fmatrix HipRotation(float yaw, float pitch, float roll)
     return turn;
 }
 
-static Fmatrix BodyFollow(const Fmatrix& camera, const pipads::Carry& carry, float safe)
+static Fmatrix BodyFollow(const Fmatrix& camera, float heading, float pitch, float safe)
 {
     // HUD uses the clean control basis. Follow the visible eye instead.
     float h{}, p{};
     camera.k.getHP(h,p);
     Fmatrix clean, chest, inv, follow;
     clean.setHPB(h,p,0.f);
-    chest.setHPB(h+safe*std::remainder(carry.heading-h,float(PI_MUL_2)),p+safe*(carry.pitch-p),0.f);
+    chest.setHPB(h+safe*std::remainder(heading-h,float(PI_MUL_2)),p+safe*(pitch-p),0.f);
     inv.invert(clean);
     follow.mul_43(inv,chest);
     return follow;
@@ -1094,7 +1094,7 @@ static Fmatrix LoweredPose(const Fmatrix& camera, const hud_item_measures& measu
     local.rotation(rotation);
     local.c.mul(measures.loweredPosition,w);
 
-    local.mulA_43(BodyFollow(camera,carry,safe));
+    local.mulA_43(BodyFollow(camera,carry.safeHeading,carry.pitch,safe));
     return local;
 }
 
@@ -1301,7 +1301,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             safe = low.Step(gun->IsShowing() || gun->CanLower(),dt,gun->lowReadyTime)*available;
             float eyeH{}, eyeP{};
             Device.vCameraDirection.getHP(eyeH,eyeP);
-            carry.Step(low.requested,gun->SprintPoseWeight(),eyeH,eyeP,dt);
+            carry.Step(low.requested,gun->SprintPoseWeight(),eyeH,eyeP,dt,g_safe_turn_cushion);
             vanillaSprint = safe*carry.sprint;
             if (carry.remaining > 0.f && classic)
                 transition = (1.f-carry.sprint)*sample.handling.hip;
@@ -1541,7 +1541,7 @@ void player_hud::update(const Fmatrix& cam_trans)
         {
             Fmatrix local, inv, world;
             if (tool)
-                local = BodyFollow(cam_trans,*tool,1.f);
+                local = BodyFollow(cam_trans,tool->heading,tool->pitch,1.f);
             else
             {
                 const auto& carry = gun->lowReady.carry;

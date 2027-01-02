@@ -1924,6 +1924,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_head_shake", &g_head_shake, 0.f, 2.f);
     CMD4(CCC_Float, "g_safe_height", &g_safe_height, pipads::minSafeCm, pipads::maxSafeCm);
     CMD1(CCC_SafeHeightWeapon, "g_safe_height_weapon");
+    CMD4(CCC_Integer, "g_safe_turn_cushion", &g_safe_turn_cushion, 0, 100);
     CMD4(CCC_Float, "g_hip_damping", &g_hip_spring.damping, .35f, 2.f);
     CMD4(CCC_Float, "g_hip_stiffness", &g_hip_spring.stiffness, .25f, 2.5f);
     CMD4(CCC_Float, "g_hip_sensitivity", &g_hip_spring.sensitivity, .25f, 3.f);

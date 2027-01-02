@@ -307,7 +307,10 @@ inline bool StaticCantGrip(std::string_view alias, std::string_view clip, unsign
 // ownership, so residual oscillation after raising cannot eat a fire press.
 struct Carry
 {
+    static constexpr float yawLimit = .42f;
+    static constexpr int defaultTurnCushion = 60;
     float heading{}, pitch{}, sprint{}, remaining{};
+    float safeHeading{}, dampedYaw{};
     bool following{}, lowered{};
     Axis yaw{}, lift{}, roll{};
     unsigned seed{0x71293u};
@@ -327,17 +330,44 @@ struct Carry
         return t*t*(2.f-t);
     }
 
-    void Follow(float eyeH, float eyeP, float dt)
+    static float SoftYaw(float lag, float start, float limit)
+    {
+        // Integrate smoothstep so the slope falls from one to zero, with
+        // continuous curvature at both ends of the cushioning zone.
+        const float x = (std::min)(std::abs(lag),limit);
+        if (x <= start) return lag;
+        const float t = (x-start)/(limit-start);
+        return std::copysign(x-(x-start)*t*t*(1.f-.5f*t),lag);
+    }
+
+    void Follow(float eyeH, float eyeP, float dt, int cushion = 0)
     {
         // Keep the gun below the line of sight even when looking up at rest.
         const float chest = eyeP*(eyeP > 0.f ? .22f : .58f);
         const float lag = std::remainder(heading-eyeH,6.2831853f);
-        heading = eyeH+(following ? (std::clamp)(lag*std::exp(-9.f*dt),-.42f,.42f) : 0.f);
+        const float yawLag = following ? (std::clamp)(lag*std::exp(-9.f*dt),-yawLimit,yawLimit) : 0.f;
+        heading = eyeH+yawLag;
         pitch = chest+(following ? (pitch-chest)*std::exp(-10.f*dt) : 0.f);
         following = true;
+
+        // Tools and the next follow step always use the original heading.
+        if (cushion <= 0)
+        {
+            safeHeading = heading;
+            dampedYaw = 0.f;
+            return;
+        }
+        // Keep small corrections direct. Ease only the outer travel over
+        // time, even if a single frame crosses the entire soft limit.
+        constexpr float center = .04f; // radians
+        const float strength = Unit(float(cushion)*.01f);
+        const float direct = SoftYaw(yawLag,center,.4f*yawLimit);
+        const float target = SoftYaw(yawLag,yawLimit-strength*(yawLimit-center),yawLimit);
+        dampedYaw += (target-direct-dampedYaw)*(1.f-std::exp(-15.f*dt/strength));
+        safeHeading = eyeH+(direct+dampedYaw);
     }
 
-    void Step(bool down, float sprintWeight, float eyeH, float eyeP, float dt)
+    void Step(bool down, float sprintWeight, float eyeH, float eyeP, float dt, int cushion = 0)
     {
         if (!(dt > 0.f)) return;
         if (dt > .1f)
@@ -349,7 +379,7 @@ struct Carry
         }
         const float target = Unit(sprintWeight);
         sprint += (std::clamp)(target-sprint,-9.f*dt,9.f*dt);
-        Follow(eyeH,eyeP,dt);
+        Follow(eyeH,eyeP,dt,cushion);
         if (down != lowered)
         {
             lowered = down;

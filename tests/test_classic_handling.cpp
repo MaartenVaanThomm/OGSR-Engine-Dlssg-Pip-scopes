@@ -457,6 +457,71 @@ TEST(ClassicHandling, SafeLagsEyesKeepsSprintAndReboundsBothWays)
     CHECK(!carry.following && carry.remaining == 0.f && carry.roll.v == 0.f);
 }
 
+TEST(ClassicHandling, SafeTurnCushionSoftensEvenASingleFrameTurn)
+{
+    using pipads::Carry;
+    for (float sign : {-1.f,1.f})
+    {
+        constexpr float dt = 1.f/60.f;
+        float previous = .42f;
+        for (int strength=0; strength<=100; ++strength)
+        {
+            Carry body;
+            body.Follow(0.f,0.f,dt,strength);
+            body.Follow(sign*.03f,0.f,dt,strength);
+            CHECK_EQ(body.safeHeading,body.heading);
+            body.Follow(sign,0.f,dt,strength);
+            const float lag = sign*(sign-body.safeHeading);
+            CHECK(lag > 0.f && lag <= previous+1.e-6f);
+            CHECK_NEAR(sign*(sign-body.heading),.42f,1.e-6f);
+            if (strength == 0) CHECK_EQ(body.safeHeading,body.heading);
+            if (strength == Carry::defaultTurnCushion) CHECK(lag < .2f);
+            previous = lag;
+            body.Follow(-sign,0.f,dt,0);
+            CHECK_EQ(body.safeHeading,body.heading);
+            CHECK_EQ(body.dampedYaw,0.f);
+        }
+    }
+}
+
+TEST(ClassicHandling, SafeTurnCushionTracksTheEyeAcrossWrapSprintAndRecovery)
+{
+    for (int fps : {30,60,120,240})
+    for (float sign : {-1.f,1.f})
+    for (int setting : {pipads::Carry::defaultTurnCushion,100})
+    {
+        pipads::Carry body, weapon, original;
+        const float dt = 1.f/float(fps);
+        const float limit = setting == 100 ? .23f : .306f;
+        float last = 0.f;
+        for (int i=0; i<=2*fps; ++i)
+        {
+            const float eye = std::remainder(sign*(3.f+8.f*float((std::min)(i,fps))*dt),6.2831853f);
+            original.Follow(eye,.4f,dt);
+            body.Follow(eye,.4f,dt,setting);
+            weapon.Step(true,1.f,eye,.4f,dt,setting);
+            CHECK_EQ(weapon.safeHeading,body.safeHeading);
+            CHECK_EQ(body.heading,original.heading);
+            CHECK_EQ(weapon.pitch,original.pitch);
+            const float lag = sign*(eye-body.safeHeading);
+            CHECK(lag >= -1.e-6f && lag <= limit+1.e-6f);
+            if (i <= fps) CHECK(lag >= last-1.e-6f);
+            else CHECK(lag <= last+1.e-6f);
+            if (i == fps)
+            {
+                CHECK_EQ(weapon.sprint,1.f);
+                CHECK_NEAR(sign*(eye-body.heading),.42f,1.e-6f);
+                CHECK_NEAR(lag,limit,1.e-5f);
+            }
+            last = lag;
+        }
+        CHECK(last < .0001f);
+        weapon.Rest();
+        CHECK_EQ(weapon.safeHeading,0.f);
+        CHECK_EQ(weapon.dampedYaw,0.f);
+    }
+}
+
 TEST(ClassicHandling, SlowHipCorrectionsDoNotExciteSprings)
 {
     for (int fps : {30,60,120,240})
