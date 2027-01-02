@@ -2006,4 +2006,23 @@ Mat UnapplyWorldTags(const Mat& itemTransform, const Mat& swayWorld, bool hasSwa
     clean.mul(s_inv, unposed);
     return clean;
 }
+
+// Records a world-space motion D applied outside everything already tagged: D * Q * W * clean.
+// UnapplyWorldTags undoes Q before W, so with a pose present D cannot be stored in the sway tag
+// alone (these transforms do not commute). Express both tags in the moved frame instead:
+// W' = D * W and Q' = D * Q * D^-1, hence W'^-1 * Q'^-1 * (D * Q * W * clean) = clean.
+template <class Mat>
+void TagOuterMotion(const Mat& motion, Mat& swayWorld, bool& hasSway, Mat& poseWorld, bool hasPose)
+{
+    if (hasSway)
+    {
+        const Mat sway = swayWorld;
+        swayWorld.mul(motion, sway);
+    }
+    else
+        swayWorld = motion;
+    hasSway = true;
+    if (hasPose)
+        poseWorld = ConjugateByTransform(motion, poseWorld);
+}
 } // namespace pipdlssg

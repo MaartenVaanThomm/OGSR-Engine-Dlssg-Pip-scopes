@@ -136,6 +136,44 @@ TEST(HudPose, PoseZoomFadeSmoothstepBoundsAndMonotonic)
     }
 }
 
+// A shot fired while the menu pose Q closes, with hip and mount motion on top: item = D2 * D1 * Q * W * clean.
+TEST(HudPose, OuterMotionKeepsTheShotRayClean)
+{
+    const PureMat4 raw = PureMat4::make_affine(0.1f, 0.05f, -0.04f, 0.01f, 0.02f, 0.3f);
+    const PureMat4 sway = PureMat4::make_affine(0.03f, -0.02f, 0.05f, 0.003f, 0.004f, 0.0f);
+    const PureMat4 pose = PureMat4::make_affine(-0.35f, -0.28f, -0.2f, 0.01f, 0.05f, 0.13f);
+    const PureMat4 turn = PureMat4::make_affine(0.07f, -0.03f, 0.12f, 0.002f, -0.004f, 0.001f);
+    const PureMat4 gesture = PureMat4::make_affine(-0.02f, 0.05f, 0.03f, -0.003f, 0.002f, 0.004f);
+
+    for (bool hasSway : {false, true})
+        for (bool hasPose : {false, true})
+        {
+            PureMat4 item = raw, W = sway, Q = pose;
+            if (hasSway) item.mul(sway, item);
+            if (hasPose) item.mul(pose, item);
+            bool tagged = hasSway;
+            for (const auto& motion : {turn, gesture})
+            {
+                item.mul(motion, item);
+                pipdlssg::TagOuterMotion(motion, W, tagged, Q, hasPose);
+            }
+            CHECK(tagged);
+            pipdlssg::UnapplyWorldTags(item, W, tagged, Q, hasPose).expect_near(raw, 1e-4f);
+        }
+
+    // The former bookkeeping put the motion into the sway tag only and skewed the ray.
+    PureMat4 item, W;
+    item.mul(turn, pose);
+    item.mul(item, sway);
+    item.mul(item, raw);
+    W.mul(turn, sway);
+    const PureMat4 skewed = pipdlssg::UnapplyWorldTags(item, W, true, pose, true);
+    float worst = 0.f;
+    for (int i = 0; i < 12; ++i)
+        worst = (std::max)(worst, std::fabs(skewed.m[i] - raw.m[i]));
+    CHECK(worst > .01f);
+}
+
 TEST(HudPose, UnapplyWorldTagsRemovesPoseAndSway)
 {
     const PureMat4 raw = PureMat4::make_affine(0.1f, 0.05f, -0.04f, 0.01f, 0.02f, 0.3f);

@@ -1769,11 +1769,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             m_transform.mulA_43(world);
             if (!m_attached_items[1]) m_transform_2.mulA_43(world);
             for (int i=0; i<(m_attached_items[1] ? 1 : 2); ++i)
-            {
-                if (m_transform_swayed[i]) m_transform_sway[i].mulA_43(world);
-                else m_transform_sway[i].set(world);
-                m_transform_swayed[i] = true;
-            }
+                pipdlssg::TagOuterMotion(world,m_transform_sway[i],m_transform_swayed[i],m_transform_pose[i],m_transform_pose_valid[i]);
         }
         if (hasPose && scriptFree)
         {
@@ -1909,11 +1905,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             Fmatrix applied;
             applied.mul_43(delta,gesture);
             for (int i=0; i<(m_attached_items[1] ? 1 : 2); ++i)
-            {
-                if (m_transform_swayed[i]) m_transform_sway[i].mulA_43(applied);
-                else m_transform_sway[i].set(applied);
-                m_transform_swayed[i] = true;
-            }
+                pipdlssg::TagOuterMotion(applied,m_transform_sway[i],m_transform_swayed[i],m_transform_pose[i],m_transform_pose_valid[i]);
             const bool solve = g_pip_ads_ik && amount > .0001f;
             const float share = (stock.supported || (classic && g_pip_ads_stock)) ? blend : 0.f;
             const bool groza = solve && turn > 0.f && pipads::GrozaHud(att->m_visual_name.c_str());
