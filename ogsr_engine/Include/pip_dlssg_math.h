@@ -234,9 +234,9 @@ public:
         const bool calm = measured && in.seated && k &&
             in.needX <= radius*(1.f+1.2f*margin) && in.needY <= radius*(1.f+.5f*margin);
         hold = calm ? (std::max)(0.f, hold-(std::max)(0.f,in.dt)) : holdSeconds;
-        const unsigned small = Side(radius, margin);
-        out.drawW = hold > 0.f ? out.outW : (std::min)(out.outW,small);
-        out.drawH = hold > 0.f ? out.outH : (std::min)(out.outH,small);
+        const unsigned around = Side(radius, margin);
+        out.drawW = hold > 0.f ? out.outW : (std::min)(out.outW,around);
+        out.drawH = hold > 0.f ? out.outH : (std::min)(out.outH,around);
         return out;
     }
 };
