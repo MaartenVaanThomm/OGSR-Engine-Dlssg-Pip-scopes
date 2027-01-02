@@ -3,7 +3,7 @@
 #include "../../Include/pip_dlssg_math.h" // PipOmniFaceBoundFromDir / PipBoundMayBeVisible (r_3dss_pip_opt_light_faces)
 #include "pip_tracy_zones.h"
 
-static bool check_grass_shadow(const light* L, const CFrustum& VB)
+static bool check_grass_shadow(const light* L, const CFrustum& VB, bool scope)
 {
     // Inside the range?
     if (L->vis.distance > ps_ssfx_grass_shadows.z)
@@ -11,7 +11,8 @@ static bool check_grass_shadow(const light* L, const CFrustum& VB)
 
     // Is in view? L->vis.visible?
     u32 mask = 0xff;
-    if (!VB.testSphere(L->position, L->range * 0.6f, mask))
+    // The view of the scope pass is narrow. A lamp beside it still lights grass inside, so use its whole range.
+    if (!VB.testSphere(L->position, L->range * (scope ? 1.f : 0.6f), mask))
         return false;
 
     return true;
@@ -63,7 +64,7 @@ void CRender::render_lights_shadowed_one(light_ctx& task)
 
                 if (ps_r2_ls_flags.test(R2FLAG_LIGHT_DETAILS))
                 {
-                    if (check_grass_shadow(L, ViewBase))
+                    if (check_grass_shadow(L, ViewBase, m_bRenderingPipScope))
                     {
                         // Use light position to calc "fade"
                         Details->Render(dsgraph.cmd_list, true, L);
