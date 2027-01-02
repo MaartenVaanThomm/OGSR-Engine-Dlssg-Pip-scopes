@@ -4,6 +4,7 @@
 #include "../xr_3da/ObjectAnimator.h"
 #include "../Include/xrRender/Kinematics.h"
 #include "../Include/xrRender/KinematicsAnimated.h"
+#include "../Include/pip_ads_grip.h"
 
 #include "actor_defs.h"
 
@@ -495,6 +496,17 @@ private:
         void Apply(IKinematics* bones) const;
     } m_cant_arm;
     const attachable_hud_item* m_cant_grip{};
+    // Lowers the gun of a HUD with a separate aimed grip along the curve of the rig.
+    struct AimedGrip
+    {
+        pipads::GripReturn path{};
+        pipads::GripPose fix{}, aimed{}, rest{};
+        const void* owner{};
+        u32 clip{u32(-1)};
+        struct Known { u32 clip{u32(-1)}; bool hip{}; } known[8]{};
+        u32 next{};
+    } m_aimed_grip;
+    void UpdateAimedGrip(bool scriptFree);
     static void ReapplyCantArm(IKinematics* bones);
     void ClearCantArm();
 

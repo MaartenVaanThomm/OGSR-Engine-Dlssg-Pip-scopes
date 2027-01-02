@@ -267,6 +267,7 @@ public:
     const pipmount::Frame& PipVisual() const { return pip_visual.frame; }
     bool HasPipVisual() const { return pip_visual.active; }
     bool PipSeated() const { return pip_visual.Seated(); }
+    float PipLowered() const { return pip_visual.Lowered(); }
     void UpdateHudAdditional(Fmatrix&, const bool need_update_collision = false);
     bool HudBobbingAllowed() const { return m_huditem_flags.test(fl_bobbing_allow); }
     bool AnmIdleMovingAllowed() const;

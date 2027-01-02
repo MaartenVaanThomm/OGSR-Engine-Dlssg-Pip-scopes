@@ -71,6 +71,8 @@ struct Controller
     }
 
     bool Seated() const { return active && aiming && elapsed >= duration; }
+    // Share of the way from the eye to the hip, on the curve that Step uses for the pose.
+    float Lowered() const { return !active ? 1.f : aiming ? 0.f : Ease(0.f,.68f,Unit(elapsed/duration)); }
 
     void Step(bool enter, float dt, float rotate, float rate, float tunnelTime = 1.f)
     {

@@ -34,6 +34,8 @@ What looks like muzzle lead is mostly the gap between where the player already a
 The mount crosses low, rises and seats (`ogsr_engine/Include/pip_ads_mount.h:38`). Apparent size, tunnel, hands and game zoom have separate timing. With the default scales the raise takes 0.69 to 0.84 s and the lowering 0.48 to 0.60 s, depending on the weapon's own `zoom_rotate_time` (`ogsr_engine/Include/pip_ads_mount.h:62`).
 
 - Lowering goes straight to the hip. It must not dip below it and come back up.
+- The gun and both hands follow the same curve as the HUD offset, whatever clip the hands play. SWR rifles with their own `anm_idle_aim_end` carry the gun 8 to 12 cm inside that clip, later than the mount and on an arc. `GripReturn` (`ogsr_engine/Include/pip_ads_grip.h:100`) reads both ends of the clip and moves the animated hands and gun as one rigid body, so the hands stay on the gun. A shot keeps its kick, and only the grip under it is replaced. Reloads and other actions release the correction within 0.2 s.
+- The correction applies to weapons whose own slot is the rifle slot, with separate hands and such a clip (`ogsr_engine/xrGame/player_hud.cpp:1296`). Rifles without the clip, pistols and grenade launcher mode are unchanged.
 - A short tap reverses from the current pose. The last valid magnification is kept until the glass has closed.
 - A small settling kick is tied to the moment the hands land, at 92% of the target pose (`ogsr_engine/Include/classic_handling.h:175`). Changing direction before that cancels it. The change from a sight into canted aim keeps its own, earlier timing.
 
@@ -71,14 +73,17 @@ The earlier tight lens bounds follow the glass itself and are off in the Classic
 
 `r_3dss_pip_res_scale` reduces the number of drawn pixels only with the crop on. Without it the whole capture is drawn at every scale.
 
-Measured by the author on build 606, before the crop, at 87 FPS from the hip and without frame generation:
+Lamps are culled by their own volume. Grass shadows had a shortcut that tested only 60% of a lamp's range, which the narrow scope view would have shown as a missing shadow, so that pass tests the whole range (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp:6`).
 
-| Settings | FPS | Cost of aiming |
-| :--- | ---: | ---: |
-| `dlaa`, `legacy`, and `legacy` at scale 0.8 | 46 | 10.2 ms |
-| `legacy` at scale 0.8 with `g_pip_ads_mode 0` | 57 | 6.0 ms |
+Measured by the author in game:
 
-The crop has not been measured in game yet.
+| Build | Settings | Frame generation | Hip | Aiming | Cost of aiming |
+| :--- | :--- | :--- | ---: | ---: | ---: |
+| 606, before the crop | `dlaa`, `legacy`, and `legacy` at scale 0.8 | off | 87 | 46 | 10.2 ms |
+| 606, before the crop | `legacy` at scale 0.8 with `g_pip_ads_mode 0` | off | 87 | 57 | 6.0 ms |
+| 610, with the crop | defaults | off | 89 | 60 to 61 | 5.3 ms |
+| 606, before the crop | defaults | 2× | 117 | 91 | |
+| 610, with the crop | defaults | 2× | 117 | 110 | |
 
 ## 6. Hip, iron sights and empty hands
 

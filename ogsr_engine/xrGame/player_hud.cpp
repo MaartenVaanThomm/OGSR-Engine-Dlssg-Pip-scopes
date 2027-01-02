@@ -1260,6 +1260,114 @@ static void SyncCantGrip(IKinematicsAnimated& model, u16 part, const player_hud_
     cant.GripWeights(incoming->blendAmount,outgoing->blendAmount,outgoing->blendFalloff);
 }
 
+// Gun bone at the first or the last key of a hand clip, in the space of the hands model.
+static pipads::GripPose ClipGrip(IKinematicsAnimated& model, const MotionID& id, u16 bone, bool last)
+{
+    auto* bones = model.dcast_PKinematics();
+    Fmatrix pose;
+    pose.identity();
+    for (u16 b = bone; b != BI_NONE; b = bones->LL_GetData(b).GetParentID())
+    {
+        const CMotion& motion = *model.LL_GetMotion(id,b);
+        const u32 key = last ? motion.get_count()-1 : 0;
+        const auto& r = motion._keysR[motion.test_flag(flRKeyAbsent) ? 0 : key];
+        Fquaternion q;
+        q.x = float(r.x)*KEY_QuantI;
+        q.y = float(r.y)*KEY_QuantI;
+        q.z = float(r.z)*KEY_QuantI;
+        q.w = float(r.w)*KEY_QuantI;
+        Fvector t = motion._initT;
+        if (motion.test_flag(flTKeyPresent))
+        {
+            Fvector k;
+            if (motion.test_flag(flTKey16IsBit))
+                k.set(motion._keysT16[key].x1,motion._keysT16[key].y1,motion._keysT16[key].z1);
+            else
+                k.set(motion._keysT8[key].x1,motion._keysT8[key].y1,motion._keysT8[key].z1);
+            t.add(k.mul(motion._sizeT));
+        }
+        Fmatrix local;
+        local.mk_xform(q,t);
+        pose.mulA_43(local);
+    }
+    return pipads::GripFrom(pose);
+}
+
+void player_hud::UpdateAimedGrip(bool scriptFree)
+{
+    using pipads::GripReturn;
+    auto& grip = m_aimed_grip;
+    auto* att = m_attached_items[0];
+    auto* gun = att ? smart_cast<CWeapon*>(att->m_parent_hud_item) : nullptr;
+    // The clips of the pistols already match the rig.
+    if (!gun || !scriptFree || !att->m_has_separated_hands || m_ancors.empty() || gun->IsGrenadeMode() ||
+        gun->BaseSlot() != SECOND_WEAPON_SLOT || (!gun->HasPipVisual() && !grip.path.Active()))
+    {
+        grip.path.Reset();
+        grip.fix = {};
+        return;
+    }
+    player_hud_motion* end = gun->IsGrenadeLauncherAttached() ? att->find_motion("anm_idle_aim_end_w_gl") : nullptr;
+    if (!end) end = att->find_motion("anm_idle_aim_end");
+    if (!end) end = att->find_motion("anm_idle_aim_end_0"); // double barrels name their clips by shells
+    const u16 bone = m_ancors[0];
+    auto* bones = m_model->dcast_PKinematics();
+    if (!end || end->m_animations.empty() || bone >= bones->LL_BoneCount())
+    {
+        grip.path.Reset();
+        grip.fix = {};
+        return;
+    }
+    const MotionID& id = end->m_animations[0].mid;
+    if (grip.owner != att || grip.clip != id.val)
+    {
+        grip.owner = att;
+        grip.clip = id.val;
+        grip.aimed = ClipGrip(*m_model,id,bone,false);
+        grip.rest = ClipGrip(*m_model,id,bone,true);
+        for (auto& k : grip.known) k = {};
+    }
+
+    GripReturn::Input in;
+    in.item = gun->ID();
+    in.aiming = gun->IsZoomed() && gun->HasPipVisual();
+    in.lowered = gun->PipLowered();
+    if (!gun->IsCanted() && gun->cant.phase <= 0.f)
+    {
+        const u32 state = gun->GetState();
+        if (state == CHUDState::eIdle)
+            in.clip = GripReturn::Clip::Rest;
+        else if (state == CWeapon::eFire)
+            in.clip = GripReturn::Clip::Shot;
+    }
+    in.live = pipads::GripFrom(bones->LL_GetTransform(bone));
+    in.aimed = grip.aimed;
+    in.rest = grip.rest;
+    if (in.clip == GripReturn::Clip::Shot)
+    {
+        // Every clip starts in one of the two grips. The right hand and the gun are in part 2.
+        float all = 0.f, hip = 0.f;
+        for (u32 i = 0, count = m_model->LL_PartBlendsCount(2); i < count; ++i)
+        {
+            const auto* blend = m_model->LL_PartBlend(2,i);
+            if (!blend || blend->blendAmount <= 0.f) continue;
+            auto* k = std::find_if(std::begin(grip.known),std::end(grip.known),
+                [blend](const auto& v) { return v.clip == blend->motionID.val; });
+            if (k == std::end(grip.known))
+            {
+                k = &grip.known[grip.next++%std::size(grip.known)];
+                const auto pose = ClipGrip(*m_model,blend->motionID,bone,false);
+                *k = {blend->motionID.val, pipads::GripDistance(pose,in.rest) < pipads::GripDistance(pose,in.aimed)};
+            }
+            all += blend->blendAmount;
+            if (k->hip) hip += blend->blendAmount;
+        }
+        in.hip = all > 0.f ? hip/all : 1.f;
+    }
+    in.dt = Device.Paused() ? 0.f : Device.fTimeDelta;
+    grip.fix = grip.path.Step(in);
+}
+
 void player_hud::update(const Fmatrix& cam_trans)
 {
     //Костыли для правильной работы системы коллизии худа. Это всё плохо и надо будет как-то переделать в будущем. Здесь два апдейта худа подряд делаются для того, чтобы менеджер
@@ -1713,6 +1821,19 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
     }
 
+    // Part of the animation, not of the cosmetic layers: both hands and the gun move as one.
+    if (need_update_collision_local) UpdateAimedGrip(scriptFree);
+    if (m_aimed_grip.path.Active() && m_aimed_grip.owner == m_attached_items[0])
+    {
+        Fmatrix fix, inv, world;
+        fix.identity();
+        pipads::GripTo(m_aimed_grip.fix,fix);
+        inv.invert(m_transform);
+        world.mul_43(m_transform,fix);
+        world.mulB_43(inv);
+        m_transform.mulB_43(fix);
+        if (!m_attached_items[1]) m_transform_2.mulA_43(world);
+    }
 
     Fmatrix traceUndo;
     bool traceStock = false, capture = false;
